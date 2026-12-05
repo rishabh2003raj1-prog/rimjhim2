@@ -2778,13 +2778,14 @@ function renderDashboard(){
   }
 
   // --- top selling items ---
-  var itemRev = {}, itemQty = {};
+  var itemRev = {}, itemQty = {}, saleIdx = {};
+  sales.forEach(function(x){ if(dateSet[x.date] && x.order) saleIdx[x.id] = x; });
   dishLog.forEach(function(d){
     if(!dateSet[d.date] || d.staffMeal) return;
     var m = menuById(d.menuId);
     if(!m) return;
-    itemRev[d.menuId] = (itemRev[d.menuId]||0) + m.price*d.qty;
-    itemQty[d.menuId] = (itemQty[d.menuId]||0) + d.qty;
+    itemRev[d.menuId] = (itemRev[d.menuId]||0) + dishRevenue(d, m, saleIdx);
+    itemQty[d.menuId] = (itemQty[d.menuId]||0) + (+d.qty||0);
   });
   var iKeys = Object.keys(itemRev).sort(function(a,b){ return itemRev[b]-itemRev[a]; }).slice(0,6);
   var ti = document.getElementById("topItems");
@@ -2794,11 +2795,11 @@ function renderDashboard(){
     var maxRev = itemRev[iKeys[0]];
     ti.innerHTML = iKeys.map(function(k){
       var m = menuById(k);
-      var rc = recipeCost(m);
-      var profit = (m.price - rc.cost) * itemQty[k];
+      var dc = dishCost(m);
+      var profit = dc.costed ? itemRev[k] - dc.cost * itemQty[k] : null;
       return '<div class="barrow"><div class="barlbl"><span>'+esc(m.name)+'</span><b>'+rupee(itemRev[k])+'</b></div>'+
              '<div class="stockbar"><i style="width:'+Math.round(itemRev[k]/maxRev*100)+'%;background:#1F5C52"></i></div>'+
-             '<div class="barsub">'+itemQty[k]+' sold · approx '+rupee(profit)+' gross profit</div></div>';
+             '<div class="barsub">'+itemQty[k]+' sold · '+(profit===null ? 'no recipe cost yet' : (dc.missing?'at least ':'')+'about '+rupee(profit)+' after ingredients ('+Math.round(itemRev[k]>0 ? profit/itemRev[k]*100 : 0)+'%)')+'</div></div>';
     }).join("");
   }
 
@@ -5743,12 +5744,32 @@ function menuCats(){
   return c;
 }
 function vegDot(m){ var v = VEG_MARK[m.veg]; return v ? '<span class="vegdot" style="border-color:'+v.color+';" title="'+v.label+'"><i style="background:'+v.color+';"></i></span>' : ''; }
-function dishCost(m){ var rc = recipeCost(m), price = +m.price||0; return { cost:rc.cost, missing:rc.missing, price:price, fc: price>0 ? rc.cost/price*100 : null, margin: price - rc.cost }; }
+// Food cost % = ingredient cost per plate ÷ selling price × 100; earns per plate = price − cost.
+// A dish without a recipe has no known cost: food cost and earnings are unknown (null), never 0% / full price.
+// "missing" = some ingredient has no usable rate, so the cost shown is a lower bound.
+function dishCost(m){
+  var rc = recipeCost(m), price = +m.price||0, costed = (m.recipe||[]).some(function(r){ return r && r.ingredientId && +r.qty>0; });
+  return { cost:rc.cost, missing:rc.missing, costed:costed, complete: costed && !rc.missing, price:price,
+           fc: costed && price>0 ? rc.cost/price*100 : null, margin: costed ? price - rc.cost : null };
+}
 // What a dish still needs before it is "ready": recipe, SOP, photo, price.
 function dishGaps(m){
   var g = [];
   if(!(m.recipe||[]).length) g.push("recipe"); if(!(m.sop||[]).filter(function(x){ return x && x.text; }).length) g.push("SOP"); if(!m.photo) g.push("photo"); if(!(+m.price>0)) g.push("price");
   return g;
+}
+// What customers actually paid for a dish line: the bill's own price, after the bill's discount; for
+// Zomato / Swiggy the share of the payout (after commission); delivery charges are not dish money.
+// Plates logged without a bill (quick tally) use the menu price.
+function dishRevenue(d, m, saleIdx){
+  var q = +d.qty||0, s = d.orderId && saleIdx ? saleIdx[d.orderId] : null;
+  if(!s || !s.order || !(s.order.items||[]).length) return q * (+m.price||0);
+  var items = s.order.items, line = items.find(function(i){ return i.menuId===d.menuId; });
+  var itemsSum = items.reduce(function(a,i){ return a + (+i.qty||0)*(+i.price||0); },0);
+  if(!line || !(itemsSum>0)) return q * (+m.price||0);
+  var net = saleTotal(s) - (+s.order.deliveryCharge||0);
+  if(s.order.platform && s.order.gross) net = net * itemsSum / s.order.gross;   // packing is not dish money
+  return q * (+line.price||0) * Math.max(0, net) / itemsSum;
 }
 function suggestedPrice(cost){ var p = cost / (targetFoodCost()/100); return p>0 ? Math.ceil(p/5)*5 : 0; }
 // Every "add photo" asks: take it with the camera, or choose one from the gallery. (Some phones open only
@@ -5807,7 +5828,7 @@ function renderMenuView(){
       return '<button class="dishtile" data-menu="'+esc(m.id)+'">'+
         '<div class="dishimg">'+(m.photo ? '<img src="'+esc(m.photo)+'" alt="" loading="lazy">' : '<span>'+esc((m.name||"?").charAt(0).toUpperCase())+'</span>')+vegDot(m)+'</div>'+
         '<div class="dishname">'+esc(m.name)+'</div>'+(hiNameOf(m)?'<div class="dishlocal notr">'+esc(hiNameOf(m))+'</div>':'')+(soldOutToday(m)?'<div class="dishlocal bad">Sold out today</div>':'')+
-        '<div class="dishmeta"><b>'+rupee(d.price)+'</b>'+(costs && d.fc!==null ? ' <span class="'+fcCls+'">'+Math.round(d.fc)+'%</span>' : '')+'</div>'+
+        '<div class="dishmeta"><b>'+rupee(d.price)+'</b>'+(costs && d.fc!==null ? ' <span class="'+fcCls+'" title="'+(d.missing?'some ingredients have no price yet — real food cost is higher':'food cost')+'">'+Math.round(d.fc)+'%'+(d.missing?'+':'')+'</span>' : '')+'</div>'+
         (gaps.length ? '<div class="dishgap">needs '+esc(gaps.join(", "))+'</div>' : '')+'</button>';
     }).join("")+'</div>';
   });
@@ -5900,8 +5921,9 @@ function openRecipeCard(id, plates){
   html += '<h2 class="serif" style="margin:8px 0 2px;">'+vegDot(m)+' '+esc(m.name)+'</h2>'+(m.localName?'<div class="dishlocal" style="font-size:15px;">'+esc(m.localName)+'</div>':'');
   html += '<div class="barsub" style="margin:4px 0 10px;">'+esc(m.category||"")+' · '+rupee(d.price)+(m.portion?' · '+esc(m.portion):'')+(m.prepTime?' · '+esc(m.prepTime)+' min':'')+(m.holding?' · '+esc(m.holding):'')+'</div>';
   if(costs) html += '<div class="kpis fckpis" style="margin-bottom:10px;"><div class="kpi"><div class="lbl">Cost / plate</div><div class="val">'+rupeeFine(d.cost)+(d.missing?'+':'')+'</div></div>'+
-    '<div class="kpi"><div class="lbl">Food cost</div><div class="val '+(d.fc!==null && d.fc>targetFoodCost()?"neg":"pos")+'">'+(d.fc===null?'—':Math.round(d.fc)+'%')+'</div><div class="sub2">target '+targetFoodCost()+'%</div></div>'+
-    '<div class="kpi"><div class="lbl">Earns / plate</div><div class="val">'+rupee(d.margin)+'</div></div></div>';
+    '<div class="kpi"><div class="lbl">Food cost</div><div class="val '+(d.fc!==null && d.fc>targetFoodCost()?"neg":"pos")+'">'+(d.fc===null?'—':Math.round(d.fc)+'%'+(d.missing?'+':''))+'</div><div class="sub2">target '+targetFoodCost()+'%</div></div>'+
+    '<div class="kpi"><div class="lbl">Earns / plate</div><div class="val">'+(d.margin===null?'—':rupee(d.margin)+(d.missing?'*':''))+'</div></div></div>'+
+    (d.missing ? '<div class="backupnote" style="margin:-4px 0 10px;">+ / * '+d.missing+' ingredient'+(d.missing!==1?'s have':' has')+' no price yet, so the real cost is higher and earnings lower.</div>' : '');
   html += '<div class="card" style="margin-bottom:10px;"><div class="billtop"><h3 style="margin:0;">Ingredients</h3><span style="display:flex;align-items:center;gap:6px;font-size:12.5px;">for <input type="number" inputmode="numeric" id="rc_plates" value="'+plates+'" style="width:64px;"> plate'+(plates!==1?'s':'')+'</span></div>';
   if(!(m.recipe||[]).length) html += '<div class="backupnote" style="margin:4px 0 0;">No recipe yet.</div>';
   (m.recipe||[]).forEach(function(r){
@@ -6009,7 +6031,8 @@ function renderMenuFormSheet(draft, isEdit){
     var box = document.getElementById("m_costbox");
     sheet.querySelectorAll("[data-ru]").forEach(function(sp){ var r = draft.recipe[+sp.getAttribute("data-ru")], g = r && ingById(r.ingredientId); sp.textContent = g ? g.unit : ""; });
     if(!box) return;
-    var rc = recipeCost({ recipe:(draft.recipe||[]).map(function(r){ return { ingredientId:r.ingredientId, qty:parseFloat(r.qty)||0 }; }) }), price = parseFloat(draft.price)||0, fc = price>0 ? rc.cost/price*100 : null;
+    var rc = recipeCost({ recipe:(draft.recipe||[]).map(function(r){ return { ingredientId:r.ingredientId, qty:parseFloat(r.qty)||0 }; }) }), price = parseFloat(draft.price)||0;
+    var hasLines = (draft.recipe||[]).some(function(r){ return r.ingredientId && parseFloat(r.qty)>0; }), fc = hasLines && price>0 ? rc.cost/price*100 : null;
     var lines = recipeLines({ recipe:(draft.recipe||[]).map(function(r){ return { ingredientId:r.ingredientId, qty:parseFloat(r.qty)||0 }; }) });
     box.innerHTML = (lines.length ? '<div class="rcost">'+lines.map(function(l){ var big = l.cost!==null && price>0 && l.cost > price*0.6;
         return '<div class="psrow'+(big?' warnrow':'')+'"><span><b class="notr">'+esc(l.ing.name)+'</b> · '+fmtQty(l.qty)+' '+esc(l.ing.unit)+(l.unitCost!==null ? ' × '+rupeeFine(l.unitCost)+'/'+esc(l.ing.unit) : '')+
@@ -6017,8 +6040,8 @@ function renderMenuFormSheet(draft, isEdit){
           (l.c.mismatch ? '<br><small class="bad">⚠️ '+esc(l.c.source)+' (Stock → '+esc(l.ing.name)+' → pack size)</small>' : big ? '<br><small class="bad">⚠️ Looks too high — check the unit of the last purchase or the pack size.</small>' : (l.qty ? '' : '<br><small class="muted">type the amount</small>'))+
           '</span><b>'+(l.cost===null ? '—' : rupeeFine(l.cost))+'</b></div>'; }).join("")+'</div>' : '')+
       '<div class="psrow"><span>Ingredient cost per plate</span><b>'+rupeeFine(rc.cost)+'</b></div>'+
-      '<div class="psrow"><span>Food cost</span><b class="'+(fc===null?"":fc<=targetFoodCost()?"ok":fc<=targetFoodCost()+10?"warnamt":"bad")+'">'+(fc===null?"—":Math.round(fc)+"% of price")+'</b></div>'+
-      '<div class="psrow"><span>Earns per plate</span><b>'+rupee(price - rc.cost)+'</b></div>'+
+      '<div class="psrow"><span>Food cost</span><b class="'+(fc===null?"":fc<=targetFoodCost()?"ok":fc<=targetFoodCost()+10?"warnamt":"bad")+'">'+(fc===null?"—":Math.round(fc)+"%"+(rc.missing?"+":"")+" of price")+'</b></div>'+
+      '<div class="psrow"><span>Earns per plate</span><b>'+(hasLines ? rupee(price - rc.cost)+(rc.missing?'*':'') : '—')+'</b></div>'+
       (rc.cost>0 ? '<div class="psrow"><span>Price for a '+targetFoodCost()+'% food cost</span><b>'+rupee(suggestedPrice(rc.cost))+'</b></div>' : '')+
       (rc.missing>0 ? '<div class="backupnote" style="margin-top:6px;">'+rc.missing+' ingredient(s) have no usable purchase rate yet, so this cost is understated.</div>' : '');
   }
@@ -6133,13 +6156,17 @@ function openPrepList(d, plan){
 function menuAnalysis(days){
   var to = fmtDate(new Date()), from = addDays(to, -(days||30)+1), q = {};
   dishLog.forEach(function(x){ if(!x.staffMeal && x.date>=from && x.date<=to) q[x.menuId] = (q[x.menuId]||0) + (+x.qty||0); });
-  var rows = menuItems.map(function(m){ var d = dishCost(m); return { m:m, qty:q[m.id]||0, cm:d.margin, fc:d.fc, cost:d.cost, missing:d.missing }; });
+  // Dishes on the menu, plus any taken off that still sold in the window.
+  var rows = menuItems.filter(function(m){ return m.active!==false || q[m.id]>0; }).map(function(m){ var d = dishCost(m); return { m:m, qty:q[m.id]||0, cm:d.margin, fc:d.fc, cost:d.cost, missing:d.missing, complete:d.complete }; });
+  // Popular = at least 70% of an even share of plates (menu engineering); earning well = at or above the
+  // plate-weighted average earnings of the fully costed dishes. Dishes without a full cost are not classed.
   var total = rows.reduce(function(a,r){ return a+r.qty; },0), n = rows.length || 1;
   var popLine = total ? 0.7 * total / n : 0;
-  var avgCm = total ? rows.reduce(function(a,r){ return a + r.cm*r.qty; },0) / total : 0;
+  var costedRows = rows.filter(function(r){ return r.complete; }), costedQty = costedRows.reduce(function(a,r){ return a+r.qty; },0);
+  var avgCm = costedQty ? costedRows.reduce(function(a,r){ return a + r.cm*r.qty; },0) / costedQty : 0;
   rows.forEach(function(r){
-    var pop = total && r.qty >= popLine, prof = r.cm >= avgCm;
-    r.cls = !total ? "none" : pop && prof ? "star" : pop ? "plowhorse" : prof ? "puzzle" : "dog";
+    var pop = total && r.qty >= popLine, prof = r.complete && r.cm >= avgCm;
+    r.cls = !total ? "none" : !r.complete ? "uncosted" : pop && prof ? "star" : pop ? "plowhorse" : prof ? "puzzle" : "dog";
   });
   return { rows:rows, total:total, avgCm:avgCm, from:from, to:to };
 }
@@ -6158,11 +6185,15 @@ function openMenuAnalysis(){
     html += '<div class="card" style="margin-bottom:10px;border-left:4px solid '+ME_INFO[k].c+';"><h3>'+ME_INFO[k].t+' <span class="muted">· '+list.length+'</span></h3><div class="barsub" style="margin:0 0 4px;">'+ME_INFO[k].d+'</div>'+
       (list.length ? list.map(function(r){ return '<div class="psrow"><span>'+esc(r.m.name)+'</span><b style="font-weight:500;">'+r.qty+' sold · earns '+rupee(r.cm)+'</b></div>'; }).join("") : '<div class="backupnote" style="margin:0;">None.</div>')+'</div>';
   });
+  if(A.total){ var ul = A.rows.filter(function(r){ return r.cls==="uncosted" && r.qty>0; }).sort(function(a,b){ return b.qty-a.qty; });
+    if(ul.length) html += '<div class="card" style="margin-bottom:10px;border-left:4px solid #999;"><h3>Not costed yet <span class="muted">· '+ul.length+'</span></h3><div class="barsub" style="margin:0 0 4px;">Add the recipe and ingredient prices to see what these earn.</div>'+
+      ul.map(function(r){ return '<div class="psrow"><span>'+esc(r.m.name)+'</span><b style="font-weight:500;">'+r.qty+' sold</b></div>'; }).join("")+'</div>';
+    html += '<div class="barsub" style="margin:-4px 0 10px;">Average earnings per plate (costed dishes): '+rupee(A.avgCm)+'.</div>'; }
   var over = A.rows.filter(function(r){ return r.fc!==null && r.fc > targetFoodCost() && !r.missing; }).sort(function(a,b){ return b.fc-a.fc; });
   html += '<div class="card" style="margin-bottom:10px;"><h3>Price check <span class="muted">· target food cost '+targetFoodCost()+'%</span></h3>';
   html += over.length ? over.map(function(r){ return '<div class="psrow"><span>'+esc(r.m.name)+'<br><span class="muted" style="font-size:11.5px;">costs '+rupeeFine(r.cost)+' · '+Math.round(r.fc)+'% of '+rupee(r.m.price)+'</span></span><b>try '+rupee(suggestedPrice(r.cost))+'</b></div>'; }).join("")
                       : '<div class="backupnote" style="margin:0;">Every costed dish is within the target.</div>';
-  var unc = A.rows.filter(function(r){ return r.missing || !(r.m.recipe||[]).length; }).length;
+  var unc = A.rows.filter(function(r){ return !r.complete; }).length;
   if(unc) html += '<div class="barsub" style="margin-top:6px;">'+unc+' dish'+(unc!==1?'es have':' has')+' no full recipe cost yet, so '+(unc!==1?'they are':'it is')+' left out.</div>';
   html += '<div class="field two" style="margin-top:8px;"><div><label>Target food cost (%)</label><input type="number" inputmode="numeric" id="ma_target" value="'+targetFoodCost()+'"></div><div style="display:flex;align-items:end;"><button class="btn-additem" id="ma_save">Save target</button></div></div></div>';
   html += '<div class="sheetbtns"><button class="btn-cancel" id="ma_close" style="flex:1;">Close</button></div>';
@@ -6507,7 +6538,7 @@ function buildRecipeBookPdf(list, withCost, imgs, Ctor){
     var vm = VEG_MARK[m.veg] ? VEG_MARK[m.veg].label : "";
     var info = [m.category, vm, "Rs. "+(m.price||0), m.portion, m.prepTime ? m.prepTime+" min" : "", m.holding].filter(Boolean).map(pdfClean).join("  |  ");
     doc.text(doc.splitTextToSize(info, textW), M, y+34);
-    if(withCost){ var d = dishCost(m); doc.text("Cost / plate Rs. "+r2(d.cost)+"   |   Food cost "+(d.fc===null?"-":Math.round(d.fc)+"%")+"   |   Earns Rs. "+Math.round(d.margin), M, y+62); }
+    if(withCost){ var d = dishCost(m); doc.text("Cost / plate Rs. "+r2(d.cost)+"   |   Food cost "+(d.fc===null?"-":Math.round(d.fc)+"%"+(d.missing?"+":""))+"   |   Earns Rs. "+(d.margin===null?"-":Math.round(d.margin)+(d.missing?"*":"")), M, y+62); }
     if(img){ var iw = 180, ih = Math.min(150, img.h*iw/img.w); doc.addImage(img.data, "JPEG", W-M-iw, y, iw, ih); y = Math.max(y+80, y+ih+14); } else y += 80;
     doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:"grid", head:[["Ingredient","1 plate","10 plates"]],
       body: (m.recipe||[]).map(function(r){ var g = ingById(r.ingredientId); return [pdfClean(g?g.name:"(removed)"), fmtQty(+r.qty||0)+" "+(g?g.unit:""), fmtQty(r2((+r.qty||0)*10))+" "+(g?g.unit:"")]; }).concat((m.recipe||[]).length ? [] : [["No recipe yet","",""]]),
@@ -7789,7 +7820,8 @@ function storeStock(it){
   return r2((+it.open||0) + bought - sold);
 }
 function storeMargin(it){ var s = +it.sell||0, c = +it.cost||0; return s>0 ? (s-c)/s : null; }
-function storeLowMargin(it){ var m = storeMargin(it); return m!==null && m < ((+settings.storeMinMargin||10)/100); }
+function storeMinMargin(){ var v = settings.storeMinMargin; return v===0 || v==="0" ? 0 : (+v>0 ? +v : 10); }
+function storeLowMargin(it){ var m = storeMargin(it); return m!==null && m < storeMinMargin()/100; }
 function storeSalesIn(test){ return storeSales.filter(function(s){ return !s.kind && test(s.date); }); }
 function storeSummary(test){
   var sales = 0, cogs = 0, by = {};
@@ -7865,13 +7897,13 @@ function renderStoreView(){
     var mk = today.slice(0,7), ms = storeSummary(function(d){ return d && d.slice(0,7)===mk; }), td = storeSummary(function(d){ return d===today; });
     html += recKpis([["Sales", rupee(ms.sales), "pos", "this month · today "+rupee(td.sales)], ["Profit", rupee(ms.profit), ms.profit>=0?"pos":"neg", Math.round(ms.margin*100)+"% margin"], ["Stock bought", rupee(ms.buys), "", "this month"]]);
     var lm = storeItems.filter(storeLowMargin);
-    if(lm.length) html += '<div class="card owedcard" style="margin-bottom:10px;"><h3>⚠️ Low margin (under '+(+settings.storeMinMargin||10)+'%)</h3>'+lm.map(function(it){ var m = storeMargin(it);
+    if(lm.length) html += '<div class="card owedcard" style="margin-bottom:10px;"><h3>⚠️ Low margin (under '+storeMinMargin()+'%)</h3>'+lm.map(function(it){ var m = storeMargin(it);
       return '<div class="psrow"><span class="notr">'+esc(it.name)+' <small class="muted">· buy '+rupeeP(it.cost)+' · sell '+rupeeP(it.sell)+'</small></span><b class="'+(m<0?'bad':'warnamt')+'">'+Math.round(m*100)+'%</b></div>'; }).join("")+
       '<div class="backupnote" style="margin:6px 0 0;">Raise the price, buy cheaper, or stop stocking these.</div></div>';
     var top = Object.keys(ms.by).sort(function(a,b){ return ms.by[b].profit - ms.by[a].profit; });
     if(top.length) html += '<div class="card"><h3>This month by item</h3>'+top.map(function(n){ var x = ms.by[n];
       return '<div class="psrow"><span class="notr">'+esc(n)+' <small class="muted">· '+x.qty+' sold · '+rupee(x.sales)+'</small></span><b class="'+(x.profit<0?'bad':'')+'">'+rupee(x.profit)+'</b></div>'; }).join("")+'</div>';
-    if(canWriteKey(SETTINGS_KEY)) html += '<div class="field" style="margin-top:10px;"><label>Warn when margin is below (%)</label><input id="st_minm" type="number" inputmode="numeric" value="'+esc(+settings.storeMinMargin||10)+'"></div>';
+    if(canWriteKey(SETTINGS_KEY)) html += '<div class="field" style="margin-top:10px;"><label>Warn when margin is below (%)</label><input id="st_minm" type="number" inputmode="numeric" value="'+esc(storeMinMargin())+'"></div>';
   }
   el.innerHTML = html;
   Array.prototype.forEach.call(el.querySelectorAll("[data-ss]"), function(b){ b.addEventListener("click", function(){ storeSub = b.getAttribute("data-ss"); renderStoreView(); }); });
@@ -7913,7 +7945,7 @@ function openStoreItemForm(id){
   html += '<div class="err" id="si_err"></div><div class="sheetbtns"><button class="btn-cancel" id="si_c">Cancel</button>'+(id?'<button class="btn-del" id="si_del">Delete</button>':'')+'<button class="btn-save" id="si_s">Save</button></div>';
   sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
   function mshow(){ var c = parseFloat(document.getElementById("si_cost").value)||0, s = parseFloat(document.getElementById("si_sell").value)||0, m = s>0 ? Math.round((s-c)/s*100) : null;
-    document.getElementById("si_m").innerHTML = m===null ? '' : 'Profit per unit '+rupeeP(s-c)+' · <b class="'+(m<0?'bad':m<(+settings.storeMinMargin||10)?'warnamt':'ok')+'">'+m+'% margin</b>'; }
+    document.getElementById("si_m").innerHTML = m===null ? '' : 'Profit per unit '+rupeeP(s-c)+' · <b class="'+(m<0?'bad':m<storeMinMargin()?'warnamt':'ok')+'">'+m+'% margin</b>'; }
   ["si_cost","si_sell"].forEach(function(k){ document.getElementById(k).addEventListener("input", mshow); }); mshow();
   document.getElementById("si_c").addEventListener("click", closeForm);
   var del = document.getElementById("si_del"); if(del) del.addEventListener("click", function(){ askConfirm("Delete "+it.name+"?", function(){ storeItems = storeItems.filter(function(x){ return x.id!==id; }); saveStoreItems(); closeForm(); renderAll(); }); });

@@ -579,6 +579,20 @@ A purchase belongs to an ingredient when its name matches as a whole word ("Eggs
 "Eggless cake" are not Egg). A cost typed by hand on the ingredient always wins. The dish form lists every line with
 its amount, unit cost and the purchase it came from, and flags a line costing more than 60% of the price.
 
+**Formulas used everywhere** (dish form, menu tiles, recipe card, recipe PDF, menu analysis):
+- **Food cost %** = ingredient cost per plate ÷ selling price × 100. **Earns per plate** = price − ingredient cost.
+- **Price for the target food cost** = cost ÷ target (default 30%), rounded up to the next ₹5.
+- A **cooked ingredient** (gravy, dough…) costs its last batch: raw materials used ÷ quantity made.
+- A dish **without a recipe** has no known cost: food cost and earnings show **—** (never 0% / the full price).
+  If some ingredient has no price yet, the figures show **+** / ***** (real cost higher, earnings lower).
+- **Menu analysis** (last 30 days): popular = at least 70% of an even share of plates among the dishes on the menu;
+  earning well = at or above the plate-weighted average earnings of fully costed dishes. Dishes without a full cost
+  are listed under "Not costed yet" instead of being classed.
+- **Dashboard top dishes**: money is what customers actually paid — the bill's price after its discount, the
+  Zomato / Swiggy payout share (after commission, packing left out), delivery charges left out; plates logged without
+  a bill use the menu price. "After ingredients" = that money − cost per plate × plates.
+- **Margins** for drinks and the general store = (selling − cost) ÷ selling (margin, not markup).
+
 ### 🧑‍🍳 Staff details (Staff → Team → ✏️ Edit)
 Each staff member has: **name, mobile number, age** (typed, or worked out from the date of birth), **address**, **ID
 proof** (Aadhaar / Voter ID / PAN / Driving licence / Passport / Ration card / Other) with its number (an Aadhaar
