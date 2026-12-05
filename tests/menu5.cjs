@@ -28,7 +28,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await p.click('#m_addstep'); await p.fill('.sopt[data-i="1"]','Add tea leaves, milk and sugar; boil twice and strain');
   await choosePhoto('[data-sopph="1"]');
   const costTxt = (await p.textContent('#sheet')).replace(/\s+/g,' ');
-  assert(/Ingredient cost per plate ?₹7\.65/.test(costTxt) && /Food cost ?38% of price/.test(costTxt) && /Price for a 30% food cost ?₹30/.test(costTxt), 'cost 7.65, 38%, suggested ₹30: '+costTxt.match(/Ingredient cost[^R]*/));
+  assert(/Ingredient cost per plate ?₹7\.65/.test(costTxt) && /Food cost ?38%\+ of price/.test(costTxt) && /Price for a 30% food cost ?₹30/.test(costTxt), 'cost 7.65, 38%, suggested ₹30: '+costTxt.match(/Ingredient cost[^R]*/));
   await p.click('#m_save'); await p.waitForTimeout(300);
   let t = (await p.textContent('#sheet')).replace(/\s+/g,' ');
 
