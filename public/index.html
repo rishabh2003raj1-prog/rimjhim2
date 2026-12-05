@@ -7567,6 +7567,8 @@ function parkStayDays(p){
   while(d && d <= end && guard++ < 400){ out.push(d); d = addDays(d, 1); }
   return out;
 }
+// Whether this vehicle can still get a free night (the per-stay limit is not used up).
+function parkFreeLeft(p){ var b = parkBill(p), max = parkMaxFree(); return !max || b.waived < Math.min(max, b.days); }
 function linkMealToParking(p, sale){
   p.meals = p.meals || []; p.waiveDays = p.waiveDays || [];
   p.meals.push({ date:sale.date, saleId:sale.id, amount:sale.amount, no:sale.order && sale.order.no });
@@ -12624,7 +12626,7 @@ function renderCounterPay(speak){
     if(disc) html += '<div class="psub"><span>Before discount</span><s>'+rupee(sub)+'</s></div>';
     var parkedNow = parkingOn() && canWriteKey(PARK_KEY) ? parking.filter(function(p){ return p.status==="in"; }) : [];
     if(parkedNow.length) html += '<div class="ppark"><label>🅿️ Parked driver’s meal? · ड्राइवर का खाना</label><select id="pp_park"><option value="">No</option>'+parkedNow.map(function(p){ return '<option value="'+esc(p.id)+'"'+(counterMeta.parkId===p.id?' selected':'')+'>'+esc(vehicleOf(p.vtype).i+" "+p.vno+(p.driver?" · "+p.driver:""))+'</option>'; }).join("")+'</select>'+
-      (counterMeta.parkId ? '<small>'+(total >= parkMealMin() ? '✔ Today’s parking becomes free for this vehicle.' : 'Bill below '+rupee(parkMealMin())+' — parking stays charged.')+'</small>' : '')+'</div>';
+      (counterMeta.parkId ? '<small>'+(total >= parkMealMin() ? (function(){ var pv = parking.find(function(x){ return x.id===counterMeta.parkId; }); return pv && !parkFreeLeft(pv) ? 'Free night already given for this stay.' : '✔ One parking night becomes free for this vehicle.'; })() : 'Bill below '+rupee(parkMealMin())+' — parking stays charged.')+'</small>' : '')+'</div>';
     if(charge) html += '<div class="psub"><span>🛵 Delivery charge</span><b>'+rupee(charge)+'</b></div>';
     html += '<div class="ptotal"><span>Total</span><b>'+rupee(total)+'</b><button class="psay" id="pp_say" aria-label="say the total">🔊</button></div>';
     html += '<div class="ppay"><button class="cash" data-pay="cash"><span>💵</span>Cash</button><button class="upi" data-pay="upi"><span>📱</span>UPI</button><button class="udh" data-pay="udhaar"><span>📒</span>Udhaar</button></div>';
@@ -12727,7 +12729,8 @@ function finishCounterBill(mode, customer, given, plat){
   rec.desc = (CHANNELS[counterType] ? CHANNELS[counterType].t+" · " : "")+"Bill "+no+": "+billText(rec)+(disc ? " · discount "+rupee(disc) : "")+(plat ? " · "+CHANNELS[plat.platform].t+" #"+plat.pid+", customer paid "+rupee(plat.gross)+", commission ~"+rupee(plat.commission) : "");
   var parkMsg = "";
   if(counterMeta.parkId){ var pkv = parking.find(function(x){ return x.id===counterMeta.parkId && x.status==="in"; });
-    if(pkv){ rec.order.parkId = pkv.id; var freeNow = linkMealToParking(pkv, rec); saveParking(); parkMsg = freeNow ? "🅿️ Parking today free for "+pkv.vno : "🅿️ Meal linked to "+pkv.vno+" (below the minimum, still charged)"; } }
+    if(pkv){ rec.order.parkId = pkv.id; var wBefore = parkBill(pkv).waived, freeNow = linkMealToParking(pkv, rec); saveParking(); var bAfter = parkBill(pkv);
+      parkMsg = !freeNow ? "🅿️ Meal linked to "+pkv.vno+" (below the minimum, still charged)" : (bAfter.waived > wBefore ? "🅿️ One night free for "+pkv.vno : "🅿️ Meal linked to "+pkv.vno+" (free night already given for this stay)"); } }
   sales.push(rec);
   items.forEach(function(i){ dishLog.push({ id:uid(), date:day, menuId:i.menuId, qty:i.qty, orderId:id }); });
   var sentToKitchen = false;
@@ -12828,6 +12831,21 @@ function billPdf(s, to, btn){
     done(); sharePdf(doc, (bi.name+"_Bill_"+s.date+"_"+o.no).replace(/[^A-Za-z0-9_-]+/g,"_")+".pdf");
   }).catch(function(){ done(); appAlert("Couldn't create the PDF. Check the internet connection."); });
 }
+// A cancelled bill also cancels what hangs on it: its kitchen ticket (if not finished), a hotel
+// order, and a parking driver's meal (that day's free night goes unless another meal earned it).
+function voidLinked(s){
+  var tk = liveOrders.filter(function(t){ return t.saleId===s.id && t.status!=="done" && t.status!=="cancelled"; });
+  if(tk.length && canWriteKey(LIVE_KEY)){ tk.forEach(function(t){ t.status = "cancelled"; tLog(t, "cancelled"); }); saveLive(); }
+  var ho = s.order && s.order.hotelOrder ? hotelOrders.find(function(o){ return o.id===s.order.hotelOrder; }) : null;
+  if(ho && ho.status!=="cancelled" && canWriteKey(HOTEL_ORDERS_KEY)){ ho.status = "cancelled"; ho.cancelledBy = myName()||"Owner"; ho.cancelledAt = Date.now(); saveHotelOrders(); }
+  var pk = s.order && s.order.parkId ? parking.find(function(x){ return x.id===s.order.parkId; }) : null;
+  if(pk && canWriteKey(PARK_KEY)){
+    pk.meals = (pk.meals||[]).filter(function(m){ return m.saleId!==s.id; });
+    var still = pk.meals.some(function(m){ return m.date===s.date && (+m.amount||0) >= parkMealMin(); });
+    if(!still) pk.waiveDays = (pk.waiveDays||[]).filter(function(d){ return d!==s.date; });
+    saveParking();
+  }
+}
 function openCounterBills(dateStr){
   var list = counterBills(dateStr), sheet = document.getElementById("sheet");
   var modes = {}; list.forEach(function(s){ var m = s.mode==="Credit" ? "Udhaar" : s.mode; modes[m] = (modes[m]||0) + saleTotal(s); });
@@ -12863,6 +12881,7 @@ function openCounterBills(dateStr){
       sales = sales.filter(function(x){ return x.id!==id; }); dishLog = dishLog.filter(function(d){ return d.orderId!==id; });
       if(canWriteKey(CHECKS_KEY)){ checks.push({ id:uid(), kind:"void", date:s.date, time:nowHM(), billNo:s.order.no, amount:saleTotal(s), items:billText(s), mode:s.mode, byName:myName() }); saveChecks(); }
       PATTERN_CACHE.at = 0;
+      voidLinked(s);
       saveSales(); saveDishLog(); renderAll(); openCounterBills(dateStr);
     });
   }); });

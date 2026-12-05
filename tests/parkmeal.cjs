@@ -24,7 +24,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(await p.$eval('#pp_park', e => e.value)==='pk1' && /becomes free/.test(await p.textContent('.ppark')), 'with a thali (₹140): today becomes free');
   await p.screenshot({ path: process.env.S+'/parkmeal_bill.png' });
   await p.click('[data-pay="cash"]'); await p.click('#pp_done'); await p.waitForTimeout(200);
-  assert(/Parking today free for BR06PG9390/.test(await p.textContent('.pdone')), 'bill saved screen says parking is free today');
+  assert(/One night free for BR06PG9390/.test(await p.textContent('.pdone')), 'bill saved screen says one night is free');
   const t = await E(p, 'fmtDate(new Date())');
   let r = await E(p, `JSON.stringify({ w:parking[0].waiveDays, m:(parking[0].meals||[]).length, link:(sales.find(function(s){ return s.order && s.order.parkId==="pk1"; })||{}).amount })`);
   console.log('   '+r);

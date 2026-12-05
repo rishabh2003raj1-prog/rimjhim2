@@ -35,7 +35,8 @@ const T = _d(0), Y = _d(-1), YLBL = new Date(Date.now()-86400000).toLocaleDateSt
   r = await E(p, `({ t: attendFor('${T}','s1') && attendFor('${T}','s1').status, y1: attendFor('${Y}','s1') && attendFor('${Y}','s1').status, y2: attendFor('${Y}','s2') && attendFor('${Y}','s2').status })`);
   assert(r.t==='Absent' && r.y1==='Half day' && r.y2==='Half day', 'attendance notes: '+JSON.stringify(r));
   r = await E(p, `(function(){ var a = expenses.find(function(x){ return x.advance; }); return a && [a.staffId, a.amount, a.mode, a.paidBy, a.description].join('|'); })()`);
-  assert(r==='s2|2000|UPI|Cafe UPI/bank|Sita - November 2026 salary advance', 'advance note: '+r);
+  const ML = await E(p, `monthLabel(fmtDate(new Date()).slice(0,7))`);
+  assert(r==='s2|2000|UPI|Cafe UPI/bank|Sita - '+ML+' salary advance', 'advance note (this month): '+r);
   r = await E(p, `(function(){ var c = customers.find(function(x){ return x.name==='Amit'; }); return { due: c && customerDue(c), pay: creditPayments.length }; })()`);
   assert(r.due===300 && r.pay===1, 'udhaar paid back lowers Amit’s due to 300: '+JSON.stringify(r));
   r = await E(p, `({ uncle: loanOutstanding('Uncle','owe'), ramesh: loanOutstanding('Ramesh','lent'), partner: partnerMoney(PARTNERS[0]).loan })`);
