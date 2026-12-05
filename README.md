@@ -591,6 +591,11 @@ its amount, unit cost and the purchase it came from, and flags a line costing mo
 - **Dashboard top dishes**: money is what customers actually paid — the bill's price after its discount, the
   Zomato / Swiggy payout share (after commission, packing left out), delivery charges left out; plates logged without
   a bill use the menu price. "After ingredients" = that money − cost per plate × plates.
+- **Profit counts staff pay earned but not paid yet** (Calendar month, Dashboard, PDF report): a month's salaries
+  as in the Salary tab, less what was paid for that month, shown as "Staff salaries earned, not paid yet" and spread
+  evenly over the month's days for shorter ranges. Paying it later (marked for that month) moves it into expenses, so
+  the profit stays the same. This is why the Calendar profit and the Survival check agree. Cash, bank and partner
+  money screens follow actual cash and are not changed by it.
 - **Margins** for drinks and the general store = (selling − cost) ÷ selling (margin, not markup).
 
 ### 🧑‍🍳 Staff details (Staff → Team → ✏️ Edit)

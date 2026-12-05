@@ -2678,8 +2678,9 @@ function renderDashboard(){
 
   var totalSales = sumSales(dateSet), totalPurch = sumPurch(dateSet), totalExp = sumExp(dateSet);
   var otherInc = otherIncomeIn(function(d){ return dateSet[d]; });
-  var net = totalSales - totalPurch - totalExp + otherInc;
-  var pSales = sumSales(prevSet), pNet = pSales - sumPurch(prevSet) - sumExp(prevSet) + otherIncomeIn(function(d){ return prevSet[d]; });
+  var salDue = salaryDueFor(dateList);
+  var net = totalSales - totalPurch - totalExp - salDue + otherInc;
+  var pSales = sumSales(prevSet), pNet = pSales - sumPurch(prevSet) - sumExp(prevSet) - salaryDueFor(prevList) + otherIncomeIn(function(d){ return prevSet[d]; });
 
   var rangeLabel = cr.label;
   document.getElementById("rangeBar").innerHTML =
@@ -2690,14 +2691,14 @@ function renderDashboard(){
 
   document.getElementById("kpiSales").textContent = rupee(totalSales);
   document.getElementById("kpiPurch").textContent = rupee(totalPurch);
-  document.getElementById("kpiExp").textContent = rupee(totalExp);
+  document.getElementById("kpiExp").textContent = rupee(totalExp + salDue);
   var kn = document.getElementById("kpiNet");
   kn.textContent = rupeeSigned(net); kn.className = "val " + (net>=0?"pos":"neg");
 
   document.getElementById("kpiSalesCmp").innerHTML = cmpText(totalSales, pSales);
   document.getElementById("kpiNetCmp").innerHTML = cmpText(net, pNet);
   document.getElementById("kpiPurchPct").textContent = totalSales>0 ? Math.round(totalPurch/totalSales*100)+"% of sales" : "";
-  document.getElementById("kpiExpPct").textContent = totalSales>0 ? Math.round(totalExp/totalSales*100)+"% of sales" : "";
+  document.getElementById("kpiExpPct").textContent = (totalSales>0 ? Math.round((totalExp+salDue)/totalSales*100)+"% of sales" : "")+(salDue>0 ? " · incl. "+rupee(salDue)+" salaries due" : "");
 
   // --- profit breakdown ---
   var pb = document.getElementById("profitBreak");
@@ -3698,15 +3699,18 @@ function renderCalMonth(mKey){
   var pT = purchases.filter(function(x){ return inM(x.date); }).reduce(function(a,x){ return a+purchTotal(x); },0);
   var eT = expenses.filter(function(x){ return inM(expBookDate(x)); }).reduce(function(a,x){ return a+expAmt(x); },0);
   var iT = investments.filter(function(x){ return inM(x.date); }).reduce(function(a,x){ return a+investAmt(x); },0);
-  var net = sT - pT - eT + otherIncomeIn(inM);
+  var salDue = salaryDueFor(datesBetween(mKey+"-01", mKey+"-"+String(daysInMonthOf(mKey)).padStart(2,"0")));
+  var net = sT - pT - eT - salDue + otherIncomeIn(inM);
   function row(k, lbl, v, cls){ return '<div class="psrow" data-calrec="'+k+'" style="cursor:pointer;"><span>'+lbl+' <span class="muted">›</span></span><b class="'+(cls||"")+'">'+v+'</b></div>'; }
   el.innerHTML = '<h3>'+esc(monthLabel(mKey))+' at a glance</h3>'+
-    row("sales", "Sales", rupee(sT), "ok")+row("purchases", "Purchases", rupee(pT))+row("expenses", "Expenses", rupee(eT))+
+    row("sales", "Sales", rupee(sT), "ok")+row("purchases", "Purchases", rupee(pT))+row("expenses", "Expenses (paid)", rupee(eT))+
+    (salDue>0 ? '<div class="psrow" data-calsal="1" style="cursor:pointer;"><span>Staff salaries earned, not paid yet <span class="muted">›</span></span><b>'+rupee(salDue)+'</b></div>' : '')+
     '<div class="psrow"><span><b>Profit</b></span><b class="'+(net<0?"bad":"ok")+'">'+rupeeSigned(net)+'</b></div>'+
     row("investments", "Partner money (net)", rupeeSigned(iT))+
     '<div class="billbtns" style="margin-top:8px;"><button class="btn-additem" data-calyear="1">Year '+mKey.slice(0,4)+' in Records</button><button class="btn-additem" data-calday="1">'+esc(fmtD(selectedDate))+' in Records</button></div>';
   function go(sub, per){ recPeriod = per; showView("records"); switchRecordsSub(sub); renderAll(); window.scrollTo(0,0); }
   Array.prototype.forEach.call(el.querySelectorAll("[data-calrec]"), function(r){ r.addEventListener("click", function(){ go(r.getAttribute("data-calrec"), "month"); }); });
+  var cs = el.querySelector("[data-calsal]"); if(cs) cs.addEventListener("click", function(){ if(typeof salMonth!=="undefined") salMonth = mKey; showView("staff"); switchStaffSub("salary"); renderAll(); window.scrollTo(0,0); });
   el.querySelector("[data-calyear]").addEventListener("click", function(){ go(["sales","purchases","investments","expenses"].indexOf(recSub)>=0 ? recSub : "sales", "year"); });
   el.querySelector("[data-calday]").addEventListener("click", function(){ go(["sales","purchases","investments","expenses"].indexOf(recSub)>=0 ? recSub : "sales", "day"); });
 }
@@ -10553,7 +10557,8 @@ function buildReportPdf(rr, chosen, Ctor){
   var pTot = P.reduce(function(a,x){ return a+purchTotal(x); },0);
   var eTot = E.reduce(function(a,x){ return a+expAmt(x); },0);
   var oTot = otherIncomeIn(function(d){ return inRange(d,F,T); });
-  var gross = sTot - pTot, net = gross - eTot + oTot;
+  var salDueR = salaryDueFor(datesBetween(F,T));
+  var gross = sTot - pTot, net = gross - eTot - salDueR + oTot;
 
   chosen.forEach(function(sec){
 
@@ -10564,7 +10569,7 @@ function buildReportPdf(rr, chosen, Ctor){
         ["Sales", pdfMoney(sTot)],
         ["Purchases (ingredients, supplies, delivery)", pdfMoney(pTot)],
         ["Gross profit" + (sTot>0 ? "  ("+Math.round(gross/sTot*100)+"%)" : ""), pdfMoney(gross)],
-        ["Running expenses", pdfMoney(eTot)]].concat(oTot ? [["Other income (bank interest)", pdfMoney(oTot)]] : []).concat([
+        ["Running expenses", pdfMoney(eTot)]].concat(salDueR ? [["Staff salaries earned, not paid yet", pdfMoney(salDueR)]] : []).concat(oTot ? [["Other income (bank interest)", pdfMoney(oTot)]] : []).concat([
         ["Net profit" + (sTot>0 ? "  ("+Math.round(net/sTot*100)+"%)" : ""), pdfMoney(net)],
         ["Recorded wastage", pdfMoney(wv)],
         ["Days in period", String(datesBetween(F,T).length)],
@@ -13467,6 +13472,15 @@ function renderHandoverView(){
 }
 
 // Other income: bank interest, counted in profit on the day it was credited.
+// Staff pay earned but not paid yet. A month's salaries (as in the Salary tab) less what was paid FOR
+// that month; spread evenly over its days, so a whole month counts it all and a week a quarter.
+// When the salary is paid later (marked for that month) it moves from "due" into expenses — never both.
+function salaryDueInMonth(mKey){ return Math.max(0, r2(plannedStaffCost(mKey) - actualInMonth(STAFF_CATS, mKey))); }
+function salaryDueFor(dates){
+  var today = fmtDate(new Date()), byM = {};
+  (dates||[]).forEach(function(d){ if(d && d <= today){ var m = d.slice(0,7); byM[m] = (byM[m]||0) + 1; } });
+  return r2(Object.keys(byM).reduce(function(a,m){ var due = salaryDueInMonth(m); return due ? a + due * byM[m] / daysInMonthOf(m) : a; }, 0));
+}
 function otherIncomeIn(test){
   // Interest and parking charges collected. The general store has its own account and is not counted here.
   var extra = parkPaymentsIn(test);
