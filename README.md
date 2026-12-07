@@ -560,6 +560,10 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
   the day's closing count still checks everything. Counter logins count blind (no expected figure), as for the day.
 - **Records → Cash** lists the day's shift counts (shift, time, who → to whom, notes + coins, cash bills, tallies /
   short / extra); tap one to see or correct its notes & coins.
+- **Calendar**: each date with shift counts shows a small badge per shift (M, E… the first letter of each shift):
+  green = counted and tallies, red = short, amber = extra, grey = not counted. The day panel's Counter cash card lists
+  **By shift**: each shift's count (time, who → to whom, notes + coins, cash bills, tallies / short / extra) or "not
+  counted", and **➕ Count a shift** — for a past day it asks the time it was counted.
 - **Day's closing count** has the same notes & coins counter and **Use the last shift count**; the notes & coins
   must add up to the cash counted, and they are kept on the day's record. **Left in counter by notes & coins**: the float left
   in the counter can be counted the same way (it fills the float); with both counts the app shows the handover note by

@@ -259,6 +259,8 @@
   .ctables button.tbedit{border-style:dashed;}
   .surow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);} .surow > b{width:26px;height:26px;border-radius:13px;flex:0 0 26px;display:flex;align-items:center;justify-content:center;background:#EFE8D8;font-size:13px;}
   .surow.done > b{background:#2E7D4F;color:#fff;} .surow.done .who{text-decoration:line-through;color:var(--ink-soft);} .surow > div{flex:1;min-width:0;}
+  .shb{display:flex;gap:2px;justify-content:center;margin-top:2px;} .shb i{font-style:normal;font-size:9.5px;font-weight:800;line-height:1;padding:2px 3px;border-radius:4px;color:#fff;background:#B8B0A2;}
+  .shb i.ok{background:#2E7D4F;} .shb i.bad{background:#A6402D;} .shb i.warnamt{background:#C9772B;}
   .dnbox{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;margin:6px 0 10px;} .dngroup{font-size:12px;font-weight:700;color:var(--ink-soft);margin:6px 0 4px;}
   .dnrow{display:grid;grid-template-columns:62px 14px 1fr 86px;gap:6px;align-items:center;margin-bottom:5px;} .dnrow input{padding:8px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:16px;width:100%;}
   .dnrow b{text-align:right;font-size:13.5px;} .dnface{font-weight:700;font-size:13.5px;text-align:center;padding:6px 0;border-radius:8px;}
@@ -3669,6 +3671,7 @@ function renderCalendar(){
   var cashByDate = {};
   cashDays.forEach(function(c){ if(c.counted!==null && c.counted!==undefined && c.counted!=="") cashByDate[c.date]=true; });
   investments.forEach(function(v){ otherByDate[v.date]=true; });
+  var shiftDays = {}; if(canReadKey(SHIFTCASH_KEY)) shiftCash.forEach(function(c){ shiftDays[c.date] = true; });
 
   for(var i=0;i<firstDow;i++){ html += '<div class="daycell blank"></div>'; }
   for(var day=1; day<=daysInMonth; day++){
@@ -3685,7 +3688,8 @@ function renderCalendar(){
     if(bankCheckByDate[ds]) dots += '<i style="background:#2B6CB0"></i>';
     if(loanByDate[ds]) dots += '<i style="background:#8D6E63"></i>';
     if(serviceByDate[ds]) dots += '<i style="background:#EF6C00"></i>';
-    html += '<div class="'+cls+'" data-date="'+ds+'">'+day+'<span class="dots">'+dots+'</span></div>';
+    var shb = shiftDays[ds] ? '<span class="shb">'+shiftDayStatus(ds).map(function(st){ return '<i class="'+st.cls+'" title="'+esc(st.name)+'">'+esc(String(st.name).charAt(0).toUpperCase())+'</i>'; }).join("")+'</span>' : '';
+    html += '<div class="'+cls+'" data-date="'+ds+'">'+day+'<span class="dots">'+dots+'</span>'+shb+'</div>';
   }
   grid.innerHTML = html;
   renderCalMonth(fmtDate(new Date(y,m,1)).slice(0,7));
@@ -3805,6 +3809,7 @@ function renderDayPanel(){
   } else {
     html += '<div class="psrow"><span class="warnline">Not counted yet</span><b>—</b></div>';
   }
+  if(canReadKey(SHIFTCASH_KEY)) html += shiftDayHtml(selectedDate);
   html += '<button class="btn-additem" id="dp_cash" style="margin-top:10px;">'+(cRec?'Update counter cash':'Record counter cash')+'</button></div>';
 
   // Bank balance for the day, like the counter count.
@@ -3855,6 +3860,7 @@ function renderDayPanel(){
   panel.innerHTML = html;
   wireEntryClicks(panel);
   wireCounterDayRows(panel);
+  wireShiftCounts(panel, null, selectedDate);
   Array.prototype.forEach.call(panel.querySelectorAll("[data-add]"), function(b){
     b.addEventListener("click", function(){ openForm(b.getAttribute("data-add"), null, selectedDate); });
   });
@@ -11995,7 +12001,27 @@ function currentShiftName(){
   var hit = list.find(function(sh){ var t = shiftTimes(sh); return t && (t[0] <= t[1] ? now >= t[0] && now < t[1] : now >= t[0] || now < t[1]); });
   return hit ? hit.name : (list[0] && list[0].name) || "Shift";
 }
-function shiftCountsOn(d){ return shiftCash.filter(function(c){ return c.date===d; }).sort(function(a,b){ return (a.at||0)-(b.at||0); }); }
+function shiftCountsOn(d){ return shiftCash.filter(function(c){ return c.date===d; }).sort(function(a,b){ return String(a.time).localeCompare(String(b.time)) || (a.at||0)-(b.at||0); }); }
+// Each shift of a day: its count(s) with the result, or "not counted" — for the Calendar.
+function shiftDayStatus(d){
+  var counts = shiftCountsOn(d), names = shiftList().map(function(sh){ return sh.name; });
+  counts.forEach(function(c){ if(names.indexOf(c.shift)<0) names.push(c.shift); });
+  return names.map(function(n){ var cs = counts.filter(function(c){ return c.shift===n; });
+    var res = cs.map(function(c){ var e = shiftExpected(c), diff = r2((+c.total||0) - e.expected); return { c:c, e:e, diff:diff, cls: Math.abs(diff)<1 ? "ok" : diff<0 ? "bad" : "warnamt" }; });
+    return { name:n, counts:res, cls: !res.length ? "none" : res.some(function(x){ return x.cls==="bad"; }) ? "bad" : res.some(function(x){ return x.cls==="warnamt"; }) ? "warnamt" : "ok" }; });
+}
+function shiftDayHtml(d){
+  var blind = myAccess()==="billing", today = fmtDate(new Date());
+  var html = '<div class="dgroup">By shift · शिफ्ट वार</div>';
+  html += shiftDayStatus(d).map(function(st){
+    if(!st.counts.length) return '<div class="psrow"><span><b>'+esc(st.name)+'</b></span><b class="muted" style="font-weight:500;">'+(d<=today?'not counted':'—')+'</b></div>';
+    return st.counts.map(function(x){ var c = x.c;
+      return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(st.name)+'</b> · '+esc(c.time)+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
+        '<br><small class="muted">'+rupee(c.notes||0)+' notes + '+rupee(c.coins||0)+' coins'+(blind?'':' · cash bills '+rupee(x.e.bills)+' · <span class="'+x.cls+'">'+(x.cls==="ok"?'tallies':rupeeSigned(x.diff)+(x.diff<0?' short':' extra'))+'</span>')+'</small></span><b>'+rupee(c.total)+'</b></div>'; }).join("");
+  }).join("");
+  if(canWriteKey(SHIFTCASH_KEY) && d<=today) html += '<button class="btn-additem" data-shnew="1" style="margin-top:6px;">➕ Count a shift</button>';
+  return html;
+}
 // Cash counter bills between two times of a day (by the bill's time).
 function cashBillsBetween(d, fromHM, toHM){
   return r2(sales.filter(function(s){ return s.date===d && s.mode==="Cash" && s.order && s.order.time && s.order.time > fromHM && s.order.time <= toHM; }).reduce(function(a,s){ return a+saleTotal(s); },0));
@@ -12008,20 +12034,23 @@ function shiftExpected(c){
   var bills = cashBillsBetween(c.date, fromHM, c.time);
   return { start:start, fromPrev:!!prev, prev:prev, bills:bills, expected:r2(start + bills) };
 }
-function openShiftCount(id, back){
-  var rec = id ? shiftCash.find(function(x){ return x.id===id; }) : null, d = rec ? rec.date : fmtDate(new Date()), blind = myAccess()==="billing";
+function shiftAt(d, hm){ var t = String(hm||"00:00").split(":"); return parseDate(d).getTime() + ((+t[0]||0)*60 + (+t[1]||0))*60000; }
+function openShiftCount(id, back, dateStr){
+  var rec = id ? shiftCash.find(function(x){ return x.id===id; }) : null, today = fmtDate(new Date()), d = rec ? rec.date : (dateStr && dateStr <= today ? dateStr : today), blind = myAccess()==="billing";
   var people = activeStaff().map(function(s){ return s.name; }).concat(PARTNERS).filter(function(n, i, a){ return n && a.indexOf(n)===i; });
   var by = rec ? rec.byName : (myName()||"Owner");
   var html = '<h2 class="serif">🧮 Shift cash count</h2><div class="backupnote">'+esc(parseDate(d).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}))+'. Count every note and coin in the counter at the end of the shift, before handing over. · शिफ्ट ख़त्म होने पर गल्ला गिनें।</div>'+
     '<div class="field two"><div><label>Shift</label><select id="sc_shift">'+shiftList().map(function(sh){ var n = sh.name; return '<option'+((rec ? rec.shift : currentShiftName())===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div>'+
     '<div><label>Counted by · किसने गिना</label><select id="sc_by">'+(people.indexOf(by)<0 ? '<option>'+esc(by)+'</option>' : '')+people.map(function(n){ return '<option'+(n===by?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div></div>'+
+    '<div class="field two"><div><label>Time counted</label><input type="time" id="sc_time" value="'+esc(rec ? rec.time : (d===today ? nowHM() : ""))+'"></div><div></div></div>'+
     '<div class="field"><label>Handed over to · किसको दिया</label><select id="sc_to"><option value="">— (counter stays with me)</option>'+people.map(function(n){ return '<option'+(rec && rec.handedTo===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div>'+
     denomHtml("sc_", rec && rec.denoms)+
     '<div class="field"><label>Note (optional)</label><input id="sc_note" value="'+esc(rec && rec.note || "")+'" placeholder="e.g. ₹50 coin roll kept separately"></div>'+
     (!blind ? '<div class="card" id="sc_exp" style="margin-top:8px;"></div>' : '')+
     '<div class="err"></div><div class="sheetbtns"><button class="btn-cancel" id="sc_cancel">'+(back?'← Back':'Cancel')+'</button>'+(rec && canWriteKey(SHIFTCASH_KEY) ? '<button class="btn-del" id="sc_del">Delete</button>' : '')+'<button class="btn-save" id="sc_save">Save count</button></div>';
   var sheet = tfOpenSheet(html);
-  var probe = rec ? Object.assign({}, rec) : { id:"__new", date:d, time:nowHM(), at:Date.now() };
+  var probe = rec ? Object.assign({}, rec) : { id:"__new", date:d, time:(d===today ? nowHM() : "23:59") };
+  probe.at = shiftAt(d, probe.time);
   var dn = wireDenoms(sheet, "sc_", function(total){
     var box = sheet.querySelector("#sc_exp"); if(!box) return;
     var e = shiftExpected(probe), diff = r2(total - e.expected);
@@ -12031,13 +12060,16 @@ function openShiftCount(id, back){
       (total ? '<div class="psrow"><span>Counted − should be</span><b class="'+(Math.abs(diff)<1?'ok':diff<0?'bad':'warnamt')+'">'+(Math.abs(diff)<1?'Tallies':rupeeSigned(diff))+'</b></div>' : '')+
       '<div class="backupnote" style="margin:4px 0 0;">Cash purchases, expenses, parking and udhaar paid back have no time, so they are not split by shift; the day’s closing count checks everything.</div>';
   });
+  sheet.querySelector("#sc_time").addEventListener("change", function(){ var v = this.value; if(/^\d\d:\d\d$/.test(v)){ probe.time = v; probe.at = shiftAt(d, v); dn.update(); } });
   sheet.querySelector("#sc_cancel").addEventListener("click", function(){ if(back) back(); else closeForm(); });
   var del = sheet.querySelector("#sc_del"); if(del) del.addEventListener("click", function(){ askConfirm("Delete this shift count?", function(){ shiftCash = shiftCash.filter(function(x){ return x.id!==rec.id; }); saveShiftCash(); renderAll(); if(back) back(); else closeForm(); }); });
   sheet.querySelector("#sc_save").addEventListener("click", function(){
     var den = dn.read(), t = denomTotals(den);
     if(!t.total) return tfErr(sheet, "Type how many of each note and coin are in the counter.");
-    var r = rec || { id:uid(), date:d, time:nowHM(), at:Date.now() };
-    Object.assign(r, { shift:sheet.querySelector("#sc_shift").value, byName:sheet.querySelector("#sc_by").value, handedTo:sheet.querySelector("#sc_to").value, denoms:den, total:t.total, notes:t.notes, coins:t.coins, note:sheet.querySelector("#sc_note").value.trim() });
+    var tm = sheet.querySelector("#sc_time").value;
+    if(!/^\d\d:\d\d$/.test(tm)) return tfErr(sheet, "Type the time the cash was counted.");
+    var r = rec || { id:uid(), date:d };
+    Object.assign(r, { time:tm, at:shiftAt(d, tm), shift:sheet.querySelector("#sc_shift").value, byName:sheet.querySelector("#sc_by").value, handedTo:sheet.querySelector("#sc_to").value, denoms:den, total:t.total, notes:t.notes, coins:t.coins, note:sheet.querySelector("#sc_note").value.trim() });
     if(!rec) shiftCash.push(r);
     var cut = addDays(fmtDate(new Date()), -400); shiftCash = shiftCash.filter(function(x){ return x.date >= cut; });
     saveShiftCash(); renderAll(); if(back) back(); else closeForm();
@@ -12052,12 +12084,12 @@ function shiftCountsCard(d){
   html += list.map(function(c){ var e = shiftExpected(c), diff = r2((+c.total||0) - e.expected);
     return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(c.shift)+'</b> · '+esc(c.time)+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
       '<br><small class="muted">'+rupee(c.notes||0)+' notes + '+rupee(c.coins||0)+' coins'+(blind?'':' · cash bills '+rupee(e.bills)+' · '+(Math.abs(diff)<1?'<span class="ok">tallies</span>':'<span class="'+(diff<0?'bad':'warnamt')+'">'+rupeeSigned(diff)+'</span>'))+'</small></span><b>'+rupee(c.total)+'</b></div>'; }).join("");
-  if(canWriteKey(SHIFTCASH_KEY)) html += '<button class="btn-additem" data-shnew="1" style="margin-top:8px;">➕ Count cash for this shift · गल्ला गिनें</button>';
+  if(canWriteKey(SHIFTCASH_KEY)) html += '<button class="btn-additem" data-shnew="1" data-shdate="'+esc(d)+'" style="margin-top:8px;">➕ Count cash for '+(d===fmtDate(new Date())?'this shift':'a shift')+' · गल्ला गिनें</button>';
   return html+'</div>';
 }
-function wireShiftCounts(el, back){
+function wireShiftCounts(el, back, dateStr){
   Array.prototype.forEach.call(el.querySelectorAll("[data-shc]"), function(b){ b.addEventListener("click", function(){ openShiftCount(b.getAttribute("data-shc"), back); }); });
-  Array.prototype.forEach.call(el.querySelectorAll("[data-shnew]"), function(b){ b.addEventListener("click", function(){ openShiftCount(null, back); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-shnew]"), function(b){ b.addEventListener("click", function(){ openShiftCount(null, back, b.getAttribute("data-shdate") || dateStr); }); });
 }
 
 // ---------- ORDER TYPES & LIVE ORDERS ----------

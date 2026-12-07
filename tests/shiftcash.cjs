@@ -68,5 +68,31 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(await E(p, `JSON.stringify((function(r){ return [r.floatLeft, r.floatDenoms.n500, r.floatDenoms.c10, r.receivedBy]; })(cashDayFor(fmtDate(new Date()))))`)==='[600,1,8,"Sonu"]', 'float notes & coins saved with the day (₹600: 1 × ₹500, 8 × ₹10 coins), ₹900 handed to Sonu');
   await E(p, `showView('records'); switchRecordsSub('cash'); renderAll();`); await p.waitForTimeout(100);
   assert(/Float kept in counter\s*₹500 × 1 · ₹10 coin × 8 · ₹5 coin × 4/.test((await p.textContent('#cashView')).replace(/\s+/g,' ')), 'Cash screen shows the float by notes & coins');
+  // Calendar: shift badges on the dates and the day's shifts in the day panel
+  await E(p, `(function(){ var Y = addDays(fmtDate(new Date()), -1);
+    sales.push({id:'y1',date:Y,customer:'Counter',amount:800,gst:0,mode:'Cash',order:{no:1,time:'10:00',items:[]}});
+    shiftCash.push({ id:'ym', date:Y, shift:'Morning', time:'16:00', at:shiftAt(Y,'16:00'), byName:'Ravi', handedTo:'Sonu', denoms:{n500:1}, total:500, notes:500, coins:0 });
+    saveSales(); saveShiftCash(); openCalendarOn(Y); })()`);
+  await p.waitForTimeout(200);
+  const Y = await E(p, `addDays(fmtDate(new Date()), -1)`), T = await E(p, 'fmtDate(new Date())');
+  const badges = await p.$$eval('.daycell[data-date="'+Y+'"] .shb i', a => a.map(x => x.textContent+':'+x.className));
+  const exp = await E(p, `JSON.stringify(shiftExpected(shiftCash.find(function(c){ return c.id==='ym'; })))`);
+  console.log('   badges '+JSON.stringify(badges)+' '+exp);
+  assert(JSON.stringify(badges)==='["M:bad","E:none"]', 'yesterday on the calendar: M red (counted ₹500, should be more), E grey (not counted)');
+  const tb = await p.$$eval('.daycell[data-date="'+T+'"] .shb i', a => a.map(x => x.textContent+':'+x.className));
+  assert(tb[0]==='M:ok' && tb[1]==='E:none', 'today: M green (tallies), E not counted: '+JSON.stringify(tb));
+  const dp = (await p.textContent('#dayPanel')).replace(/\s+/g,' ');
+  assert(/By shift/.test(dp) && /Morning · 16:00 · Ravi → Sonu/.test(dp) && /short/.test(dp) && /Evening\s*not counted/.test(dp), 'day panel lists each shift: Morning count (short), Evening not counted');
+  await p.screenshot({ path: process.env.S+'/shiftcash_calendar.png', fullPage:false });
+  // Add yesterday's missed Evening count from the calendar, with its time
+  await p.click('#dayPanel [data-shnew]'); await p.waitForSelector('#sc_time');
+  assert(await p.inputValue('#sc_time')==='', 'a past day asks for the time counted');
+  await p.selectOption('#sc_shift', 'Evening'); await p.fill('[data-dn="sc_n100"]', '8'); await p.click('#sc_save'); await p.waitForTimeout(100);
+  assert(/Type the time/.test(await p.textContent('.err')), 'time needed for a past day');
+  await p.fill('#sc_time', '23:30'); await p.dispatchEvent('#sc_time', 'change'); await p.click('#sc_save'); await p.waitForTimeout(150);
+  const ye = await E(p, `JSON.stringify(shiftCash.filter(function(c){ return c.date===addDays(fmtDate(new Date()),-1) && c.shift==='Evening'; }).map(function(c){ return [c.time, c.total]; }))`);
+  assert(ye==='[["23:30",800]]', 'yesterday Evening saved for that date at 23:30 (₹800): '+ye);
+  await E(p, `openCalendarOn(addDays(fmtDate(new Date()), -1))`); await p.waitForTimeout(150);
+  assert((await p.$$eval('.daycell[data-date="'+Y+'"] .shb i', a => a.map(x => x.textContent))).join('')==='ME', 'both shifts now show on yesterday');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
