@@ -576,6 +576,16 @@ purchase bill photos, asset photos and staff ID photos — first asks **📷 Tak
 from gallery**. The camera choice opens the phone's back camera directly (`capture="environment"`), since some
 phones show only the gallery for a plain photo picker.
 
+### 📱 Android app (APK)
+`android/` is a small Android app: the live cafe web app in a full-screen window (always the latest version from the
+server, so web updates need no reinstall), with the phone's camera (photo buttons open the camera or gallery; face
+check-in), location (attendance), saving files the app makes (bill PDFs, salary slips, reports, backups open the
+share sheet: WhatsApp, Files, Drive, PDF viewer), WhatsApp / phone / UPI / map links opened in their own apps, and Back
+closing the open screen first. Package `com.rimjhim.cafe`, Android 7+.
+Build without Gradle: `ANDROID_SDK=… KEYSTORE=… KEYPASS=… bash android/build.sh` (SDK "build-tools;35.0.0" and
+"platforms;android-34", Java 17+, ImageMagick). The signing key is never committed; an update installs over the old
+app only when signed with the same key (otherwise uninstall the old app first).
+
 ### Opening the app on a staff phone
 Until the server answers "who is signed in?", a phone uses the last login it saw (kept on the phone as
 `who_cache_v1`, cleared on sign-out), so a staff phone never shows the owner's screens for a moment while opening.

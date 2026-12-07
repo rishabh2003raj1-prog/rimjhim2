@@ -3,3 +3,6 @@ node_modules/
 .dev.vars
 wrangler.test.jsonc
 tests/out/
+android/build/
+*.keystore
+RimjhimCafe-Android.zip
