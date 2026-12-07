@@ -8721,7 +8721,16 @@ function survivalFor(mKey){
     var paid = actualInMonth([c], mKey), ent = billEntered(mKey, c), exp = ent!==null ? ent : (+planned[c]||0);
     var full = Math.max(paid, exp), amt = r2(full * share); if(amt>0) bills.push({ c:c, amt:amt, paid:paid, open: paid < amt - 0.5 });
   });
-  var staffPaid = actualInMonth(STAFF_CATS, mKey), staffPlan = plannedStaffCost(mKey), staffAmt = Math.max(staffPaid, staffPlan);
+  // Staff pay as in the Salary tab, but in the opening month only from the day the cafe opened.
+  var staffBy = [], staffPlan = 0, openFrom = (open && mKey===openMonth) ? open : "";
+  staff.forEach(function(st){
+    var st2 = (openFrom && (!st.joinDate || st.joinDate < openFrom)) ? Object.assign({}, st, { joinDate:openFrom }) : st;
+    if(staffMonthShare(st2, mKey).days <= 0) return;
+    var net = r2(salaryFor(st2, mKey).net); if(!(net > 0)) return;
+    staffPlan += net; staffBy.push({ name:st.name, amt:net, days:staffMonthShare(st2, mKey).days, salary:salaryAt(st, mKey) });
+  });
+  staffPlan = r2(staffPlan);
+  var staffPaid = actualInMonth(STAFF_CATS, mKey), staffAmt = Math.max(staffPaid, staffPlan);
   var bank = actualInMonth(["Bank charges"], mKey);
   var notCounted = skipped + expenses.filter(function(x){ return expenseMonth(x)===mKey && ["Maintenance","Staff Bonus","Other"].indexOf(x.category)>=0; }).reduce(function(a,x){ return a+expAmt(x); },0);
   var billsAmt = bills.reduce(function(a,b){ return a+b.amt; },0), fixedAll = billsAmt + staffAmt + bank;
@@ -8731,9 +8740,10 @@ function survivalFor(mKey){
   var cover = need > 0 ? salesP / need : (salesP > 0 ? 9 : 0);
   var goodsRatio = salesAmt > 0 ? goods / salesAmt : null;
   var breakEven = (goodsRatio!==null && goodsRatio < 0.95) ? fixedAll / (1 - goodsRatio) : null;
+  var perDayNeed = breakEven!==null ? breakEven / openDays : null, perDayNow = salesAmt / Math.max(1, elapsed);
   return { mKey:mKey, open:open, partial: share < 1, openDays:openDays, running:running, future:future, days:days, elapsed:elapsed, sales:salesAmt, salesP:salesP, goods:goods, goodsP:goodsP, goodsBy:goodsBy,
     bills:bills, billsAmt:billsAmt, staff:staffAmt, staffPaid:staffPaid, bank:bank, fixedAll:fixedAll, need:need, gap:salesP-need, cover:cover,
-    goodsRatio:goodsRatio, breakEven:breakEven, notCounted:notCounted };
+    goodsRatio:goodsRatio, breakEven:breakEven, perDayNeed:perDayNeed, perDayNow:perDayNow, staffBy:staffBy, firstDay:firstDay, notCounted:notCounted };
 }
 var SURV_MIN_DAYS = 7;
 function survivalVerdict(r){
@@ -8784,9 +8794,11 @@ function openSurvivalSheet(mKey){
   if(!r.notOpen){
   html += '<div class="card" style="margin-bottom:10px;"><h3>Essentials · ज़रूरी ख़र्च</h3>';
   var gk = Object.keys(r.goodsBy).sort(function(a,b){ return r.goodsBy[b]-r.goodsBy[a]; });
-  html += row('🛒 Goods & ingredients'+(r.running?' (on pace)':''), r.goodsP, gk.slice(0,4).map(function(c){ return esc(c)+' '+rupee(r.goodsBy[c]); }).join(' · ')+(gk.length>4?' …':''));
+  html += row('🛒 Goods & ingredients'+(r.running?' (on pace)':''), r.goodsP, (r.running ? rupee(r.goods)+' bought so far (Records → Purchases)' + (gk.length?' · ':'') : '')+gk.slice(0,4).map(function(c){ return esc(c)+' '+rupee(r.goodsBy[c]); }).join(' · ')+(gk.length>4?' …':''));
   r.bills.forEach(function(b){ html += row('🧾 '+esc(b.c), b.amt, b.open ? (b.paid>0 ? rupee(b.paid)+' paid, rest still due' : 'not paid yet — expected amount') : 'paid'); });
-  if(r.staff>0) html += row('🧑‍🍳 Staff pay', r.staff, r.staffPaid < r.staff - 0.5 ? (r.staffPaid>0 ? rupee(r.staffPaid)+' paid so far' : 'not paid yet — from the Salary tab') : 'paid');
+  if(r.staff>0) html += '<div data-survstaff="1" style="cursor:pointer;">'+row('🧑‍🍳 Staff pay <span class="muted">›</span>', r.staff,
+    (r.staffPaid < r.staff - 0.5 ? (r.staffPaid>0 ? rupee(r.staffPaid)+' paid so far' : 'not paid yet') : 'paid')+' · from Staff → Team salaries'+(r.firstDay>1?' (from the opening day)':'')+
+    ((r.staffBy||[]).length ? '<br>'+r.staffBy.map(function(x){ return esc(x.name)+' '+rupee(x.amt)+(x.days<r.days?' ('+x.days+' days of '+rupee(x.salary)+'/month)':''); }).join(' · ') : ''))+'</div>';
   if(r.bank>0) html += row('🏦 Bank charges', r.bank);
   html += row('<b>Total essentials</b>', r.need, '', 'tot')+'</div>';
   }
@@ -8795,16 +8807,17 @@ function openSurvivalSheet(mKey){
   if(r.goodsRatio!==null){ var gp = Math.round(r.goodsRatio*100), tgt = targetFoodCost();
     tips.push((gp > tgt+10 ? '⚠️ ' : '✔ ')+'Goods & ingredients are <b>'+gp+'%</b> of sales'+(gp > tgt+10 ? ' — high (aim near '+tgt+'–'+(tgt+10)+'%). Check prices, portions and wastage.' : '.')); }
   var rent = r.bills.filter(function(b){ return b.c==="Rent"; })[0];
-  if(rent && r.salesP>0){ var rp = Math.round(rent.amt/r.salesP*100); tips.push((rp>15?'⚠️ ':'✔ ')+'Rent is <b>'+rp+'%</b> of sales'+(rp>15?' — high (aim for 10–15%).':'.')); }
-  if(r.staff>0 && r.salesP>0){ var sp = Math.round(r.staff/r.salesP*100); tips.push((sp>30?'⚠️ ':'✔ ')+'Staff pay is <b>'+sp+'%</b> of sales'+(sp>30?' — high (aim for 20–30%).':'.')); }
-  if(r.breakEven!==null){ tips.push('🎯 To cover everything you need about <b>'+rupee(r.breakEven)+'</b> of sales this month — <b>'+rupee(r.breakEven/r.days)+' a day</b>. '+
-    (r.salesP>0 ? 'Now: '+rupee(r.salesP/r.days)+' a day.' : '')); }
+  if(v.early) tips.push('⏳ Shares of sales (rent %, staff %) show from day '+SURV_MIN_DAYS+', when there are enough days of sales.');
+  if(rent && r.salesP>0 && !v.early){ var rp = Math.round(rent.amt/r.salesP*100); tips.push((rp>15?'⚠️ ':'✔ ')+'Rent is <b>'+rp+'%</b> of sales'+(rp>15?' — high (aim for 10–15%).':'.')); }
+  if(r.staff>0 && r.salesP>0 && !v.early){ var sp = Math.round(r.staff/r.salesP*100); tips.push((sp>30?'⚠️ ':'✔ ')+'Staff pay is <b>'+sp+'%</b> of sales'+(sp>30?' — high (aim for 20–30%).':'.')); }
+  if(r.breakEven!==null){ tips.push('🎯 To cover everything you need about <b>'+rupee(r.breakEven)+'</b> of sales this month — <b>'+rupee(r.perDayNeed)+' a day</b>'+(r.openDays<r.days?' (for the '+r.openDays+' days open)':'')+'. '+
+    (r.sales>0 ? (r.running ? 'So far: ' : 'Actual: ')+rupee(r.perDayNow)+' a day ('+rupee(r.sales)+' in '+r.elapsed+' day'+(r.elapsed!==1?'s':'')+').' : '')); }
   if(tips.length) html += '<div class="card" style="margin-bottom:10px;"><h3>Diagnosis · जाँच</h3>'+tips.map(function(t){ return '<div class="survtip">'+t+'</div>'; }).join("")+'</div>';
   if(r.notCounted>0) html += '<div class="backupnote">Not counted (one-off): '+rupee(r.notCounted)+' of repairs, maintenance, equipment, bonuses and “Other” expenses. Partner money and loans are never counted.</div>';
   // Trend
   html += '<div class="card" style="margin-bottom:10px;"><h3>Last 6 months</h3>'+[5,4,3,2,1,0].map(function(n){ var m = shiftMonth(cur,-n), t = survivalFor(m), tv = survivalVerdict(t);
     if(t.notOpen) return '';
-    return '<div class="psrow" data-sm="'+m+'" style="cursor:pointer;"><span>'+tv.i+' '+esc(monthLabel(m))+(t.running?' (on pace)':'')+(t.partial?' (opened '+esc(fmtD(t.open))+')':'')+'</span><b>'+(t.need>0 ? Math.round(t.cover*100)+'% · '+(t.gap>=0?'+':'−')+rupee(Math.abs(t.gap)) : '—')+'</b></div>'; }).join("")+'</div>';
+    return '<div class="psrow" data-sm="'+m+'" style="cursor:pointer;"><span>'+tv.i+' '+esc(monthLabel(m))+(t.running?' (on pace)':'')+(t.partial?' (opened '+esc(fmtD(t.open))+')':'')+'</span><b>'+(tv.early ? 'too early · '+rupee(t.sales)+' sold' : t.need>0 ? Math.round(t.cover*100)+'% · '+(t.gap>=0?'+':'−')+rupee(Math.abs(t.gap)) : '—')+'</b></div>'; }).join("")+'</div>';
   var od = cafeOpenDate();
   html += '<div class="field"><label>Cafe opened on · कैफ़े कब शुरू हुआ</label><div style="display:flex;gap:8px;"><input type="date" id="sv_open" value="'+esc(od)+'" style="flex:1;">'+
     (isFullAccess() ? '<button class="btn-cancel" id="sv_open_s" style="flex:none;padding:0 16px;">Set</button>' : '')+'</div>'+
@@ -8814,6 +8827,7 @@ function openSurvivalSheet(mKey){
   var svs = document.getElementById("sv_open_s");
   if(svs) svs.addEventListener("click", function(){ var v = document.getElementById("sv_open").value; settings.cafeOpened = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; saveSettings(); renderAll(); openSurvivalSheet(mKey); }); document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-sm]"), function(b){ b.addEventListener("click", function(){ openSurvivalSheet(b.getAttribute("data-sm")); }); });
+  var svst = sheet.querySelector("[data-survstaff]"); if(svst) svst.addEventListener("click", function(){ closeForm(); showView("staff"); switchStaffSub("salary"); renderAll(); window.scrollTo(0,0); });
   var svsl = sheet.querySelector("[data-survsales]"); if(svsl) svsl.addEventListener("click", function(){ var m = svsl.getAttribute("data-survsales"), t = fmtDate(new Date());
     closeForm(); setAppDate(m===t.slice(0,7) ? t : m+"-01"); recPeriod = "month"; showView("records"); switchRecordsSub("sales"); renderAll(); window.scrollTo(0,0); });
   document.getElementById("sv_c").addEventListener("click", closeForm);

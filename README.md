@@ -467,7 +467,13 @@ by ₹X), and the breakdown:
   cost, rent % (aim 10–15%), staff % (aim 20–30%), and the break-even sales for the month and per day.
 **Opening date:** the first sale, or the date set in the sheet (**Cafe opened on**). Months before it show 🔒 "not
 open yet" and are left out of the 6-month list; in the opening month the monthly bills count only for the days the
-cafe was open (staff pay already follows joining dates).
+cafe was open, and staff pay counts from the opening day too (staff who joined earlier are paid from that day).
+**Where the inputs come from:** Sales: counter bills, tiffin, catering, hotel orders and sales typed in (tap the
+line for Records → Sales). Goods: this month's purchases in essential categories (the sheet shows the amount bought
+so far and the per-month pace). Staff pay: each person's salary in Staff → Team, by days worked this month (listed
+per person; tap it for the Salary tab). Bills: Monthly bills. Per day: sales so far ÷ days open so far, and
+break-even ÷ the days open this month. In the first 7 days the verdict is ⏳ "too early", and the rent % / staff %
+tips and the 6-month row show "too early" instead of figures projected from a few days.
 Owner / partner / full-access logins only.
 
 - **First week of a month (or of a new outlet)**: with fewer than 7 days of sales the check says **⏳ Too early to

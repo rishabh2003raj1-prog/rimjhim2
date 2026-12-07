@@ -84,6 +84,18 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const early = (await p.textContent('#sheet')).replace(/\s+/g,' ');
   assert(/Too early to tell — only \d day/.test(early) && /Check again from day 7/.test(early) && !/on pace for the month/.test(early) && !/Sales cover/.test(early), 'first days of a month: "Too early to tell", no on-pace projection');
   assert(/🧾 Counter bills ₹600/.test(early) && /🍱 Tiffin payments ₹400/.test(early) && /✍️ Sales typed in \(Records \/ notes\) ₹69/.test(early) && /3 entries/.test(early), 'sales so far broken down by where they came from');
+  // Inputs are traceable: per-day = actual sales ÷ days open so far; staff pay counted from the opening day, per person
+  await E(p, `(function(){ staff = [{id:'sv1',name:'Ramu',salary:31000,joinDate:'2020-01-01',active:true}]; saveStaff(); closeForm(); openSurvivalSheet(fmtDate(new Date()).slice(0,7)); })()`);
+  await p.waitForTimeout(150);
+  const ins = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  const sv7 = await E(p, `survivalFor(fmtDate(new Date()).slice(0,7))`);
+  assert(sv7.elapsed===3 && Math.abs(sv7.perDayNow - 1069/3) < 0.01 && Math.abs(sv7.perDayNeed - sv7.breakEven/sv7.openDays) < 0.01, 'per day: sales so far ÷ days open, need ÷ open days: '+JSON.stringify([sv7.elapsed, sv7.perDayNow, sv7.perDayNeed]));
+  assert(sv7.staffBy.length===1 && sv7.staffBy[0].days===sv7.openDays && sv7.staffBy[0].days < sv7.days && sv7.staff < 31000, 'staff pay prorated from the opening day: '+JSON.stringify(sv7.staffBy));
+  assert(/Ramu ₹[\d,]+ \(\d+ days of ₹31,000\/month\)/.test(ins) && /from Staff → Team salaries/.test(ins) && /bought so far/.test(ins), 'sheet shows where staff pay and goods come from');
+  assert(/in 3 days\)/.test(ins) && !/Staff pay is/.test(ins) && !/Rent is/.test(ins) && /show from day 7/.test(ins), 'too early: no % of projected sales tips');
+  await p.click('[data-survstaff]'); await p.waitForTimeout(200);
+  assert(await E(p, 'staffSub')==='salary', 'tap Staff pay: Salary tab opens');
+  await E(p, `openSurvivalSheet(fmtDate(new Date()).slice(0,7))`); await p.waitForTimeout(150);
   await p.click('[data-survsales]'); await p.waitForTimeout(200);
   assert(await E(p, 'recSub')==='sales' && await p.isVisible('#salesList'), 'tap the sales line: Records → Sales opens for that month');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
