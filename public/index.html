@@ -8735,9 +8735,12 @@ function survivalFor(mKey){
     bills:bills, billsAmt:billsAmt, staff:staffAmt, staffPaid:staffPaid, bank:bank, fixedAll:fixedAll, need:need, gap:salesP-need, cover:cover,
     goodsRatio:goodsRatio, breakEven:breakEven, notCounted:notCounted };
 }
+var SURV_MIN_DAYS = 7;
 function survivalVerdict(r){
   if(r.notOpen) return { i:"🔒", t:"Cafe not open yet", hi:"कैफ़े अभी शुरू नहीं हुआ था", cls:"" };
   if((r.need<=0 && r.sales<=0) || (r.sales<=0 && r.goods<=0)) return { i:"⚪", t:"No data yet", hi:"अभी डेटा नहीं", cls:"" };
+  // A few days of a new month say little about the whole month: no verdict in the first week.
+  if(r.running && r.elapsed < SURV_MIN_DAYS) return { i:"⏳", t:"Too early to tell — only "+r.elapsed+" day"+(r.elapsed!==1?"s":"")+" of sales", hi:"अभी कहना जल्दी है — सिर्फ़ "+r.elapsed+" दिन की बिक्री", cls:"", early:true };
   if(r.cover >= 1.1) return { i:"✅", t:"Survives — sales pay all essentials", hi:"ठीक है — बिक्री से सब ख़र्च निकल रहे हैं", cls:"ok" };
   if(r.cover >= 1) return { i:"⚠️", t:"Just covers — very little left over", hi:"मुश्किल से — बहुत कम बचता है", cls:"warn" };
   return { i:"❌", t:"Short — sales don't cover essentials", hi:"कमी — बिक्री से ज़रूरी ख़र्च नहीं निकल रहे", cls:"bad" };
@@ -8746,7 +8749,7 @@ function survivalCard(){
   if(!isFullAccess() || !canReadKey(EXPENSE_KEY) || !canReadKey(PURCH_KEY)) return "";
   var cur = fmtDate(new Date()).slice(0,7), last = survivalFor(shiftMonth(cur,-1)), now = survivalFor(cur);
   function line(r, lbl){ var v = survivalVerdict(r); if(r.notOpen) return '';
-    return '<div class="survline '+v.cls+'"><span>'+v.i+' <b>'+esc(lbl)+'</b> · '+esc(monthLabel(r.mKey))+'</span><b>'+(r.need>0||r.sales>0 ? (r.gap>=0?'+':'−')+rupee(Math.abs(r.gap)) : '—')+'</b></div>'; }
+    return '<div class="survline '+v.cls+'"><span>'+v.i+' <b>'+esc(lbl)+'</b> · '+esc(monthLabel(r.mKey))+(v.early?' · too early ('+r.elapsed+' day'+(r.elapsed!==1?'s':'')+')':'')+'</span><b>'+(v.early ? rupee(r.sales)+' sold' : r.need>0||r.sales>0 ? (r.gap>=0?'+':'−')+rupee(Math.abs(r.gap)) : '—')+'</b></div>'; }
   return '<div class="card survcard"><h3>🩺 Survival check · क्या कैफ़े अपने ख़र्च निकाल रहा है?</h3>'+
     '<div class="backupnote" style="margin:2px 0 6px;">Can sales pay for ingredients & goods, rent, electricity, gas, staff pay…? (Repairs and equipment not counted.)</div>'+
     line(last, "Last month")+line(now, "This month (on pace)")+
@@ -8759,14 +8762,25 @@ function openSurvivalSheet(mKey){
   var html = '<h2 class="serif">🩺 Survival check</h2>';
   html += '<div class="survmonths">'+[5,4,3,2,1,0].map(function(n){ var m = shiftMonth(cur,-n); return '<button data-sm="'+m+'" class="'+(m===mKey?"on":"")+'">'+esc(monthLabel(m).slice(0,3))+'<small>'+m.slice(2,4)+'</small></button>'; }).join("")+'</div>';
   html += '<div class="survverdict '+v.cls+'"><div class="svi">'+v.i+'</div><div><b>'+esc(v.t)+'</b><div>'+esc(v.hi)+'</div>'+
-    (r.need>0 ? '<div class="svgap">'+(r.gap>=0 ? 'Left after essentials: <b>'+rupee(r.gap)+'</b>' : 'Short by <b>'+rupee(-r.gap)+'</b>')+(r.running?' (on pace for the month)':'')+'</div>' : '')+'</div></div>';
-  if(r.need>0) html += '<div class="survbar"><i style="width:'+Math.min(100, pct)+'%"></i></div><div class="barsub" style="text-align:right;">Sales cover '+pct+'% of essentials</div>';
+    (v.early ? '<div class="svgap">Check again from day '+SURV_MIN_DAYS+'. A few days of sales can’t tell the whole month.</div>' :
+     r.need>0 ? '<div class="svgap">'+(r.gap>=0 ? 'Left after essentials: <b>'+rupee(r.gap)+'</b>' : 'Short by <b>'+rupee(-r.gap)+'</b>')+(r.running?' (on pace for the month)':'')+'</div>' : '')+'</div></div>';
+  if(r.need>0 && !v.early) html += '<div class="survbar"><i style="width:'+Math.min(100, pct)+'%"></i></div><div class="barsub" style="text-align:right;">Sales cover '+pct+'% of essentials</div>';
   if(r.notOpen){
     html += '<div class="backupnote">The cafe opened on '+esc(fmtD(r.open))+' '+esc(r.open.slice(0,4))+', so there is nothing to check for '+esc(monthLabel(mKey))+'.</div>';
   } else if(r.partial) html += '<div class="backupnote">Opened on '+esc(fmtD(r.open))+': monthly bills are counted for the '+r.openDays+' of '+r.days+' days the cafe was open.</div>';
   if(r.running) html += '<div class="backupnote">'+esc(monthLabel(mKey))+' is still running: day '+r.elapsed+' of '+r.openDays+'. Sales ('+rupee(r.sales)+' so far) and goods ('+rupee(r.goods)+') are scaled to the whole month; bills and pay are the full month’s.</div>';
   function row(l, a, sub, cls){ return '<div class="psrow'+(cls?' '+cls:'')+'"><span>'+l+(sub?'<br><small class="muted">'+sub+'</small>':'')+'</span><b>'+rupee(a)+'</b></div>'; }
-  if(!r.notOpen) html += '<div class="card" style="margin-bottom:10px;"><h3>Money in</h3>'+row('Sales'+(r.running?' (month on pace)':''), r.salesP, r.running ? rupee(r.sales)+' so far' : '')+'</div>';
+  if(!r.notOpen){
+    // Where the sales come from, so a figure nobody expected can be traced.
+    var srcs = {}, nBills = 0;
+    sales.forEach(function(x){ if((x.date||"").slice(0,7)!==mKey) return; nBills++;
+      var k = x.tiffin ? "🍱 Tiffin payments" : x.catering ? "🎉 Catering payments" : x.order && x.order.type==="hotel" ? "🏨 Hotel orders" : x.order ? "🧾 Counter bills" : "✍️ Sales typed in (Records / notes)";
+      srcs[k] = (srcs[k]||0) + saleTotal(x); });
+    var srcTxt = Object.keys(srcs).sort(function(a,b){ return srcs[b]-srcs[a]; }).map(function(k){ return k+' '+rupee(srcs[k]); }).join(' · ');
+    html += '<div class="card" style="margin-bottom:10px;"><h3>Money in</h3>'+
+      (r.running && !v.early ? row('Sales (month on pace)', r.salesP, rupee(r.sales)+' so far') : '')+
+      '<div class="psrow" data-survsales="'+esc(mKey)+'" style="cursor:pointer;align-items:flex-start;"><span>Sales '+(r.running?'so far':'in '+esc(monthLabel(mKey)))+' · '+nBills+' entr'+(nBills!==1?'ies':'y')+' <span class="muted">› see them</span>'+(srcTxt?'<br><small class="muted">'+srcTxt+'</small>':'')+'</span><b>'+rupee(r.sales)+'</b></div></div>';
+  }
   if(!r.notOpen){
   html += '<div class="card" style="margin-bottom:10px;"><h3>Essentials · ज़रूरी ख़र्च</h3>';
   var gk = Object.keys(r.goodsBy).sort(function(a,b){ return r.goodsBy[b]-r.goodsBy[a]; });
@@ -8800,6 +8814,8 @@ function openSurvivalSheet(mKey){
   var svs = document.getElementById("sv_open_s");
   if(svs) svs.addEventListener("click", function(){ var v = document.getElementById("sv_open").value; settings.cafeOpened = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; saveSettings(); renderAll(); openSurvivalSheet(mKey); }); document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-sm]"), function(b){ b.addEventListener("click", function(){ openSurvivalSheet(b.getAttribute("data-sm")); }); });
+  var svsl = sheet.querySelector("[data-survsales]"); if(svsl) svsl.addEventListener("click", function(){ var m = svsl.getAttribute("data-survsales"), t = fmtDate(new Date());
+    closeForm(); setAppDate(m===t.slice(0,7) ? t : m+"-01"); recPeriod = "month"; showView("records"); switchRecordsSub("sales"); renderAll(); window.scrollTo(0,0); });
   document.getElementById("sv_c").addEventListener("click", closeForm);
 }
 function mgmtCard(){

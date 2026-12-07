@@ -470,6 +470,12 @@ open yet" and are left out of the 6-month list; in the opening month the monthly
 cafe was open (staff pay already follows joining dates).
 Owner / partner / full-access logins only.
 
+- **First week of a month (or of a new outlet)**: with fewer than 7 days of sales the check says **⏳ Too early to
+  tell** instead of scaling a few days up to a whole month; it shows the sales so far.
+- **Where the sales come from**: the Money in card lists the month's sales by source (counter bills, tiffin
+  payments, catering payments, hotel orders, sales typed in) with the number of entries; tap it to open Records →
+  Sales for that month. The "opened on" date is the first sale (or the date set in the check).
+
 ### Smart management (Step 7)
 On the Dashboard (owner, partners, manager):
 - **📲 Daily summary — send on WhatsApp**: today or yesterday in a few lines — sales vs a usual day like it, bills,

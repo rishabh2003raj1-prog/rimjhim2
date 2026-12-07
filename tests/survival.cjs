@@ -76,5 +76,15 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(await E(p, `settings.cafeOpened===L+'-01' && !survivalFor(L).partial`), 'owner can set the opening date');
   await E(p, 'closeForm()'); await E(p, `showView('dashboard'); renderAll();`); await p.waitForTimeout(150);
   assert(await p.$('#survivalBox .survcard') && !/not open/i.test(await p.textContent('#survivalBox')), 'Dashboard card still shows');
+  // A new month / new outlet with only a few days of sales: no verdict yet; the sales are traced to their source
+  await E(p, `(function(){ var T = fmtDate(new Date()); settings.cafeOpened = addDays(T, -2); saveSettings();
+    sales = sales.concat([{id:'z1',date:T,customer:'Counter',amount:600,gst:0,mode:'Cash',order:{no:1,items:[]}},{id:'z2',date:T,customer:'Neha',amount:400,gst:0,mode:'UPI',tiffin:'t1'},{id:'z3',date:T,customer:'W',amount:69,gst:0,mode:'Cash'}]);
+    saveSales(); renderAll(); closeForm(); openSurvivalSheet(T.slice(0,7)); })()`);
+  await p.waitForTimeout(150);
+  const early = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/Too early to tell — only \d day/.test(early) && /Check again from day 7/.test(early) && !/on pace for the month/.test(early) && !/Sales cover/.test(early), 'first days of a month: "Too early to tell", no on-pace projection');
+  assert(/🧾 Counter bills ₹600/.test(early) && /🍱 Tiffin payments ₹400/.test(early) && /✍️ Sales typed in \(Records \/ notes\) ₹69/.test(early) && /3 entries/.test(early), 'sales so far broken down by where they came from');
+  await p.click('[data-survsales]'); await p.waitForTimeout(200);
+  assert(await E(p, 'recSub')==='sales' && await p.isVisible('#salesList'), 'tap the sales line: Records → Sales opens for that month');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
