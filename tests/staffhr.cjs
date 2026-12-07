@@ -88,7 +88,7 @@ function png(){ // tiny valid PNG (8x8 grey)
   const far = await E(p, `api("POST", "/api/checkin"+API_Q, { staffId:'s3', desc: window.__faceVec(7), lat:28.6409, lng:77.209, acc:20 }).then(function(r){ return r.status===409 ? "wait" : JSON.stringify([r.data.checkin.faceOk, r.data.checkin.locOk, r.data.checkin.dist > 2900]); })`);
   assert(far==='[true,false,true]', 'far from the cafe: place check fails: '+far);
   // Attendance list shows the badges
-  await E(p, 'pollRemote()'); await p.waitForTimeout(1500); await E(p, `staffDate = fmtDate(new Date()); attMode = "day"; renderAll();`);
+  await E(p, 'pollRemote()'); await p.waitForTimeout(1500); await E(p, `staffDate = checkins.length ? checkins[checkins.length-1].date : fmtDate(new Date()); attMode = "day"; renderAll();`);
   await E(p, `showView('staff'); (window.switchStaffSub||function(){})('attendance')`).catch(()=>{});
   await E(p, `(function(){ var b = document.querySelector('#staffCtl button[data-s="attendance"]'); if(b) b.click(); })()`);
   await p.waitForTimeout(200);
