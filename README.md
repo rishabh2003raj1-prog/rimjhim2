@@ -561,7 +561,9 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
 - **Records → Cash** lists the day's shift counts (shift, time, who → to whom, notes + coins, cash bills, tallies /
   short / extra); tap one to see or correct its notes & coins.
 - **Day's closing count** has the same notes & coins counter and **Use the last shift count**; the notes & coins
-  must add up to the cash counted, and they are kept on the day's record. Shift counts: `shiftcash_v1` (manager,
+  must add up to the cash counted, and they are kept on the day's record. **Left in counter by notes & coins**: the float left
+  in the counter can be counted the same way (it fills the float); with both counts the app shows the handover note by
+  note (counted − left in counter) and stops leaving more of a note than was counted. Shown on the Cash screen. Shift counts: `shiftcash_v1` (manager,
   counter logins add).
 
 ### Adding photos: camera or gallery

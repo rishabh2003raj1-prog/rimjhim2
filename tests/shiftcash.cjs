@@ -55,5 +55,18 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/add up to ₹1,503 but the cash counted says ₹1,600/.test(await p.textContent('#cd_err')), 'notes & coins must match the cash counted');
   await p.fill('[data-dn="cdn_c1"]', ''); await p.fill('#cd_float', '1500'); await p.click('#cd_save'); await p.waitForTimeout(150); await p.click('#dlgBtns button').catch(()=>{});
   assert(await E(p, `JSON.stringify((function(r){ return [r.counted, r.notes, r.coins, r.denoms.n100]; })(cashDayFor(fmtDate(new Date()))))`)==='[1500,1400,100,4]', 'day record keeps the notes & coins (₹1,400 + ₹100)');
+  // Left in counter by notes & coins; the handover is worked out note by note
+  await E(p, `closeForm(); openCashDayForm(fmtDate(new Date()))`); await p.waitForSelector('#cd_fldet');
+  await p.click('#cd_fldet summary');
+  await p.fill('[data-dn="cdf_n500"]', '3'); await p.waitForTimeout(50);
+  assert(/More ₹500 notes left in the counter than were counted/.test(await p.textContent('#cd_handbox')), 'cannot leave 3 × ₹500 when only 2 were counted');
+  await p.fill('[data-dn="cdf_n500"]', '1'); await p.fill('[data-dn="cdf_c10"]', '8'); await p.fill('[data-dn="cdf_c5"]', '4'); await p.waitForTimeout(50);
+  const hb = (await p.textContent('#cd_handbox')).replace(/\s+/g,' ');
+  assert(await p.inputValue('#cd_float')==='600' && /Stays in counter\s*₹600/.test(hb) && /To hand over\s*₹900/.test(hb) && /Hand over: ₹500 × 1 · ₹100 × 4/.test(hb), 'left in counter ₹600 (1 × ₹500 + coins ₹100) fills the float; hand over ₹900 = ₹500 × 1 + ₹100 × 4: '+hb);
+  await p.screenshot({ path: process.env.S+'/shiftcash_float.png' });
+  await p.selectOption('#cd_received', 'Sonu'); await p.click('#cd_save'); await p.waitForTimeout(150); await p.click('#dlgBtns button').catch(()=>{});
+  assert(await E(p, `JSON.stringify((function(r){ return [r.floatLeft, r.floatDenoms.n500, r.floatDenoms.c10, r.receivedBy]; })(cashDayFor(fmtDate(new Date()))))`)==='[600,1,8,"Sonu"]', 'float notes & coins saved with the day (₹600: 1 × ₹500, 8 × ₹10 coins), ₹900 handed to Sonu');
+  await E(p, `showView('records'); switchRecordsSub('cash'); renderAll();`); await p.waitForTimeout(100);
+  assert(/Float kept in counter\s*₹500 × 1 · ₹10 coin × 8 · ₹5 coin × 4/.test((await p.textContent('#cashView')).replace(/\s+/g,' ')), 'Cash screen shows the float by notes & coins');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

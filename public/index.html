@@ -14785,7 +14785,7 @@ function renderCashView(){
     var cls = Math.abs(diff) < 1 ? "ok" : (diff < 0 ? "bad" : "warnamt");
     html += '<div class="psrow"><span>Actually counted</span><b>'+rupee(todayRec.counted)+'</b></div>';
     html += '<div class="psrow"><span>Difference</span><b class="'+cls+'">'+(Math.abs(diff)<1?"Tallies":rupeeSigned(diff)+(diff<0?" short":" extra"))+'</b></div>';
-    html += '<div class="psrow"><span>Float kept in counter</span><b>'+rupee(closingFloat(todayRec))+'</b></div>';
+    html += '<div class="psrow"><span>Float kept in counter'+(todayRec.floatDenoms ? '<br><small class="muted">'+esc(denomText(todayRec.floatDenoms))+'</small>' : '')+'</span><b>'+rupee(closingFloat(todayRec))+'</b></div>';
     if(handoverAmount(todayRec)>0){
       html += '<div class="psrow"><span>Handed to '+esc(todayRec.receivedBy||"—")+'</span><b class="ok">'+rupee(handoverAmount(todayRec))+'</b></div>';
     }
@@ -14965,6 +14965,7 @@ function openCashDayForm(dateStr){
           people.map(function(n){ return '<option value="'+esc(n)+'" '+(rec&&rec.incharge===n?"selected":"")+'>'+esc(n)+'</option>'; }).join("")+'</select></div>';
   var floatVal = (rec && rec.floatLeft!==null && rec.floatLeft!==undefined && rec.floatLeft!=="") ? rec.floatLeft : defaultFloat();
   html += '<div class="field"><label>Float left in counter (₹)</label><input type="number" inputmode="decimal" id="cd_float" value="'+floatVal+'"></div>';
+  html += '<details class="dndet" id="cd_fldet"'+(rec && rec.floatDenoms ? ' open' : '')+'><summary>🧮 Left in counter by notes & coins · गल्ले में छोड़े नोट और सिक्के</summary>'+denomHtml("cdf_", rec && rec.floatDenoms)+'</details>';
   html += '<div class="handoverbox" id="cd_handbox"></div>';
   html += '<div class="field"><label>Handed over to (partner incharge)</label><select id="cd_received"><option value="">Nobody - all left in counter</option>'+
           PARTNERS.map(function(n){ return '<option value="'+esc(n)+'" '+(rec&&rec.receivedBy===n?"selected":"")+'>'+esc(n)+'</option>'; }).join("")+
@@ -14981,6 +14982,10 @@ function openCashDayForm(dateStr){
   var cdDenTouched = !!(rec && rec.denoms);
   var cdDen = wireDenoms(sheet, "cdn_", function(total){ if(!cdDenTouched) return; var c = document.getElementById("cd_counted"); c.value = total || ""; c.dispatchEvent(new Event("input")); });
   Array.prototype.forEach.call(sheet.querySelectorAll('[data-dn^="cdn_"]'), function(e){ e.addEventListener("input", function(){ if(!cdDenTouched){ cdDenTouched = true; cdDen.update(); } }); });
+  var cdFlTouched = !!(rec && rec.floatDenoms);
+  var cdFl = wireDenoms(sheet, "cdf_", function(total){ if(!cdFlTouched) return; var f = document.getElementById("cd_float"); f.value = total || 0; f.dispatchEvent(new Event("input")); });
+  Array.prototype.forEach.call(sheet.querySelectorAll('[data-dn^="cdf_"]'), function(e){ e.addEventListener("input", function(){ if(!cdFlTouched){ cdFlTouched = true; cdFl.update(); } }); });
+  Array.prototype.forEach.call(sheet.querySelectorAll('[data-dn^="cdn_"]'), function(e){ e.addEventListener("input", function(){ var h = document.getElementById("cd_float"); if(h) h.dispatchEvent(new Event("input")); }); });
   var cfs = document.getElementById("cd_fromshift"); if(cfs) cfs.addEventListener("click", function(){ var d = lastShift.denoms || {}; document.getElementById("cd_dndet").open = true;
     DENOMS.forEach(function(x){ var e = sheet.querySelector('[data-dn="cdn_'+x.k+'"]'); if(e) e.value = d[x.k] || ""; }); cdDenTouched = true; cdDen.update(); });
   // Cafe and parking share the counter: show how much of the money is parking, to keep apart at closing.
@@ -15004,7 +15009,15 @@ function openCashDayForm(dateStr){
     if(isNaN(f)) f = 0;
     if(f > c){ box.innerHTML = '<span class="hbnote warnline">The float is more than the cash counted.</span>'; return; }
     box.innerHTML = '<div class="psrow"><span>Stays in counter</span><b>'+rupee(f)+'</b></div>'+
-                    '<div class="psrow"><span>To hand over</span><b class="ok">'+rupee(c-f)+'</b></div>';
+                    '<div class="psrow"><span>To hand over</span><b class="ok">'+rupee(c-f)+'</b></div>'+handoverNotesHtml();
+  }
+  // With both counts by notes & coins: what goes in the handover, note by note (counted − left in counter).
+  function handoverNotesHtml(){
+    if(!cdDenTouched || !cdFlTouched) return '';
+    var cd = cdDen.read(), fd = cdFl.read(), over = DENOMS.filter(function(x){ return (+fd[x.k]||0) > (+cd[x.k]||0); });
+    if(over.length) return '<span class="hbnote warnline">More '+over.map(function(x){ return x.t+(x.note?' notes':' coins'); }).join(", ")+' left in the counter than were counted.</span>';
+    var hand = {}; DENOMS.forEach(function(x){ var n = (+cd[x.k]||0) - (+fd[x.k]||0); if(n>0) hand[x.k] = n; });
+    return denomText(hand) ? '<div class="hbnote" style="margin-top:4px;">Hand over: '+esc(denomText(hand))+'</div>' : '';
   }
   document.getElementById("cd_counted").addEventListener("input", updateHandBox);
   document.getElementById("cd_float").addEventListener("input", updateHandBox);
@@ -15043,6 +15056,11 @@ function openCashDayForm(dateStr){
       if(dt.total && Math.abs(dt.total - counted) >= 1){ errEl.textContent = "The notes and coins add up to "+rupee(dt.total)+" but the cash counted says "+rupee(counted)+". Fix one of them."; errEl.style.display="block"; return; }
       if(dt.total){ newRec.denoms = dd; newRec.notes = dt.notes; newRec.coins = dt.coins; } }
     else if(rec && rec.denoms && Math.abs(denomTotals(rec.denoms).total - counted) < 1){ newRec.denoms = rec.denoms; newRec.notes = rec.notes; newRec.coins = rec.coins; }
+    if(cdFlTouched){ var fdd = cdFl.read(), fdt = denomTotals(fdd);
+      if(fdt.total && Math.abs(fdt.total - floatLeft) >= 1){ errEl.textContent = "The notes and coins left in the counter add up to "+rupee(fdt.total)+" but the float says "+rupee(floatLeft)+". Fix one of them."; errEl.style.display="block"; return; }
+      if(newRec.denoms){ var ovr = DENOMS.filter(function(x){ return (+fdd[x.k]||0) > (+newRec.denoms[x.k]||0); }); if(ovr.length){ errEl.textContent = "More "+ovr.map(function(x){ return x.t+(x.note?" notes":" coins"); }).join(", ")+" left in the counter than were counted."; errEl.style.display="block"; return; } }
+      if(fdt.total) newRec.floatDenoms = fdd; }
+    else if(rec && rec.floatDenoms && Math.abs(denomTotals(rec.floatDenoms).total - floatLeft) < 1) newRec.floatDenoms = rec.floatDenoms;
     if(rec){ cashDays[cashDays.findIndex(function(c){ return c.date===dateStr; })] = newRec; }
     else { cashDays.push(newRec); }
     saveCashDays();
