@@ -332,7 +332,7 @@ function readView(rule, value, who) {
     case "rw": case "r": case "append": case "po": return value;
     case "append2": return arr(value).filter((r) => recentOrOwn(r, who));
     case "own": return arr(value).filter((r) => r && r.by === who.login);
-    case "expenses": return arr(value).map((x) => (x && STAFF_PAY_CATS.indexOf(x.category) >= 0) ? redactPay(x) : x);
+    case "expenses": return arr(value).map((x) => (x && STAFF_PAY_CATS.indexOf(x.category) >= 0 && x.by !== who.login) ? redactPay(x) : x);
     case "staff": return arr(value).map((x) => omit(x, PAY_FIELDS));
     case "staffpub": return arr(value).map((x) => pick(x, STAFF_PUBLIC));
     case "settings": return omit(value, SETTINGS_PRIVATE);
@@ -428,12 +428,19 @@ function mergeWrite(rule, cur, sent, who) {
       return { value: others.concat(arr(sent).map((r) => Object.assign({}, r, { by: who.login }))) };
     }
     case "expenses": {
-      // Staff pay records stay exactly as they are; new ones can't be added from here.
-      const keep = arr(cur).filter((x) => x && STAFF_PAY_CATS.indexOf(x.category) >= 0);
-      const old = idMap(cur);
-      const mine = arr(sent).filter((x) => x && !x.redacted && STAFF_PAY_CATS.indexOf(x.category) < 0)
+      // Staff pay: others' records stay exactly as they are. A manager may add a payment they made (e.g. salary paid
+      // from counter cash); it is marked for the owner to confirm. They can change or remove their own until confirmed.
+      const old = idMap(cur), sentMap = idMap(sent);
+      const ownOpen = (x) => x && x.by === who.login && !x.okBy;
+      const cleanPay = (r, o) => Object.assign(omit(r, ["okBy", "okAt", "redacted"]), { by: who.login, mgrPaid: true, at: (o && o.at) || Date.now() });
+      const keep = arr(cur).filter((x) => x && STAFF_PAY_CATS.indexOf(x.category) >= 0 && !(ownOpen(x) && !(sentMap.has(String(x.id)) && STAFF_PAY_CATS.indexOf((sentMap.get(String(x.id)) || {}).category) >= 0)))
+        .map((x) => { if (!ownOpen(x)) return x; const r = sentMap.get(String(x.id)); return (r && !r.redacted && STAFF_PAY_CATS.indexOf(r.category) >= 0) ? cleanPay(r, x) : x; });
+      const added = arr(sent).filter((x) => x && !x.redacted && STAFF_PAY_CATS.indexOf(x.category) >= 0 && !old.has(String(x.id)) && +x.amount > 0)
+        .map((r) => cleanPay(r, null));
+      const lockedPay = (id) => { const o = old.get(String(id)); return o && STAFF_PAY_CATS.indexOf(o.category) >= 0 && !ownOpen(o); };
+      const mine = arr(sent).filter((x) => x && !x.redacted && STAFF_PAY_CATS.indexOf(x.category) < 0 && !lockedPay(x.id))
         .map((r) => { const o = old.get(String(r.id)); return o ? (o.by && !r.by ? Object.assign({}, r, { by: o.by }) : r) : stamp(r); });
-      return { value: keep.concat(mine) };
+      return { value: keep.concat(added, mine) };
     }
     case "staff": {
       // Names, roles, shifts and dates can change; pay details come from the stored record.

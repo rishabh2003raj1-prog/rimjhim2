@@ -652,6 +652,18 @@ calculation), **duty hours** (from–to, hours shown) and **weekly off**, **scop
 Salary, bonus and paid leave are seen and changed by the owner / partners only (the server keeps them from managers);
 ID numbers are shown masked to anyone but the owner / partners; counter and kitchen logins never get these details.
 
+#### 💸 Staff pay in Records → Expenses
+- A staff category (Staff Salary, house rent, food / travel allowance, bonus) asks **Paid to · किसको दिया** — pick the
+  person (required). The description fills in by itself ("Ramu - November 2026 salary") and the payment counts in
+  that person's Salary tab.
+- Paid from **Cafe cash** asks **Cash taken from the counter by · काउंटर से किसने लिया** (staff and partners;
+  defaults to whoever is signed in). The expense list shows it, and the money comes out of the expected counter cash.
+- **A manager can record a salary they paid** (e.g. from counter cash). Before, the server dropped it silently. Now it
+  is kept and marked "waiting for owner OK"; the manager sees only their own entries (others' pay stays hidden) and can
+  correct them until confirmed. The owner sees it in **Needs attention**, as a pill in Expenses and in a "Staff pay
+  recorded by managers" box at the top of the Salary tab, with **✓ OK**. After the OK it is locked for the manager.
+  It counts as paid (and out of the counter) as soon as it is recorded, so the cash count matches.
+
 ### 🙂 Attendance with face and location check
 - **Register the face** (owner / manager): staff profile → **📷 Register face**: three photos with the front camera.
   The phone turns the face into 128 numbers (face-api, MIT licence, in `public/vendor/faceapi`; it runs on the phone

@@ -3141,6 +3141,34 @@ function isStaffPay(x, st){
   // Someone else whose name starts with this one ("Ravi Kumar" vs "Ravi") owns it.
   return !staff.some(function(o){ var on = (o.name||"").toLowerCase().trim(); return o.id!==st.id && on.length>n.length && d.indexOf(on)===0 && !/[a-z0-9\u0900-\u097f]/.test(d.charAt(on.length)||" "); });
 }
+// Staff pay entered from Records → Expenses: who it was paid to, and who took the cash from the counter.
+var STAFF_PAY_ALL = STAFF_CATS.concat(["Staff Bonus"]);
+function isStaffPayCat(c){ return STAFF_PAY_ALL.indexOf(c)>=0; }
+function counterPeople(extra){
+  return activeStaff().map(function(s){ return s.name; }).concat(PARTNERS, extra ? [extra] : []).filter(function(n, i, a){ return n && a.indexOf(n)===i; });
+}
+function staffPayStaff(x){
+  if(x.staffId) return staff.find(function(s){ return s.id===x.staffId; }) || null;
+  return staff.find(function(s){ return isStaffPay(x, s); }) || null;
+}
+// Staff pay a manager recorded (e.g. salary paid from counter cash), not yet confirmed by the owner.
+function mgrPayPending(){ return expenses.filter(function(x){ return x && x.mgrPaid && !x.okBy && !x.redacted; }); }
+function confirmMgrPay(id){
+  var x = expenses.find(function(e){ return e.id===id; }); if(!x) return;
+  x.okBy = myName() || "Owner"; x.okAt = Date.now(); saveExpense(); renderAll();
+}
+function mgrPayLine(x){
+  var st = staffPayStaff(x);
+  return esc(fmtD(x.date))+' · '+esc(st ? st.name : (x.description||"Staff"))+' · '+esc(x.category)+' <b>'+rupee(expAmt(x))+'</b> · recorded by '+esc(x.byName||x.by||"manager")+
+    (x.takenBy ? ' · cash taken from the counter by '+esc(x.takenBy) : payerHeldBy(x.paidBy) ? ' · from '+esc(payerHeldBy(x.paidBy))+'’s handover cash' : x.paidBy==="Cafe UPI/bank" ? ' · paid by UPI / bank' : '');
+}
+function infoSheet(title, msg){
+  var sheet = document.getElementById("sheet");
+  sheet.innerHTML = '<h2 class="serif">'+esc(title)+'</h2><div class="backupnote">'+msg+'</div><div class="sheetbtns"><button class="btn-save" id="is_ok">OK</button></div>';
+  document.getElementById("sheetBg").classList.add("on");
+  document.getElementById("is_ok").addEventListener("click", closeForm);
+}
+
 function staffPaidFor(st, mKey){
   var byCat = {}, total = 0;
   expenses.forEach(function(x){
@@ -3896,7 +3924,10 @@ function entryRow(item, type){
   } else {
     var pp = payerIsPersonal(item.paidBy);
     var fmk = expenseMonth(item), fmTag = (item.date && fmk!==item.date.slice(0,7)) ? ' · <span class="pill">for '+esc(monthLabel(fmk))+' · paid '+esc(fmtD(item.date))+'</span>' : '';
-    return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+
+    var pst = isStaffPayCat(item.category) && !item.redacted ? staffPayStaff(item) : null;
+    var mgTag = item.mgrPaid ? (item.okBy ? ' <span class="pill ok">confirmed</span>' : ' <span class="pill bad">'+(isOwner() ? 'recorded by '+esc(item.byName||item.by||"manager")+' · tap to confirm' : 'waiting for owner OK')+'</span>') : '';
+    return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+(pst ? ' · '+esc(pst.name) : '')+mgTag+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+
+      (item.takenBy && !pp && !payerHeldBy(item.paidBy) ? ' · cash taken from counter by '+esc(item.takenBy) : '')+
       (pp ? ' · paid by '+esc(payerPartner(item.paidBy))+' (own) '+(item.settled?'<span class="pill ok">'+({bank:"repaid by UPI/bank",cash:"repaid in cash",held:"repaid from handover cash",invest:"counted as their loan"}[item.settleMode]||"settled")+'</span>':'<span class="pill bad">owed</span>') : '')+
       (payerHeldBy(item.paidBy) ? ' · from '+esc(payerHeldBy(item.paidBy))+'\u2019s handover cash' : '')+
       '</div></div><div class="amt purch">'+rupee(expAmt(item))+'</div></div>';
@@ -3911,6 +3942,8 @@ function wireEntryClicks(root){
     row.addEventListener("click", function(){
       var type = row.getAttribute("data-type"), id = row.getAttribute("data-id");
       var item = arrFor(type).find(function(x){return x.id===id;});
+      if(item && type==="expense" && item.redacted){ infoSheet("Staff payment", "Only the owner can see or change staff pay details. You can add a payment you made yourself with <b>+ Expense</b> → a staff category."); return; }
+      if(item && type==="expense" && item.okBy && item.mgrPaid && !isOwner()){ infoSheet("Staff payment", "The owner ("+esc(item.okBy)+") has confirmed this payment. Ask the owner to change it."); return; }
       if(item) openForm(type, item, item.date);
     });
   });
@@ -8034,6 +8067,7 @@ function attentionItems(){
   if(canSummary()) out = out.concat(patternAlerts());
   if(canReadKey(CHECKS_KEY)) out = out.concat(zoneAttention());
   if(storeOn() && canReadKey(STORE_ITEMS_KEY)){ var srl = storeItems.filter(function(it){ return storeStock(it) <= (+it.min||0); }); if(srl.length) out.push({ t:"🛍️ "+srl.length+" store item"+(srl.length!==1?"s":"")+" to reorder ("+srl.slice(0,3).map(function(it){ return it.name; }).join(", ")+(srl.length>3?"…":"")+")", go:"store" }); }
+  if(isOwner()){ var mpp = mgrPayPending(); if(mpp.length) out.push({ t:"🧾 "+mpp.length+" staff payment"+(mpp.length!==1?"s":"")+" recorded by a manager to confirm ("+rupee(mpp.reduce(function(a,x){ return a+expAmt(x); },0))+")", go:"expenses" }); }
   if(canReadKey(ASSETS_KEY)) assetAlerts().forEach(function(x){ out.push({ t:(x.st==="broken"?"⛔ ":"🛠️ ")+x.a.name+": "+x.why.join(", "), go:"assets" }); });
   return out;
 }
@@ -15425,6 +15459,9 @@ function renderSalaryView(){
     '<div class="kpi"><div class="lbl">Salary due</div><div class="val">'+rupeeP(tot.net)+'</div></div>'+
     '<div class="kpi"><div class="lbl">Paid</div><div class="val pos">'+rupeeP(tot.paid)+'</div></div>'+
     '<div class="kpi"><div class="lbl">Balance</div><div class="val '+(tot.bal>0?"neg":"pos")+'">'+rupeeP(tot.bal)+'</div></div></div>';
+  var mpp = mgrPayPending();
+  if(mpp.length) html += '<div class="card" style="margin-bottom:10px;border-color:#e0a030;"><h3>🧾 Staff pay recorded by managers · confirm</h3><div class="backupnote" style="margin:0 0 6px;">Paid out (often from counter cash) and already counted in Paid and in the counter cash. Check, then confirm.</div>'+
+    mpp.map(function(x){ return '<div class="psrow"><span>'+mgrPayLine(x)+'</span><span style="white-space:nowrap;"><button class="expense" data-mpedit="'+esc(x.id)+'">Open</button> <button class="sale" data-mpok="'+esc(x.id)+'">✓ OK</button></span></div>'; }).join("")+'</div>';
   var ulr = (settings.unusedLeaveRule||"ask");
   html += '<div class="backupnote" style="margin:0 0 10px;">'+paidLeavePerMonth()+' paid leave days a month · unused leave: '+(ulr==="pay"?'always paid extra':ulr==="none"?'never paid':'you choose each month')+' · salary due by the '+salaryDueDay()+
           ordinal(salaryDueDay())+' of the next month · days not marked in attendance count as worked. <a href="#" id="sl_rules">Change</a> · <a href="#" id="sl_review">Review settlements</a></div>';
@@ -15489,6 +15526,8 @@ function renderSalaryView(){
   });
   el.innerHTML = html;
   function shift(n){ salMonth = fmtDate(new Date(first.getFullYear(), first.getMonth()+n, 1)).slice(0,7); renderSalaryView(); updateStaffTotal(); }
+  Array.prototype.forEach.call(el.querySelectorAll("[data-mpok]"), function(b){ b.addEventListener("click", function(){ confirmMgrPay(b.getAttribute("data-mpok")); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-mpedit]"), function(b){ b.addEventListener("click", function(){ var x = expenses.find(function(e){ return e.id===b.getAttribute("data-mpedit"); }); if(x) openForm("expense", x, x.date); }); });
   document.getElementById("slPrev").addEventListener("click", function(){ shift(-1); });
   document.getElementById("slNext").addEventListener("click", function(){ shift(1); });
   document.getElementById("sl_rules").addEventListener("click", function(e){ e.preventDefault(); openSalaryRules(); });
@@ -17285,6 +17324,14 @@ function openForm(type, item, defaultDate, prefill){
     if(item && item.category && cats.indexOf(item.category)<0) cats.splice(cats.length-1, 0, item.category);
     var curCat = item ? item.category : (pf.category || "");
     html += '<div class="field"><label>Category</label><select id="f_expcat">'+cats.map(function(c){return '<option value="'+esc(c)+'" '+(curCat===c?"selected":"")+'>'+esc(c)+'</option>';}).join("")+'</select></div>';
+    var stSel = item ? (staffPayStaff(item)||{}).id || "" : (pf.staffId || "");
+    var stOpts = activeStaff().slice(); if(stSel && !stOpts.some(function(s){ return s.id===stSel; })){ var stOld = staff.find(function(s){ return s.id===stSel; }); if(stOld) stOpts.push(stOld); }
+    html += '<div class="field" id="f_staffwrap" style="display:'+(isStaffPayCat(curCat)?"block":"none")+';"><label>Paid to · किसको दिया</label><select id="f_staff"><option value="">— choose staff —</option>'+
+      stOpts.map(function(s){ return '<option value="'+esc(s.id)+'"'+(s.id===stSel?" selected":"")+'>'+esc(s.name)+(s.role?' · '+esc(s.role):'')+'</option>'; }).join("")+'</select>'+
+      (!isOwner() ? '<div class="backupnote" style="margin:4px 0 0;">The owner sees this payment and confirms it. You can change it until then.</div>' : '')+'</div>';
+    if(item && item.mgrPaid && isOwner()) html += '<div class="card" style="margin-bottom:10px;">'+(item.okBy
+      ? '✔ Confirmed by '+esc(item.okBy)+'. Recorded by '+esc(item.byName||item.by||"manager")+'.'
+      : '🧾 <b>Recorded by '+esc(item.byName||item.by||"manager")+'</b> — check the counter cash, then confirm.<div class="meta" style="margin:4px 0 8px;">'+mgrPayLine(item)+'</div><button class="btn-save" id="f_okpay" style="width:100%;">✓ Confirm this payment</button>')+'</div>';
     html += '<div class="field"><label>This bill / salary is for · किस महीने का</label><select id="f_formonth"></select><div class="backupnote" id="f_fmnote" style="margin:4px 0 0;"></div></div>';
     html += '<div class="field"><label>Description</label><input type="text" id="f_desc" placeholder="e.g. Rent - September 2026" value="'+esc(item?item.description:(pf.description||""))+'"></div>';
     html += '<div class="field two"><div><label>Amount (₹)</label><input type="number" inputmode="decimal" id="f_amount" value="'+(item?item.amount:(pf.amount||""))+'"></div>';
@@ -17292,6 +17339,9 @@ function openForm(type, item, defaultDate, prefill){
     var curPaid = item ? (item.paidBy || (item.mode==="Cash" ? "Cafe cash" : "Cafe UPI/bank")) : (pf.paidBy || "Cafe cash");
     html += '<div class="field"><label>Paid by</label><select id="f_paidby">'+payerOptions().map(function(o){
       return '<option value="'+esc(o.value)+'" '+(curPaid===o.value?"selected":"")+'>'+esc(o.label)+'</option>'; }).join("")+'</select></div>';
+    var tkBy = item ? (item.takenBy || "") : myName();
+    html += '<div class="field" id="f_takenwrap" style="display:'+(curPaid==="Cafe cash"?"block":"none")+';"><label>Cash taken from the counter by · काउंटर से किसने लिया</label><select id="f_takenby"><option value="">— not noted —</option>'+
+      counterPeople(tkBy).map(function(n){ return '<option'+(n===tkBy?" selected":"")+'>'+esc(n)+'</option>'; }).join("")+'</select></div>';
     html += '<div class="backupnote" id="f_paidnote" style="margin-top:-4px;display:'+(payerIsPersonal(curPaid)?"block":"none")+';">Paid from a partner’s own pocket - the cafe owes this back. It shows under <b>Money owed to partners</b> until settled, and it does not come out of the cash counter.</div>';
   }
 
@@ -17309,13 +17359,19 @@ function openForm(type, item, defaultDate, prefill){
     var fm = document.getElementById("f_mode");
     fpb.addEventListener("change", function(){
       document.getElementById("f_paidnote").style.display = payerIsPersonal(fpb.value) ? "block" : "none";
+      document.getElementById("f_takenwrap").style.display = fpb.value==="Cafe cash" ? "block" : "none";
       if(fpb.value==="Cafe cash" || payerHeldBy(fpb.value)) fm.value = "Cash";
       else if(fpb.value==="Cafe UPI/bank" && fm.value==="Cash") fm.value = "UPI";
     });
     fm.addEventListener("change", function(){
       if(payerIsPersonal(fpb.value) || payerHeldBy(fpb.value)) return;
       fpb.value = fm.value==="Cash" ? "Cafe cash" : "Cafe UPI/bank";
+      document.getElementById("f_takenwrap").style.display = fpb.value==="Cafe cash" ? "block" : "none";
     });
+    var fec = document.getElementById("f_expcat");
+    fec.addEventListener("change", function(){ document.getElementById("f_staffwrap").style.display = isStaffPayCat(fec.value) ? "block" : "none"; });
+    var okb = document.getElementById("f_okpay");
+    if(okb) okb.addEventListener("click", function(){ confirmMgrPay(item.id); closeForm(); });
   }
 
   if(type==="investment"){
@@ -17425,12 +17481,20 @@ function submitForm(type, item){
     if(isNaN(amount4) || amount4<=0){ errEl.textContent = "Enter an amount greater than 0."; errEl.style.display="block"; return; }
     var paidBy4 = document.getElementById("f_paidby").value;
     var fmSel = document.getElementById("f_formonth");
+    var staffId4 = isStaffPayCat(expcat) ? document.getElementById("f_staff").value : "";
+    if(isStaffPayCat(expcat) && !staffId4){ errEl.textContent = "Choose whose "+(expcat==="Staff Salary"?"salary":"payment")+" this is (Paid to)."; errEl.style.display="block"; return; }
+    var st4 = staffId4 ? staff.find(function(s){ return s.id===staffId4; }) : null;
+    if(st4 && !xdesc){ var fm4 = fmSel && fmSel.value ? fmSel.value : date.slice(0,7);
+      xdesc = st4.name+" - "+monthLabel(fm4)+" "+(expcat==="Staff Salary" ? "salary" : expcat.replace(/^Staff /,"").toLowerCase()); }
     var rec4 = {id: item?item.id:uid(), date:date, category:expcat, description:xdesc, amount:amount4, mode:mode4, paidBy:paidBy4, forMonth: fmSel && fmSel.value ? fmSel.value : date.slice(0,7),
-                settled: (item && item.paidBy===paidBy4) ? !!item.settled : false};
+                settled: (item && item.paidBy===paidBy4) ? !!item.settled : false,
+                takenBy: paidBy4==="Cafe cash" ? document.getElementById("f_takenby").value : ""};
+    if(staffId4) rec4.staffId = staffId4;
+    if(!item && cloud.who && cloud.who.role==="store"){ rec4.byName = myName(); if(staffId4) rec4.mgrPaid = true; }
     if(item){
       var keep = Object.assign({}, item, rec4);
-      // A different category or a new name in the description means it is no longer that person's payment.
-      if(keep.staffId && (STAFF_CATS.indexOf(expcat)<0 && expcat!=="Staff Bonus")) delete keep.staffId;
+      // Not a staff category any more: no longer anyone's pay.
+      if(!staffId4) delete keep.staffId;
       var idx4 = expenses.findIndex(function(x){return x.id===item.id;}); expenses[idx4]=keep;
     }
     else { expenses.push(rec4); }
