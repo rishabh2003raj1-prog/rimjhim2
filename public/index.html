@@ -7565,7 +7565,7 @@ function renderParkingView(){
   var dueNow = inside.reduce(function(a,p){ return a + Math.max(0, parkBill(p).due); },0), todayIn = parkPaymentsIn(function(d){ return d===today; });
   var mk = today.slice(0,7), monthIn = parkPaymentsIn(function(d){ return d && d.slice(0,7)===mk; });
   var html = recKpis([["Parked now", String(inside.length), "", inside.length ? inside.map(function(p){ return vehicleOf(p.vtype).i; }).join("") : "&nbsp;"], ["To collect", rupee(dueNow), dueNow>0?"neg":"", "from parked vehicles"], ["Collected", rupee(todayIn), "pos", "today · "+rupee(monthIn)+" this month"]]);
-  if(canWriteKey(PARK_KEY)) html += '<div class="zbtns"><button class="btn-save" id="pk_in">🅿️ Vehicle in · गाड़ी आई</button><button class="btn-additem" id="pk_rates">Rates per day</button></div>';
+  if(canWriteKey(PARK_KEY)) html += '<div class="zbtns"><button class="btn-save" id="pk_in">🅿️ Vehicle in · गाड़ी आई</button><button class="btn-additem" id="pk_rates">Rates per night</button></div>';
   html += inside.length ? inside.map(function(p){ var b = parkBill(p), v = vehicleOf(p.vtype), ateToday = (p.waiveDays||[]).indexOf(today)>=0;
     return '<div class="pkcard" data-pk="'+esc(p.id)+'"><div class="pki">'+v.i+'</div><div class="pkb"><b class="notr">'+esc(p.vno||"—")+'</b> <span class="muted">'+esc(v.t)+'</span>'+
       '<div class="muted" style="font-size:12.5px;">'+esc(p.driver||"")+(p.phone?' · '+esc(p.phone):'')+(p.idNo?' · 🪪 '+esc(idMasked(p)):'')+' · in '+esc(fmtD(p.inDate))+' '+esc(p.inTime||"")+'</div>'+
@@ -7666,7 +7666,7 @@ function openParkIn(id){
   var keyWithUs = !!p.bel.key, rateTouched = !isNew, sign = p.pics.find(function(x){ return x.kind==="sign"; });
   var presetD = DIESEL.indexOf(p.diesel)>=0 ? p.diesel : "", freeD = presetD ? "" : (p.diesel||"");
   var html = '<h2 class="serif">'+(isNew ? '🅿️ Vehicle in · गाड़ी आई' : vehicleOf(p.vtype).i+' <span class="notr">'+esc(p.vno)+'</span>'+(p.no?' <small class="muted">#'+p.no+'</small>':''))+'</h2>';
-  html += '<div class="vtypes">'+VEHICLES.map(function(v){ return '<button data-vt="'+v.k+'" class="'+(p.vtype===v.k?'on':'')+'"'+dis+'><span>'+v.i+'</span>'+esc(v.t)+'<small>'+rupee(parkRate(v.k))+'/day</small></button>'; }).join("")+'</div>';
+  html += '<div class="vtypes">'+VEHICLES.map(function(v){ return '<button data-vt="'+v.k+'" class="'+(p.vtype===v.k?'on':'')+'"'+dis+'><span>'+v.i+'</span>'+esc(v.t)+'<small>'+rupee(parkRate(v.k))+'/night</small></button>'; }).join("")+'</div>';
   html += '<div class="field two"><div><label>नाम · Driver name</label><input id="pk_dr" value="'+esc(p.driver)+'"'+dis+'></div><div><label>मो. · Driver phone</label><input id="pk_ph" inputmode="tel" value="'+esc(p.phone)+'"'+dis+'></div></div>';
   html += '<div class="field two"><div><label>Driver ID <span class="reqheavy">'+(HEAVY_VEHICLES.indexOf(p.vtype)>=0?'(needed for bus / truck)':'')+'</span></label><select id="pk_idt"'+dis+'><option'+(p.idType!=="Aadhaar"?' selected':'')+'>Driving licence</option><option'+(p.idType==="Aadhaar"?' selected':'')+'>Aadhaar</option></select></div>'+
     '<div><label>आधार / DL नं. · ID number</label><input id="pk_idn" value="'+esc(p.idNo||"")+'" placeholder="DL / Aadhaar no." autocomplete="off"'+dis+'></div></div>';
@@ -7689,7 +7689,7 @@ function openParkIn(id){
       '<div class="psrow"><span><b>'+(b.due>=0?'Due':'Extra paid')+'</b></span><b class="'+(b.due>0?'bad':'')+'">'+rupee(Math.abs(b.due))+'</b></div></div>';
     html += '<div class="billbtns"><button class="btn-additem" id="pk_cal">📅 Stay calendar · free days</button><button class="btn-additem" id="pk_slip">🧾 Parking slip (PDF)</button></div>';
   }
-  html += '<div class="err" id="pk_err"></div><div class="sheetbtns"><button class="btn-cancel" id="pk_c">'+(ro?'Close':'Cancel')+'</button>'+(!isNew && !ro ? '<button class="btn-del" id="pk_del">Delete</button>' : '')+(ro?'':'<button class="btn-save" id="pk_s">'+(isNew?'Park it':'Save')+'</button>')+'</div>';
+  html += '<div class="err" id="pk_err"></div><div class="sheetbtns"><button class="btn-cancel" id="pk_c">'+(ro?'Close':'Cancel')+'</button>'+(!isNew && canWriteKey(PARK_KEY) && (p.status!=="out" || isMgrOrFull()) ? '<button class="btn-del" id="pk_del">🗑️ Delete</button>' : '')+(ro?'':'<button class="btn-save" id="pk_s">'+(isNew?'Park it':'Save')+'</button>')+'</div>';
   sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-vt]"), function(b){ b.addEventListener("click", function(){ p.vtype = b.getAttribute("data-vt"); Array.prototype.forEach.call(sheet.querySelectorAll("[data-vt]"), function(x){ x.classList.toggle("on", x===b); });
     var heavy = HEAVY_VEHICLES.indexOf(p.vtype)>=0; Array.prototype.forEach.call(sheet.querySelectorAll(".reqheavy"), function(rh){ rh.textContent = heavy ? "(needed for bus / truck)" : ""; });
@@ -7722,7 +7722,15 @@ function openParkIn(id){
   var pcl = document.getElementById("pk_cal"); if(pcl) pcl.addEventListener("click", function(){ openStayCalendar(p.id); });
   var sl = document.getElementById("pk_slip"); if(sl) sl.addEventListener("click", function(){ parkSlipPdf(parking.find(function(x){ return x.id===p.id; }) || p); });
   document.getElementById("pk_c").addEventListener("click", closeForm);
-  var del = document.getElementById("pk_del"); if(del) del.addEventListener("click", function(){ askConfirm("Delete this parking entry?", function(){ parking = parking.filter(function(x){ return x.id!==p.id; }); saveParking(); closeForm(); renderAll(); }); });
+  // Delete a parking entry (a parked one, or — owner / manager — one that has left). Its payments go too,
+  // so the parking money for those days drops; a record of what was deleted is kept in the checks list.
+  var del = document.getElementById("pk_del"); if(del) del.addEventListener("click", function(){
+    var paidTot = (p.payments||[]).reduce(function(a,x){ return a+(+x.amount||0); },0);
+    askConfirm("Delete parking entry "+(p.vno||"")+" ("+fmtD(p.inDate)+(p.outDate?" → "+fmtD(p.outDate):"")+")?"+(paidTot ? "\n\n"+rupee(paidTot)+" collected on it will also be removed from the parking money (cash count / bank) for those days." : ""), function(){
+      var orig = parking.find(function(x){ return x.id===p.id; }) || p;
+      if(canWriteKey(CHECKS_KEY)){ checks.push({ id:uid(), kind:"parkdel", date:fmtDate(new Date()), time:nowHM(), vno:orig.vno||"", inDate:orig.inDate, outDate:orig.outDate||"", amount:paidTot, payments:(orig.payments||[]).map(function(x){ return { date:x.date, amount:+x.amount||0, mode:x.mode||"Cash" }; }), byName:myName()||"Owner" }); saveChecks(); }
+      parking = parking.filter(function(x){ return x.id!==p.id; }); saveParking(); closeForm(); renderAll();
+    }); });
   var sv = document.getElementById("pk_s");
   if(sv) sv.addEventListener("click", function(){
     var no = document.getElementById("pk_no").value.trim().toUpperCase(), e = document.getElementById("pk_err");

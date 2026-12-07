@@ -725,7 +725,9 @@ midnight the vehicle stays over is one night (a stay inside one day = 1 night; M
 **One night free per stay** when the driver stays in the vehicle / eats here: marked by **🍽️ Driver ate here today**,
 a day tapped in the stay calendar, a linked counter meal bill, or the **🛏️ Driver stayed in the vehicle** tick at
 check-out. Parking rates → "Free nights per stay" changes the limit (default 1; 0 = every such night free). Parked
-vehicles show nights, free nights, amount, paid and due. **Check out** shows the bill, needs every belonging ticked as given back, and takes the payment
+vehicles show nights, free nights, amount, paid and due. **🗑️ Delete** (at the bottom of a parking entry) removes a wrong or test entry: anyone who can
+park vehicles can delete one still parked; one that has left can be deleted by the owner / manager only. Its payments
+leave the parking money (cash count, bank) for those days, and a record (vehicle, dates, amount, who) is kept. **Check out** shows the bill, needs every belonging ticked as given back, and takes the payment
 (cash / UPI). Recently left vehicles keep their history.
 The form follows the paper parking slip (नाम, आधार, मो., गाड़ी नं., डीज़ल, बैटरी, स्टेपनी, जैक, तिरपाल, पार्किंग,
 ड्राइवर साइन): **counts** for battery / stepney / jack / tirpal / papers / tools (✗ = none), **🔑 key with us or
