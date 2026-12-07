@@ -259,6 +259,11 @@
   .ctables button.tbedit{border-style:dashed;}
   .surow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);} .surow > b{width:26px;height:26px;border-radius:13px;flex:0 0 26px;display:flex;align-items:center;justify-content:center;background:#EFE8D8;font-size:13px;}
   .surow.done > b{background:#2E7D4F;color:#fff;} .surow.done .who{text-decoration:line-through;color:var(--ink-soft);} .surow > div{flex:1;min-width:0;}
+  .dnbox{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff;margin:6px 0 10px;} .dngroup{font-size:12px;font-weight:700;color:var(--ink-soft);margin:6px 0 4px;}
+  .dnrow{display:grid;grid-template-columns:62px 14px 1fr 86px;gap:6px;align-items:center;margin-bottom:5px;} .dnrow input{padding:8px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:16px;width:100%;}
+  .dnrow b{text-align:right;font-size:13.5px;} .dnface{font-weight:700;font-size:13.5px;text-align:center;padding:6px 0;border-radius:8px;}
+  .dnface.note{background:#E8F1E4;border:1px solid #B8D3AE;color:#2F5E25;} .dnface.coin{background:#F4EBD6;border:1px solid #DCC79A;color:#7A5A12;border-radius:999px;}
+  .dntot{margin-top:6px;} .dndet{margin:4px 0 10px;} .dndet summary{cursor:pointer;font-weight:700;font-size:14px;padding:8px 0;}
   .camwrap{position:relative;border-radius:16px;overflow:hidden;background:#111;aspect-ratio:3/4;max-height:56vh;margin:8px auto;} .camwrap video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);}
   .camoval{position:absolute;left:18%;right:18%;top:12%;bottom:18%;border:3px dashed rgba(255,255,255,.75);border-radius:50%;}
   .ckpeople{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;} .ckpeople button{text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px;font:inherit;}
@@ -1235,7 +1240,7 @@ var parking = [], storeItems = [], storeSales = [], storeBuys = [];
 var SYNC_KEYS = [SALES_KEY, PURCH_KEY, NOTES_KEY, INVEST_KEY, EXPENSE_KEY, PARTNERS_KEY, BILLS_KEY, CASH_KEY, CAFEUSE_KEY,
   PAYROLL_KEY, CASHMOVE_KEY, LOANS_KEY, RETAIL_KEY, RSALE_KEY, WASTE_KEY, PREP_KEY, AUDIT_KEY, CUST_KEY, CUSTPAY_KEY, OFFERS_KEY, CREDPAY_KEY, ASSETS_KEY,
   VENDORS_KEY, MENU_KEY, ING_KEY, DISH_KEY, SETTINGS_KEY, STAFF_KEY, ROSTER_KEY, ATTEND_KEY, TASKS_KEY, CONDUCT_KEY, CHECKS_KEY, POS_KEY, LIVE_KEY, PARK_KEY, STORE_ITEMS_KEY, STORE_SALES_KEY, STORE_BUYS_KEY,
-  "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1"];
+  "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1"];
 var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
 // Every place in a list that can hold a photo: the item's own field, and for menu
 // items each SOP step's photo too.
@@ -1481,7 +1486,7 @@ function setKeyValue(key, v){
     case PARK_KEY: parking = arr; break;            case STORE_ITEMS_KEY: storeItems = arr; break;
     case STORE_SALES_KEY: storeSales = arr; break;  case STORE_BUYS_KEY: storeBuys = arr; break;
     case "tiffinplans_v1": tiffinPlans = arr; break; case "tiffinsubs_v1": tiffinSubs = arr; break; case "tiffinmenu_v1": tiffinMenu = arr; break; case "tiffinpicks_v1": tiffinPicks = arr; break;
-    case "catermenu_v1": caterMenu = arr; break;    case "caterorders_v1": caterOrders = arr; break; case "hotels_v1": hotels = arr; break; case "hotelorders_v1": hotelOrders = arr; break; case "checkins_v1": checkins = arr; break;
+    case "catermenu_v1": caterMenu = arr; break;    case "caterorders_v1": caterOrders = arr; break; case "hotels_v1": hotels = arr; break; case "hotelorders_v1": hotelOrders = arr; break; case "checkins_v1": checkins = arr; break; case "shiftcash_v1": shiftCash = arr; break;
     case WASTE_KEY: wastage = arr; break;           case PREP_KEY: prepBatches = arr; break;
     case AUDIT_KEY: stockAudits = arr; break;       case CUST_KEY: customers = arr; break;
     case CUSTPAY_KEY: custPayments = arr; break;    case OFFERS_KEY: offers = arr; break;  case CHECKS_KEY: checks = arr; break;  case POS_KEY: pos = arr; break;  case LIVE_KEY: liveOrders = arr; break;
@@ -2425,7 +2430,7 @@ function readLists(){
   wastage = Array.isArray(wa) ? wa : [];
   prepBatches = Array.isArray(pb) ? pb : [];
   stockAudits = Array.isArray(au) ? au : [];
-  [[PARK_KEY,"parking"],[STORE_ITEMS_KEY,"storeItems"],[STORE_SALES_KEY,"storeSales"],[STORE_BUYS_KEY,"storeBuys"],["tiffinplans_v1"],["tiffinsubs_v1"],["tiffinmenu_v1"],["tiffinpicks_v1"],["catermenu_v1"],["caterorders_v1"],["hotels_v1"],["hotelorders_v1"],["checkins_v1"]].forEach(function(x){ var v = lsGet(x[0]); setKeyValue(x[0], Array.isArray(v) ? v : []); });
+  [[PARK_KEY,"parking"],[STORE_ITEMS_KEY,"storeItems"],[STORE_SALES_KEY,"storeSales"],[STORE_BUYS_KEY,"storeBuys"],["tiffinplans_v1"],["tiffinsubs_v1"],["tiffinmenu_v1"],["tiffinpicks_v1"],["catermenu_v1"],["caterorders_v1"],["hotels_v1"],["hotelorders_v1"],["checkins_v1"],["shiftcash_v1"]].forEach(function(x){ var v = lsGet(x[0]); setKeyValue(x[0], Array.isArray(v) ? v : []); });
   var rt = lsGet(RETAIL_KEY), rs = lsGet(RSALE_KEY);
   retailItems = Array.isArray(rt) ? rt : [];
   retailSales = Array.isArray(rs) ? rs : [];
@@ -4739,7 +4744,7 @@ function openBackupSheet(){
 }
 
 function backupPayload(){
-  return { exportedAt: new Date().toISOString(), sales:sales, purchases:purchases, investments:investments, expenses:expenses, notes:notes, partners:PARTNERS, bills:bills, staff:staff, roster:roster, attendance:attendance, tasks:tasks, conduct:conduct, cashDays:cashDays, settings:settings, menuItems:menuItems, ingredients:ingredients, dishLog:dishLog, vendors:vendors, assets:assets, customers:customers, custPayments:custPayments, offers:offers, creditPayments:creditPayments, wastage:wastage, prepBatches:prepBatches, stockAudits:stockAudits, parking:parking, storeItems:storeItems, storeSales:storeSales, storeBuys:storeBuys, tiffinPlans:tiffinPlans, tiffinSubs:tiffinSubs, tiffinMenu:tiffinMenu, tiffinPicks:tiffinPicks, caterMenu:caterMenu, caterOrders:caterOrders, hotels:hotels, hotelOrders:hotelOrders, checkins:checkins, retailItems:retailItems, retailSales:retailSales, cafeUse:cafeUse, payroll:payroll, cashMoves:cashMoves, loans:loans, checks:checks, pos:pos, liveOrders:liveOrders };
+  return { exportedAt: new Date().toISOString(), sales:sales, purchases:purchases, investments:investments, expenses:expenses, notes:notes, partners:PARTNERS, bills:bills, staff:staff, roster:roster, attendance:attendance, tasks:tasks, conduct:conduct, cashDays:cashDays, settings:settings, menuItems:menuItems, ingredients:ingredients, dishLog:dishLog, vendors:vendors, assets:assets, customers:customers, custPayments:custPayments, offers:offers, creditPayments:creditPayments, wastage:wastage, prepBatches:prepBatches, stockAudits:stockAudits, parking:parking, storeItems:storeItems, storeSales:storeSales, storeBuys:storeBuys, tiffinPlans:tiffinPlans, tiffinSubs:tiffinSubs, tiffinMenu:tiffinMenu, tiffinPicks:tiffinPicks, caterMenu:caterMenu, caterOrders:caterOrders, hotels:hotels, hotelOrders:hotelOrders, checkins:checkins, shiftCash:shiftCash, retailItems:retailItems, retailSales:retailSales, cafeUse:cafeUse, payroll:payroll, cashMoves:cashMoves, loans:loans, checks:checks, pos:pos, liveOrders:liveOrders };
 }
 
 function exportBackup(){
@@ -4916,7 +4921,7 @@ function applyBackupData(data, errEl, partial){
     prepBatches = take("prepBatches", prepBatches); stockAudits = take("stockAudits", stockAudits);
     parking = take("parking", parking); storeItems = take("storeItems", storeItems); storeSales = take("storeSales", storeSales); storeBuys = take("storeBuys", storeBuys);
     tiffinPlans = take("tiffinPlans", tiffinPlans); tiffinSubs = take("tiffinSubs", tiffinSubs); tiffinMenu = take("tiffinMenu", tiffinMenu); tiffinPicks = take("tiffinPicks", tiffinPicks);
-    caterMenu = take("caterMenu", caterMenu); caterOrders = take("caterOrders", caterOrders); hotels = take("hotels", hotels); hotelOrders = take("hotelOrders", hotelOrders); checkins = take("checkins", checkins);
+    caterMenu = take("caterMenu", caterMenu); caterOrders = take("caterOrders", caterOrders); hotels = take("hotels", hotels); hotelOrders = take("hotelOrders", hotelOrders); checkins = take("checkins", checkins); shiftCash = take("shiftCash", shiftCash);
     retailItems = take("retailItems", retailItems); retailSales = take("retailSales", retailSales);
     cafeUse = take("cafeUse", cafeUse); custPayments = take("custPayments", custPayments);
     payroll = take("payroll", payroll);
@@ -4941,7 +4946,7 @@ function saveEverything(){
   saveMenu(); saveIngredients(); saveDishLog(); saveVendors(); saveAssets(); saveCustomers(); saveCreditPayments();
   saveWastage(); savePrep(); saveAudits(); saveRetail(); saveRetailSales(); saveCafeUse(); saveCustPayments(); saveOffers(); saveChecks(); savePos(); savePayroll(); saveCashMoves(); saveLoans();
   saveParking(); saveStoreItems(); saveStoreSales(); saveStoreBuys();
-  saveTfPlans(); saveTfSubs(); saveTfMenu(); saveTfPicks(); saveCaterMenu(); saveCaterOrders(); saveHotels(); saveHotelOrders();
+  saveTfPlans(); saveTfSubs(); saveTfMenu(); saveTfPicks(); saveCaterMenu(); saveCaterOrders(); saveHotels(); saveHotelOrders(); saveShiftCash();
 }
 
 function importBackup(file){
@@ -11943,6 +11948,118 @@ function openCafeLocation(){
   var of = sheet.querySelector("#cl_off"); if(of) of.addEventListener("click", function(){ askConfirm("Stop checking the place for check-ins?", function(){ settings.outletLoc = null; saveSettings(); openCafeLocation(); }); });
 }
 
+// ---------- 🧮 NOTES & COINS COUNT, SHIFT-WISE COUNTER CASH ----------
+// Cash is counted note by note and coin by coin (₹500 … ₹1). Each shift ends with a count by the person
+// handing over (who, to whom, when), kept in shiftcash_v1; the day's closing count can be filled from it.
+var SHIFTCASH_KEY = "shiftcash_v1", shiftCash = [];
+function saveShiftCash(){ return lsSet(SHIFTCASH_KEY, shiftCash); }
+var DENOMS = [
+  { k:"n500", v:500, t:"₹500", note:true }, { k:"n200", v:200, t:"₹200", note:true }, { k:"n100", v:100, t:"₹100", note:true },
+  { k:"n50", v:50, t:"₹50", note:true }, { k:"n20", v:20, t:"₹20", note:true }, { k:"n10", v:10, t:"₹10", note:true },
+  { k:"c20", v:20, t:"₹20" }, { k:"c10", v:10, t:"₹10" }, { k:"c5", v:5, t:"₹5" }, { k:"c2", v:2, t:"₹2" }, { k:"c1", v:1, t:"₹1" }
+];
+function denomTotals(d){
+  var notes = 0, coins = 0, nNotes = 0, nCoins = 0; d = d || {};
+  DENOMS.forEach(function(x){ var n = Math.max(0, Math.floor(+d[x.k]||0)); if(x.note){ notes += n*x.v; nNotes += n; } else { coins += n*x.v; nCoins += n; } });
+  return { notes:notes, coins:coins, total:notes+coins, nNotes:nNotes, nCoins:nCoins };
+}
+function denomHtml(pre, d){
+  d = d || {};
+  function rows(list){ return list.map(function(x){ var n = +d[x.k]||0;
+    return '<div class="dnrow"><span class="dnface '+(x.note?'note':'coin')+'">'+x.t+'</span><span>×</span><input type="number" inputmode="numeric" min="0" step="1" data-dn="'+pre+x.k+'" value="'+(n||"")+'" placeholder="0"><b data-dna="'+pre+x.k+'">'+(n?rupee(n*x.v):'')+'</b></div>'; }).join(""); }
+  return '<div class="dnbox" id="'+pre+'box"><div class="dngroup">💵 Notes · नोट</div>'+rows(DENOMS.filter(function(x){ return x.note; }))+
+    '<div class="dngroup">🪙 Coins · सिक्के</div>'+rows(DENOMS.filter(function(x){ return !x.note; }))+
+    '<div class="dntot" id="'+pre+'tot"></div></div>';
+}
+// Wire a denomination box: returns read() → { k:count }; onTotal(total) after each change.
+function wireDenoms(root, pre, onTotal){
+  function read(){ var o = {}; DENOMS.forEach(function(x){ var e = root.querySelector('[data-dn="'+pre+x.k+'"]'); var n = e ? Math.max(0, Math.floor(+e.value||0)) : 0; if(n) o[x.k] = n; }); return o; }
+  function upd(){ var d = read(), t = denomTotals(d);
+    DENOMS.forEach(function(x){ var a = root.querySelector('[data-dna="'+pre+x.k+'"]'); if(a) a.textContent = d[x.k] ? rupee(d[x.k]*x.v) : ''; });
+    var tot = root.querySelector('#'+pre+'tot'); if(tot) tot.innerHTML = '<div class="psrow"><span>Notes ('+t.nNotes+')</span><b>'+rupee(t.notes)+'</b></div><div class="psrow"><span>Coins ('+t.nCoins+')</span><b>'+rupee(t.coins)+'</b></div><div class="psrow tot"><span><b>Total · कुल</b></span><b>'+rupee(t.total)+'</b></div>';
+    if(onTotal) onTotal(t.total, d); }
+  Array.prototype.forEach.call(root.querySelectorAll('[data-dn^="'+pre+'"]'), function(e){ e.addEventListener("input", upd); });
+  upd();
+  return { read:read, update:upd };
+}
+function denomText(d){ return DENOMS.filter(function(x){ return +((d||{})[x.k])>0; }).map(function(x){ return x.t+(x.note?'':' coin')+' × '+d[x.k]; }).join(" · "); }
+// Shift times like "8am - 4pm" → ["08:00","16:00"] (end "12am" = 24:00).
+function shiftTimes(sh){
+  var m = String(sh && sh.time || "").toLowerCase().match(/(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*[-–to]+\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?/);
+  if(!m) return null;
+  function hm(h, mi, ap, end){ h = +h; if(ap==="pm" && h<12) h += 12; if(ap==="am" && h===12) h = end ? 24 : 0; return ("0"+h).slice(-2)+":"+(mi||"00"); }
+  return [hm(m[1], m[2], m[3]), hm(m[4], m[5], m[6] || m[3], true)];
+}
+function currentShiftName(){
+  var now = nowHM(), list = shiftList();
+  var hit = list.find(function(sh){ var t = shiftTimes(sh); return t && (t[0] <= t[1] ? now >= t[0] && now < t[1] : now >= t[0] || now < t[1]); });
+  return hit ? hit.name : (list[0] && list[0].name) || "Shift";
+}
+function shiftCountsOn(d){ return shiftCash.filter(function(c){ return c.date===d; }).sort(function(a,b){ return (a.at||0)-(b.at||0); }); }
+// Cash counter bills between two times of a day (by the bill's time).
+function cashBillsBetween(d, fromHM, toHM){
+  return r2(sales.filter(function(s){ return s.date===d && s.mode==="Cash" && s.order && s.order.time && s.order.time > fromHM && s.order.time <= toHM; }).reduce(function(a,s){ return a+saleTotal(s); },0));
+}
+// What one shift count should be: the cash at its start (the previous count today, or the day's opening
+// cash) plus cash bills since then. Other cash in / out has no time, so it is shown, not split by shift.
+function shiftExpected(c){
+  var prev = shiftCountsOn(c.date).filter(function(x){ return (x.at||0) < (c.at||0); }).pop();
+  var start = prev ? +prev.total||0 : openingCashFor(c.date), fromHM = prev ? prev.time : "00:00";
+  var bills = cashBillsBetween(c.date, fromHM, c.time);
+  return { start:start, fromPrev:!!prev, prev:prev, bills:bills, expected:r2(start + bills) };
+}
+function openShiftCount(id, back){
+  var rec = id ? shiftCash.find(function(x){ return x.id===id; }) : null, d = rec ? rec.date : fmtDate(new Date()), blind = myAccess()==="billing";
+  var people = activeStaff().map(function(s){ return s.name; }).concat(PARTNERS).filter(function(n, i, a){ return n && a.indexOf(n)===i; });
+  var by = rec ? rec.byName : (myName()||"Owner");
+  var html = '<h2 class="serif">🧮 Shift cash count</h2><div class="backupnote">'+esc(parseDate(d).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}))+'. Count every note and coin in the counter at the end of the shift, before handing over. · शिफ्ट ख़त्म होने पर गल्ला गिनें।</div>'+
+    '<div class="field two"><div><label>Shift</label><select id="sc_shift">'+shiftList().map(function(sh){ var n = sh.name; return '<option'+((rec ? rec.shift : currentShiftName())===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div>'+
+    '<div><label>Counted by · किसने गिना</label><select id="sc_by">'+(people.indexOf(by)<0 ? '<option>'+esc(by)+'</option>' : '')+people.map(function(n){ return '<option'+(n===by?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div></div>'+
+    '<div class="field"><label>Handed over to · किसको दिया</label><select id="sc_to"><option value="">— (counter stays with me)</option>'+people.map(function(n){ return '<option'+(rec && rec.handedTo===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div>'+
+    denomHtml("sc_", rec && rec.denoms)+
+    '<div class="field"><label>Note (optional)</label><input id="sc_note" value="'+esc(rec && rec.note || "")+'" placeholder="e.g. ₹50 coin roll kept separately"></div>'+
+    (!blind ? '<div class="card" id="sc_exp" style="margin-top:8px;"></div>' : '')+
+    '<div class="err"></div><div class="sheetbtns"><button class="btn-cancel" id="sc_cancel">'+(back?'← Back':'Cancel')+'</button>'+(rec && canWriteKey(SHIFTCASH_KEY) ? '<button class="btn-del" id="sc_del">Delete</button>' : '')+'<button class="btn-save" id="sc_save">Save count</button></div>';
+  var sheet = tfOpenSheet(html);
+  var probe = rec ? Object.assign({}, rec) : { id:"__new", date:d, time:nowHM(), at:Date.now() };
+  var dn = wireDenoms(sheet, "sc_", function(total){
+    var box = sheet.querySelector("#sc_exp"); if(!box) return;
+    var e = shiftExpected(probe), diff = r2(total - e.expected);
+    box.innerHTML = '<div class="psrow"><span>'+(e.fromPrev ? 'Handed over at '+esc(e.prev.time)+' ('+esc(e.prev.shift)+')' : 'Opening cash')+'</span><b>'+rupee(e.start)+'</b></div>'+
+      '<div class="psrow"><span>+ Cash bills since '+(e.fromPrev?esc(e.prev.time):'opening')+'</span><b>'+rupee(e.bills)+'</b></div>'+
+      '<div class="psrow"><span><b>Should be about</b></span><b>'+rupee(e.expected)+'</b></div>'+
+      (total ? '<div class="psrow"><span>Counted − should be</span><b class="'+(Math.abs(diff)<1?'ok':diff<0?'bad':'warnamt')+'">'+(Math.abs(diff)<1?'Tallies':rupeeSigned(diff))+'</b></div>' : '')+
+      '<div class="backupnote" style="margin:4px 0 0;">Cash purchases, expenses, parking and udhaar paid back have no time, so they are not split by shift; the day’s closing count checks everything.</div>';
+  });
+  sheet.querySelector("#sc_cancel").addEventListener("click", function(){ if(back) back(); else closeForm(); });
+  var del = sheet.querySelector("#sc_del"); if(del) del.addEventListener("click", function(){ askConfirm("Delete this shift count?", function(){ shiftCash = shiftCash.filter(function(x){ return x.id!==rec.id; }); saveShiftCash(); renderAll(); if(back) back(); else closeForm(); }); });
+  sheet.querySelector("#sc_save").addEventListener("click", function(){
+    var den = dn.read(), t = denomTotals(den);
+    if(!t.total) return tfErr(sheet, "Type how many of each note and coin are in the counter.");
+    var r = rec || { id:uid(), date:d, time:nowHM(), at:Date.now() };
+    Object.assign(r, { shift:sheet.querySelector("#sc_shift").value, byName:sheet.querySelector("#sc_by").value, handedTo:sheet.querySelector("#sc_to").value, denoms:den, total:t.total, notes:t.notes, coins:t.coins, note:sheet.querySelector("#sc_note").value.trim() });
+    if(!rec) shiftCash.push(r);
+    var cut = addDays(fmtDate(new Date()), -400); shiftCash = shiftCash.filter(function(x){ return x.date >= cut; });
+    saveShiftCash(); renderAll(); if(back) back(); else closeForm();
+    if(!rec) appAlert("✔ "+r.shift+" shift counted: "+rupee(t.total)+" ("+rupee(t.notes)+" notes + "+rupee(t.coins)+" coins)"+(r.handedTo?" · handed to "+r.handedTo:""));
+  });
+}
+// The shift counts of a day, for the Cash screen.
+function shiftCountsCard(d){
+  var list = shiftCountsOn(d), blind = myAccess()==="billing";
+  var html = '<div class="card" style="margin-bottom:14px;"><h3>🧮 Shift counts <span class="muted">· '+esc(fmtD(d))+'</span></h3>';
+  if(!list.length) html += '<div class="backupnote" style="margin:0 0 6px;">No shift counted yet. Count the counter at the end of each shift.</div>';
+  html += list.map(function(c){ var e = shiftExpected(c), diff = r2((+c.total||0) - e.expected);
+    return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(c.shift)+'</b> · '+esc(c.time)+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
+      '<br><small class="muted">'+rupee(c.notes||0)+' notes + '+rupee(c.coins||0)+' coins'+(blind?'':' · cash bills '+rupee(e.bills)+' · '+(Math.abs(diff)<1?'<span class="ok">tallies</span>':'<span class="'+(diff<0?'bad':'warnamt')+'">'+rupeeSigned(diff)+'</span>'))+'</small></span><b>'+rupee(c.total)+'</b></div>'; }).join("");
+  if(canWriteKey(SHIFTCASH_KEY)) html += '<button class="btn-additem" data-shnew="1" style="margin-top:8px;">➕ Count cash for this shift · गल्ला गिनें</button>';
+  return html+'</div>';
+}
+function wireShiftCounts(el, back){
+  Array.prototype.forEach.call(el.querySelectorAll("[data-shc]"), function(b){ b.addEventListener("click", function(){ openShiftCount(b.getAttribute("data-shc"), back); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-shnew]"), function(b){ b.addEventListener("click", function(){ openShiftCount(null, back); }); });
+}
+
 // ---------- ORDER TYPES & LIVE ORDERS ----------
 // Dine-in (table, bill at the end), Takeaway (pay first), Delivery (own rider; pay now or cash on
 // delivery), Zomato and Swiggy (entered from the partner app with the platform's order ID).
@@ -12506,6 +12623,7 @@ function renderCounter(){
     (cateringOn() && canReadKey(CATER_ORDERS_KEY) ? '<button id="ct_cater">🎉 Party orders</button>' : '')+
     (hotelsOn() && canReadKey(HOTEL_ORDERS_KEY) ? '<button id="ct_hotel">🏨 Hotel order</button>' : '')+
     (canReadKey(STAFF_KEY) && staff.some(function(x){ return x.faceAt; }) ? '<button id="ct_checkin">🙂 Staff check-in</button>' : '')+
+    (canWriteKey(SHIFTCASH_KEY) ? '<button id="ct_shiftcash">🧮 Shift cash count</button>' : '')+
     (canWriteKey(LIVE_KEY) && waiterOn() ? (function(){ var wm = waiterMode(), wn = wm ? waiterTasks(wm!=="all"?wm:"").length : waiterTasks("").length; return '<button id="ct_waiter" class="'+(wm?"on":"")+(wn?" warn":"")+'">🛎️ Waiter'+(wn?' ('+wn+')':'')+(wm?' · 🔔':'')+'</button>'; })() : '')+
     (canWriteKey(CHECKS_KEY) ? '<button id="ct_checks" class="'+(checksInUse() && checklistStatus().some(function(x){ return x.missed; })?"warn":"")+'">✅ Checks</button>' : '')+
     '<button id="ct_simple" class="'+(simple?"on":"")+'">'+(simple?"🔠 Big & simple: ON":"🔠 Big & simple")+'</button>'+
@@ -12556,6 +12674,7 @@ function wireCounterTools(el){
   var rsh = document.getElementById("ct_rush"); if(rsh) rsh.addEventListener("click", function(){ setRush(!rushOn()); releaseCounterTicket(); counterTable = null; if(rushOn()) counterType = "take"; renderCounter();
     if(rushOn()) appAlert("⚡ Rush hour ON on this phone: tap items, then 💳 Pay now (token) or ⏸️ Pay later. No tables or kitchen steps. Tap ⚡ again to switch off."); });
   var cki = document.getElementById("ct_checkin"); if(cki) cki.addEventListener("click", openFaceCheckin);
+  var csc = document.getElementById("ct_shiftcash"); if(csc) csc.addEventListener("click", function(){ openShiftCount(null); });
   [["ct_tiffin","tiffin"],["ct_cater","catering"],["ct_hotel","hotels"]].forEach(function(x){ var b = document.getElementById(x[0]); if(b) b.addEventListener("click", function(){ showView("records"); switchRecordsSub(x[1]); }); });
   var cpk = document.getElementById("ct_park"); if(cpk) cpk.addEventListener("click", function(){ showView("records"); switchRecordsSub("parking"); });
   var cst = document.getElementById("ct_store"); if(cst) cst.addEventListener("click", function(){ storeSub = "bill"; showView("records"); switchRecordsSub("store"); });
@@ -14673,6 +14792,7 @@ function renderCashView(){
   }
   html += '<button class="btn-save" id="cash_close" data-cashday="'+cd+'" style="width:100%;margin-top:10px;">'+(cd===today ? (todayRec?'Update today\u2019s count':'Record today\u2019s closing cash') : (todayRec?'Update count for ':'Record closing cash for ')+esc(fmtD(cd)))+'</button></div>';
   }
+  if(cd && canReadKey(SHIFTCASH_KEY)) html += shiftCountsCard(cd);
   // A shortcut to today's count whenever today's card isn't the one shown.
   if(cd!==today) html += '<button class="btn-additem" id="cash_today" style="margin-bottom:12px;">Record / update today’s closing cash</button>';
 
@@ -14745,6 +14865,7 @@ function renderCashView(){
   html += obHtml;
   el.innerHTML = html;
   wireRecPeriodBar(el);
+  wireShiftCounts(el);
   var ctd = document.getElementById("cash_today");
   if(ctd) ctd.addEventListener("click", function(){ openCashDayForm(today); });
   document.getElementById("cash_setup").addEventListener("click", openOpeningBalanceForm);
@@ -14834,6 +14955,10 @@ function openCashDayForm(dateStr){
   html += '<div class="psrow"><span>− Paid from till</span><b>'+rupee(m.outflow)+'</b></div>';
   html += '<div class="psrow"><span><b>Should be in counter</b></span><b>'+rupee(exp)+'</b></div></div>';
 
+  var lastShift = shiftCountsOn(dateStr).pop();
+  html += (lastShift ? '<button type="button" class="btn-additem" id="cd_fromshift" style="margin:0 0 6px;">🧮 Use the last shift count ('+esc(lastShift.shift)+' '+esc(lastShift.time)+' · '+rupee(lastShift.total)+')</button>' : '')+
+    '<details class="dndet" id="cd_dndet"'+(rec && rec.denoms ? ' open' : '')+'><summary>🧮 Count by notes & coins · नोट और सिक्के गिनें</summary>'+
+    denomHtml("cdn_", rec && rec.denoms)+'</details>';
   html += '<div class="field"><label>Cash actually counted (₹)</label><input type="number" inputmode="decimal" id="cd_counted" value="'+(rec&&rec.counted!==null&&rec.counted!==undefined?rec.counted:"")+'"></div>';
   if(parkingOn() || m.inPark) html += '<div class="card splitbox" id="cd_split"></div>';
   html += '<div class="field"><label>Shift incharge (who was running the counter)</label><select id="cd_incharge"><option value="">Select</option>'+
@@ -14853,6 +14978,11 @@ function openCashDayForm(dateStr){
   html += '<button class="btn-save" id="cd_save">Save</button></div>';
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
+  var cdDenTouched = !!(rec && rec.denoms);
+  var cdDen = wireDenoms(sheet, "cdn_", function(total){ if(!cdDenTouched) return; var c = document.getElementById("cd_counted"); c.value = total || ""; c.dispatchEvent(new Event("input")); });
+  Array.prototype.forEach.call(sheet.querySelectorAll('[data-dn^="cdn_"]'), function(e){ e.addEventListener("input", function(){ if(!cdDenTouched){ cdDenTouched = true; cdDen.update(); } }); });
+  var cfs = document.getElementById("cd_fromshift"); if(cfs) cfs.addEventListener("click", function(){ var d = lastShift.denoms || {}; document.getElementById("cd_dndet").open = true;
+    DENOMS.forEach(function(x){ var e = sheet.querySelector('[data-dn="cdn_'+x.k+'"]'); if(e) e.value = d[x.k] || ""; }); cdDenTouched = true; cdDen.update(); });
   // Cafe and parking share the counter: show how much of the money is parking, to keep apart at closing.
   function updateSplit(){
     var box = document.getElementById("cd_split"); if(!box) return;
@@ -14909,6 +15039,10 @@ function openCashDayForm(dateStr){
                    receivedBy: receivedBy,
                    note: document.getElementById("cd_note").value.trim(),
                    opening: ov===""?null:parseFloat(ov) };
+    if(cdDenTouched){ var dd = cdDen.read(), dt = denomTotals(dd);
+      if(dt.total && Math.abs(dt.total - counted) >= 1){ errEl.textContent = "The notes and coins add up to "+rupee(dt.total)+" but the cash counted says "+rupee(counted)+". Fix one of them."; errEl.style.display="block"; return; }
+      if(dt.total){ newRec.denoms = dd; newRec.notes = dt.notes; newRec.coins = dt.coins; } }
+    else if(rec && rec.denoms && Math.abs(denomTotals(rec.denoms).total - counted) < 1){ newRec.denoms = rec.denoms; newRec.notes = rec.notes; newRec.coins = rec.coins; }
     if(rec){ cashDays[cashDays.findIndex(function(c){ return c.date===dateStr; })] = newRec; }
     else { cashDays.push(newRec); }
     saveCashDays();

@@ -1,0 +1,59 @@
+// Counter cash by notes & coins, shift-wise counts (who, to whom, when) checked against cash bills by time,
+// and the day's closing count filled from the last shift count.
+const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const fs = require('fs');
+const HTML = fs.readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'),'utf8').replace('\n})();\n</script>', '\nwindow.__ev=function(c){return eval(c);};\n})();\n</script>');
+const E = (p, c) => p.evaluate(x => window.__ev(x), c);
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 })).newPage();
+  p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500);
+  await E(p, `(function(){ var T = fmtDate(new Date());
+    settings.openingCash = 1000; settings.openingCashDate = T; settings.shifts = [{name:'Morning',time:'8am - 4pm'},{name:'Evening',time:'4pm - 12am'}];
+    staff = [{id:'s1',name:'Ravi',role:'Cashier',status:'Active'},{id:'s2',name:'Sonu',role:'Cashier',status:'Active'}];
+    sales = [{id:'b1',date:T,customer:'Counter',amount:500,gst:0,mode:'Cash',order:{no:1,time:'00:01',items:[{name:'Thali',qty:5,price:100}]}},
+             {id:'b2',date:T,customer:'Counter',amount:999,gst:0,mode:'UPI',order:{no:2,time:'00:02',items:[]}}];
+    purchases = []; expenses = []; cashDays = []; cashMoves = []; shiftCash = []; creditPayments = []; parking = [];
+    saveSettings(); saveStaff(); saveSales(); saveCashDays(); saveShiftCash(); renderAll(); showView('counter'); })()`);
+  assert(JSON.stringify(await E(p, `[shiftTimes({time:'8am - 4pm'}), shiftTimes({time:'4pm - 12am'}), shiftTimes({time:'7:30am-3:30pm'})]`))==='[["08:00","16:00"],["16:00","24:00"],["07:30","15:30"]]', 'shift times read from "8am - 4pm" etc.');
+  // Shift count from the Counter
+  await p.click('#ct_shiftcash'); await p.waitForSelector('#sc_save');
+  await p.selectOption('#sc_shift', 'Morning'); await p.selectOption('#sc_by', 'Ravi'); await p.selectOption('#sc_to', 'Sonu');
+  await p.click('#sc_save'); await p.waitForTimeout(100);
+  assert(/how many of each note and coin/.test(await p.textContent('.err')), 'an empty count is not saved');
+  for (const [k, n] of [['n500','2'],['n100','4'],['c10','8'],['c5','4']]) { await p.fill('[data-dn="sc_'+k+'"]', n); }
+  await p.waitForTimeout(100);
+  const box = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/Notes \(6\)\s*₹1,400/.test(box) && /Coins \(12\)\s*₹100/.test(box) && /Total · कुल\s*₹1,500/.test(box), 'notes 2×500 + 4×100 = ₹1,400 (6 notes); coins 8×10 + 4×5 = ₹100 (12 coins); total ₹1,500');
+  assert(/Opening cash\s*₹1,000/.test(box) && /Cash bills since opening\s*₹500/.test(box) && /Should be about\s*₹1,500/.test(box) && /Tallies/.test(box), 'should be: opening ₹1,000 + cash bills ₹500 (UPI not counted) = ₹1,500 → tallies');
+  await p.screenshot({ path: process.env.S+'/shiftcash_form.png' });
+  await p.click('#sc_save'); await p.waitForTimeout(150); await p.click('#dlgBtns button').catch(()=>{});
+  const rec = await E(p, `JSON.stringify(shiftCash.map(function(c){ return [c.shift, c.byName, c.handedTo, c.total, c.notes, c.coins, c.denoms.n500, c.denoms.c5]; }))`);
+  assert(rec==='[["Morning","Ravi","Sonu",1500,1400,100,2,4]]', 'saved: Morning, Ravi → Sonu, ₹1,500 = ₹1,400 notes + ₹100 coins, each denomination kept: '+rec);
+  // Evening: starts from the morning handover; a later cash bill
+  const ev = await E(p, `(function(){ var T = fmtDate(new Date()), m = shiftCash[0];
+    var later = { id:'x', date:T, time:'23:59', at:m.at+1000, total:1700 };
+    sales.push({id:'b3',date:T,customer:'Counter',amount:250,gst:0,mode:'Cash',order:{no:3,time:'23:58',items:[]}});
+    if(m.time >= '23:58') return 'skip';
+    var e = shiftExpected(later); sales.pop(); return JSON.stringify([e.start, e.bills, e.expected, e.fromPrev]); })()`);
+  assert(ev==='skip' || ev==='[1500,250,1750,true]', 'evening count starts from the morning handover ₹1,500 + its own cash bills ₹250 = ₹1,750: '+ev);
+  // Cash screen lists the shift counts
+  await E(p, `showView('records'); switchRecordsSub('cash'); renderAll();`); await p.waitForTimeout(150);
+  const cv = (await p.textContent('#cashView')).replace(/\s+/g,' ');
+  assert(/Shift counts/.test(cv) && /Morning · \d\d:\d\d · Ravi → Sonu/.test(cv) && /₹1,400 notes \+ ₹100 coins/.test(cv) && /tallies/.test(cv), 'Cash screen: Morning count by Ravi → Sonu, notes + coins, tallies');
+  await p.screenshot({ path: process.env.S+'/shiftcash_view.png' });
+  // Day's closing count: fill from the last shift count
+  await E(p, `openCashDayForm(fmtDate(new Date()))`); await p.waitForSelector('#cd_fromshift');
+  await p.click('#cd_fromshift'); await p.waitForTimeout(100);
+  assert(await p.inputValue('#cd_counted')==='1500' && await p.inputValue('[data-dn="cdn_n500"]')==='2', 'closing count filled from the shift count (₹1,500, 2 × ₹500)');
+  await p.fill('[data-dn="cdn_c1"]', '3'); await p.waitForTimeout(50);
+  assert(await p.inputValue('#cd_counted')==='1503', 'adding 3 × ₹1 coins updates the cash counted to ₹1,503');
+  await p.fill('#cd_counted', '1600'); await p.selectOption('#cd_incharge', 'Ravi'); await p.fill('#cd_float', '1600');
+  await p.click('#cd_save'); await p.waitForTimeout(100);
+  assert(/add up to ₹1,503 but the cash counted says ₹1,600/.test(await p.textContent('#cd_err')), 'notes & coins must match the cash counted');
+  await p.fill('[data-dn="cdn_c1"]', ''); await p.fill('#cd_float', '1500'); await p.click('#cd_save'); await p.waitForTimeout(150); await p.click('#dlgBtns button').catch(()=>{});
+  assert(await E(p, `JSON.stringify((function(r){ return [r.counted, r.notes, r.coins, r.denoms.n100]; })(cashDayFor(fmtDate(new Date()))))`)==='[1500,1400,100,4]', 'day record keeps the notes & coins (₹1,400 + ₹100)');
+  console.log('ERRORS', JSON.stringify(errs)); await b.close();
+})();

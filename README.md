@@ -548,6 +548,22 @@ or "🙋 Self service — customers collect at the counter" (`settings.waiterSer
 the 🛎️ Waiter button, banner and alerts on every phone of that outlet, and the Live orders guide says "call order N
 to collect it at the counter" (✔ Collected) instead of serving at the table.
 
+### 🧮 Counter cash by notes & coins, shift by shift
+- **Notes & coins**: every cash count can be done note by note and coin by coin — notes ₹500, ₹200, ₹100, ₹50,
+  ₹20, ₹10 and coins ₹20, ₹10, ₹5, ₹2, ₹1. Type how many of each; the amounts, number of notes / coins, notes total,
+  coins total and grand total fill in.
+- **Shift count** (Counter → 🧮 Shift cash count, or Records → Cash → ➕ Count cash for this shift): at the end of a
+  shift the person handing over picks the shift (from Staff → shift times, the current one is chosen), who counted
+  and who it is handed to, and counts by notes & coins. Owner / manager see what it should be: the cash at the start
+  (the previous count that day, or the day's opening cash) + cash counter bills since then (by bill time), and the
+  difference. Cash purchases, expenses, parking and udhaar paid back have no time, so they are not split by shift —
+  the day's closing count still checks everything. Counter logins count blind (no expected figure), as for the day.
+- **Records → Cash** lists the day's shift counts (shift, time, who → to whom, notes + coins, cash bills, tallies /
+  short / extra); tap one to see or correct its notes & coins.
+- **Day's closing count** has the same notes & coins counter and **Use the last shift count**; the notes & coins
+  must add up to the cash counted, and they are kept on the day's record. Shift counts: `shiftcash_v1` (manager,
+  counter logins add).
+
 ### Adding photos: camera or gallery
 Every place that takes a photo — parking vehicle and document photos, dish and SOP step photos, ingredient photos,
 purchase bill photos, asset photos and staff ID photos — first asks **📷 Take photo with camera** or **🖼️ Choose
