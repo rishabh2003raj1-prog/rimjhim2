@@ -22,7 +22,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(await E(p, `cashMovement(fmtDate(new Date())).inflow`) === 500, 'udhaar paid back in cash adds to counter');
   // edit keeps staffId / advance flag
   await E(p, `expenses.push({id:'e3',staffId:'a',advance:true,date:'2026-10-10',category:'Staff Salary',description:'Ravi - advance October 2026',amount:1000,mode:'Cash'}); saveExpense();`);
-  await E(p, `openForm('expense', expenses.find(function(x){return x.id==='e3';}), '2026-10-10')`); await p.fill('#f_amount','1200'); await p.click('#f_save'); await p.waitForTimeout(200);
+  await E(p, `openForm('expense', expenses.find(function(x){return x.id==='e3';}), '2026-10-10')`); await p.fill('#f_amount','1200'); await p.selectOption('#f_takenby', {index:1}); await p.click('#f_save'); await p.waitForTimeout(200);
   const e3 = JSON.parse(await E(p, `JSON.stringify(expenses.find(function(x){return x.id==='e3';}))`));
   assert(e3.staffId === 'a' && e3.advance === true && e3.amount === 1200, 'editing an advance keeps its staff link and advance flag');
   // rename keeps old payments

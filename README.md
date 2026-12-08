@@ -656,8 +656,12 @@ ID numbers are shown masked to anyone but the owner / partners; counter and kitc
 - A staff category (Staff Salary, house rent, food / travel allowance, bonus) asks **Paid to · किसको दिया** — pick the
   person (required). The description fills in by itself ("Ramu - November 2026 salary") and the payment counts in
   that person's Salary tab.
-- Paid from **Cafe cash** asks **Cash taken from the counter by · काउंटर से किसने लिया** (staff and partners;
-  defaults to whoever is signed in). The expense list shows it, and the money comes out of the expected counter cash.
+- **Who paid** is asked too: from **Cafe cash** → **Cash taken from the counter by · काउंटर से किसने लिया**; from
+  **Cafe UPI / bank** → **Sent (UPI / bank) by · किसने भेजा** (staff and partners; defaults to whoever is signed in).
+  A partner's own money or someone's handover cash already names the person. For staff pay it is required, in
+  Records → Expenses and in the Salary tab's Settle month, Advance, Bonus and the profile's Pay form. The expense list
+  shows **Paid to: Ramu · Paid by: Sita**; cash payments come out of the expected counter cash. Old entries without it
+  show "Paid by: not noted" and ask for it when edited.
 - **A manager can record a salary they paid** (e.g. from counter cash). Before, the server dropped it silently. Now it
   is kept and marked "waiting for owner OK"; the manager sees only their own entries (others' pay stays hidden) and can
   correct them until confirmed. The owner sees it in **Needs attention**, as a pill in Expenses and in a "Staff pay

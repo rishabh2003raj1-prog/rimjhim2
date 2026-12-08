@@ -46,7 +46,25 @@ const errs = [];
   await E(O, `openForm('expense', expenses.find(x=>x.category==='Staff Salary'))`);
   assert(await O.inputValue('#f_staff')==='s1' && await O.inputValue('#f_takenby')==='Sita', 'edit keeps both');
   await O.selectOption('#f_paidby', 'Cafe UPI/bank');
-  assert(!(await O.isVisible('#f_takenwrap')), 'UPI / bank: no counter question');
+  assert(await O.isVisible('#f_takenbywrap') && /Sent \(UPI \/ bank\) by/.test(await O.textContent('#f_takenbylbl')), 'UPI / bank: asks who sent it');
+  await O.selectOption('#f_paidby', 'Rishabh (personal)');
+  assert(!(await O.isVisible('#f_takenbywrap')), 'partner’s own money: the partner is the payer, no question');
+  await O.selectOption('#f_paidby', 'Cafe cash'); await O.selectOption('#f_takenby', '');
+  await O.click('#f_save'); await O.waitForTimeout(100);
+  assert(/Choose who paid it \(who took the cash from the counter\)/.test(await O.textContent('#f_err')), 'staff pay: who paid is required');
+  await E(O, 'closeForm()');
+  // Salary tab forms ask who paid too
+  await E(O, `openAdvanceForm ? openAdvanceForm(staff[0], '${T.slice(0,7)}') : null`).catch(()=>{});
+  if(await O.$('#ad_hand')){
+    await O.fill('#ad_amt', '500'); await O.selectOption('#ad_hand', ''); await O.click('#ad_go'); await O.waitForTimeout(100);
+    assert(/Choose who paid it/.test(await O.textContent('#ad_err')), 'advance: who paid is required');
+    await O.selectOption('#ad_by', 'Cafe UPI/bank'); await O.selectOption('#ad_hand', 'Rishabh'); await O.click('#ad_go'); await O.waitForTimeout(200);
+    const adv = await E(O, `expenses.find(x=>x.advance)`);
+    assert(adv && adv.staffId==='s1' && adv.takenBy==='Rishabh' && adv.paidBy==='Cafe UPI/bank', 'advance saved with who sent it: '+JSON.stringify(adv));
+    await E(O, `expenses = expenses.filter(x=>!x.advance); saveExpense(); closeForm(); renderAll();`);
+  } else assert(false, 'advance form has the who-paid field');
+  await E(O, `setAppDate('${ex.forMonth}-15'); showView('records'); switchRecordsSub('expenses'); renderAll();`);
+  assert(/Paid to: Ramu · Paid by: Sita/.test((await O.textContent('#expenseList')).replace(/\s+/g,' ')), 'expense list: Paid to / Paid by');
   await E(O, 'closeForm()');
   await O.waitForTimeout(2500);
 

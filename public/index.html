@@ -3151,6 +3151,24 @@ function staffPayStaff(x){
   if(x.staffId) return staff.find(function(s){ return s.id===x.staffId; }) || null;
   return staff.find(function(s){ return isStaffPay(x, s); }) || null;
 }
+// Who actually handed over the money: asked for cafe cash (taken from the counter) and cafe UPI / bank (who sent it).
+// Partner's own money and handover cash already name the person.
+function takenLabel(src){ return src==="Cafe cash" ? "Cash taken from the counter by · काउंटर से किसने लिया" : src==="Cafe UPI/bank" ? "Sent (UPI / bank) by · किसने भेजा" : ""; }
+function takenFieldHtml(id, src, cur){
+  var lbl = takenLabel(src);
+  return '<div class="field" id="'+id+'wrap" style="display:'+(lbl?"block":"none")+';"><label id="'+id+'lbl">'+esc(lbl)+'</label><select id="'+id+'"><option value="">— choose who paid —</option>'+
+    counterPeople(cur).map(function(n){ return '<option'+(n===cur?" selected":"")+'>'+esc(n)+'</option>'; }).join("")+'</select></div>';
+}
+function syncTakenField(id, src){
+  var w = document.getElementById(id+"wrap"), l = takenLabel(src); if(!w) return;
+  w.style.display = l ? "block" : "none"; if(l) document.getElementById(id+"lbl").textContent = l;
+}
+function takenValue(id, src){ var el = document.getElementById(id); return (el && takenLabel(src)) ? el.value : ""; }
+function payPersonOf(x){ return x.takenBy || payerPartner(x.paidBy) || payerHeldBy(x.paidBy) || ""; }
+// Salary / advance / bonus forms: "Paid by" (where the money came from) + who handed it over.
+function wireTakenField(srcId, id){ var sel = document.getElementById(srcId); syncTakenField(id, sel.value); sel.addEventListener("change", function(){ syncTakenField(id, sel.value); }); }
+function takenMissing(srcId, id){ var src = document.getElementById(srcId).value; return takenLabel(src) && !takenValue(id, src) ? "Choose who paid it ("+(src==="Cafe cash" ? "who took the cash from the counter" : "who sent it")+")." : ""; }
+
 // Staff pay a manager recorded (e.g. salary paid from counter cash), not yet confirmed by the owner.
 function mgrPayPending(){ return expenses.filter(function(x){ return x && x.mgrPaid && !x.okBy && !x.redacted; }); }
 function confirmMgrPay(id){
@@ -3160,7 +3178,7 @@ function confirmMgrPay(id){
 function mgrPayLine(x){
   var st = staffPayStaff(x);
   return esc(fmtD(x.date))+' · '+esc(st ? st.name : (x.description||"Staff"))+' · '+esc(x.category)+' <b>'+rupee(expAmt(x))+'</b> · recorded by '+esc(x.byName||x.by||"manager")+
-    (x.takenBy ? ' · cash taken from the counter by '+esc(x.takenBy) : payerHeldBy(x.paidBy) ? ' · from '+esc(payerHeldBy(x.paidBy))+'’s handover cash' : x.paidBy==="Cafe UPI/bank" ? ' · paid by UPI / bank' : '');
+    (x.takenBy && x.paidBy==="Cafe cash" ? ' · cash taken from the counter by '+esc(x.takenBy) : payerHeldBy(x.paidBy) ? ' · from '+esc(payerHeldBy(x.paidBy))+'’s handover cash' : x.paidBy==="Cafe UPI/bank" ? ' · sent by UPI / bank'+(x.takenBy?' by '+esc(x.takenBy):'') : '');
 }
 function infoSheet(title, msg){
   var sheet = document.getElementById("sheet");
@@ -3927,7 +3945,8 @@ function entryRow(item, type){
     var pst = isStaffPayCat(item.category) && !item.redacted ? staffPayStaff(item) : null;
     var mgTag = item.mgrPaid ? (item.okBy ? ' <span class="pill ok">confirmed</span>' : ' <span class="pill bad">'+(isOwner() ? 'recorded by '+esc(item.byName||item.by||"manager")+' · tap to confirm' : 'waiting for owner OK')+'</span>') : '';
     return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+(pst ? ' · '+esc(pst.name) : '')+mgTag+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+
-      (item.takenBy && !pp && !payerHeldBy(item.paidBy) ? ' · cash taken from counter by '+esc(item.takenBy) : '')+
+      (item.takenBy && item.paidBy==="Cafe cash" ? ' · cash taken from counter by '+esc(item.takenBy) : item.takenBy && item.paidBy==="Cafe UPI/bank" ? ' · sent by '+esc(item.takenBy)+' (UPI / bank)' : '')+
+      (pst ? '<br><b>Paid to:</b> '+esc(pst.name)+' · <b>Paid by:</b> '+esc(payPersonOf(item) || "not noted") : '')+
       (pp ? ' · paid by '+esc(payerPartner(item.paidBy))+' (own) '+(item.settled?'<span class="pill ok">'+({bank:"repaid by UPI/bank",cash:"repaid in cash",held:"repaid from handover cash",invest:"counted as their loan"}[item.settleMode]||"settled")+'</span>':'<span class="pill bad">owed</span>') : '')+
       (payerHeldBy(item.paidBy) ? ' · from '+esc(payerHeldBy(item.paidBy))+'\u2019s handover cash' : '')+
       '</div></div><div class="amt purch">'+rupee(expAmt(item))+'</div></div>';
@@ -15711,6 +15730,7 @@ function openSettlement(st, mKey){
   html += '<div><label>Date</label><input type="date" id="st_date" value="'+fmtDate(new Date())+'"></div></div>';
   html += '<div class="field two"><div><label>Mode</label><select id="st_mode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>';
   html += '<div><label>Paid by</label><select id="st_by">'+payerOptions().map(function(o){ return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("")+'</select></div></div>';
+  html += takenFieldHtml("st_hand", "Cafe cash",myName() || "Owner");
   html += '<div class="field"><label>Note (optional)</label><input type="text" id="st_note" value="'+esc(s.rec&&s.rec.note||"")+'" placeholder="e.g. took 1 day less leave to help during Diwali rush"></div>';
   html += '<div class="err" id="st_err"></div>';
   html += '<div class="sheetbtns"><button class="btn-cancel" id="st_cancel">Cancel</button><button class="btn-save" id="st_go">Settle month</button></div>';
@@ -15746,6 +15766,7 @@ function openSettlement(st, mKey){
   document.getElementById("st_custom").addEventListener("input", draw);
   draw();
   document.getElementById("st_cancel").addEventListener("click", closeForm);
+  wireTakenField("st_by", "st_hand");
   document.getElementById("st_go").addEventListener("click", function(){
     var amt = parseFloat(document.getElementById("st_amt").value) || 0;
     var ch = cur(), rMode = document.getElementById("st_round").value, settledAt = r2(net()), rOff = r2(settledAt - exact());
@@ -15756,12 +15777,13 @@ function openSettlement(st, mKey){
     if(Math.abs(rOff) > 100){   // a round off is small change, not a pay cut
       var er2 = document.getElementById("st_err"); er2.textContent = "That is "+rupeeP(Math.abs(rOff))+" away from the exact amount - too big for a round off. Use a deduction, advance or bonus instead."; er2.style.display = "block"; return;
     }
+    var tmS = amt>0 ? takenMissing("st_by", "st_hand") : ""; if(tmS){ var er3 = document.getElementById("st_err"); er3.textContent = tmS; er3.style.display = "block"; return; }
     var payId = null;
     if(amt>0){
       var mode = document.getElementById("st_mode").value, by = document.getElementById("st_by").value;
       payId = uid();
       expenses.push({ id:payId, staffId:st.id, payrollId:"pr_"+st.id+"_"+mKey, date:document.getElementById("st_date").value || fmtDate(new Date()), category:"Staff Salary",
-                      description: st.name+" - "+monthLabel(mKey)+" salary (final settlement)", amount:amt, mode:mode, paidBy:by, settled:false });
+                      description: st.name+" - "+monthLabel(mKey)+" salary (final settlement)", amount:amt, mode:mode, paidBy:by, takenBy:takenValue("st_hand", by), settled:false });
       saveExpense();
     }
     payroll = payroll.filter(function(r){ return !(r.staffId===st.id && r.month===mKey); });
@@ -15788,6 +15810,7 @@ function openAdvanceForm(st, mKey, back){
   html += '<div class="field two"><div><label>Date given</label><input type="date" id="ad_date" value="'+fmtDate(new Date())+'"></div>';
   html += '<div><label>Mode</label><select id="ad_mode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div></div>';
   html += '<div class="field"><label>Paid by</label><select id="ad_by">'+payerOptions().map(function(o){ return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("")+'</select></div>';
+  html += takenFieldHtml("ad_hand", "Cafe cash",myName() || "Owner");
   html += '<div class="field"><label>Reason (optional)</label><input type="text" id="ad_note" placeholder="e.g. family function"></div>';
   html += '<div id="ad_warn"></div><div class="err" id="ad_err"></div>';
   html += '<div class="sheetbtns"><button class="btn-cancel" id="ad_cancel">Cancel</button><button class="btn-save" id="ad_go">Give advance</button></div>';
@@ -15798,16 +15821,18 @@ function openAdvanceForm(st, mKey, back){
     var x = salaryFor(st, m), left = r2(x.net - x.paid);
     document.getElementById("ad_warn").innerHTML = a > left ? '<div class="backupnote warnline">This is more than the '+rupeeP(Math.max(0,left))+' left of '+esc(monthLabel(m))+'’s salary — the extra will show as paid in advance.</div>' : '';
   }
+  wireTakenField("ad_by", "ad_hand");
   document.getElementById("ad_amt").addEventListener("input", check);
   document.getElementById("ad_month").addEventListener("change", check);
   document.getElementById("ad_cancel").addEventListener("click", function(){ if(back) back(); else closeForm(); });
   document.getElementById("ad_go").addEventListener("click", function(){
     var amt = parseFloat(document.getElementById("ad_amt").value);
     if(isNaN(amt) || amt<=0){ var e = document.getElementById("ad_err"); e.textContent = "Enter the advance amount."; e.style.display = "block"; return; }
+    var tmA = takenMissing("ad_by", "ad_hand"); if(tmA){ var eA = document.getElementById("ad_err"); eA.textContent = tmA; eA.style.display = "block"; return; }
     var m = document.getElementById("ad_month").value || mKey, note = document.getElementById("ad_note").value.trim();
     expenses.push({ id:uid(), staffId:st.id, date:document.getElementById("ad_date").value || fmtDate(new Date()), category:"Staff Salary",
                     description: st.name+" - "+monthLabel(m)+" salary advance"+(note?" ("+note+")":""), amount:r2(amt),
-                    mode:document.getElementById("ad_mode").value, paidBy:document.getElementById("ad_by").value, settled:false, advance:true });
+                    mode:document.getElementById("ad_mode").value, paidBy:document.getElementById("ad_by").value, takenBy:takenValue("ad_hand", document.getElementById("ad_by").value), settled:false, advance:true });
     saveExpense(); closeForm(); renderAll();
     var after = salaryFor(st, m);
     appAlert("Advance of "+rupeeP(amt)+" recorded against "+monthLabel(m)+". Remaining for that month: "+rupeeP(Math.max(0, after.balance))+".");
@@ -15823,19 +15848,22 @@ function openBonusForm(st){
   html += '<div><label>Date</label><input type="date" id="bn_date" value="'+fmtDate(new Date())+'"></div></div>';
   html += '<div class="field two"><div><label>Mode</label><select id="bn_mode"><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>';
   html += '<div><label>Paid by</label><select id="bn_by">'+payerOptions().map(function(o){ return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("")+'</select></div></div>';
+  html += takenFieldHtml("bn_hand", "Cafe cash",myName() || "Owner");
   html += '<div class="field"><label>Occasion</label><input type="text" id="bn_note" placeholder="e.g. Diwali bonus"></div>';
   html += '<div class="err" id="bn_err"></div>';
   html += '<div class="sheetbtns"><button class="btn-cancel" id="bn_cancel">Cancel</button><button class="btn-save" id="bn_go">Record bonus</button></div>';
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
   document.getElementById("bn_cancel").addEventListener("click", closeForm);
+  wireTakenField("bn_by", "bn_hand");
   document.getElementById("bn_go").addEventListener("click", function(){
     var amt = parseFloat(document.getElementById("bn_amt").value);
     if(isNaN(amt) || amt<=0){ var e = document.getElementById("bn_err"); e.textContent = "Enter the bonus amount."; e.style.display = "block"; return; }
+    var tmB = takenMissing("bn_by", "bn_hand"); if(tmB){ var eB = document.getElementById("bn_err"); eB.textContent = tmB; eB.style.display = "block"; return; }
     var note = document.getElementById("bn_note").value.trim();
     expenses.push({ id:uid(), staffId:st.id, date:document.getElementById("bn_date").value || fmtDate(new Date()), category:"Staff Bonus",
                     description: st.name+" - bonus"+(note?" ("+note+")":""), amount:amt, mode:document.getElementById("bn_mode").value,
-                    paidBy:document.getElementById("bn_by").value, settled:false });
+                    paidBy:document.getElementById("bn_by").value, takenBy:takenValue("bn_hand", document.getElementById("bn_by").value), settled:false });
     saveExpense(); closeForm(); renderAll();
   });
 }
@@ -17242,6 +17270,7 @@ function openPaySheet(s, pay, mKey, cb, fromFixed){
   html += '<div><label>Date paid</label><input type="date" id="pay_date" value="'+fmtDate(new Date())+'"></div></div>';
   html += '<div class="field"><label>Paid by</label><select id="pay_by">'+payerOptions().map(function(o){
     return '<option value="'+esc(o.value)+'">'+esc(o.label)+'</option>'; }).join("")+'</select></div>';
+  html += takenFieldHtml("pay_hand", "Cafe cash",myName() || "Owner");
   html += '<div class="card" style="margin-bottom:12px;"><div class="psrow"><span><b>Total being paid</b></span><b id="pay_total">'+rupee(((cb&&cb.cash)||pay.earned))+'</b></div></div>';
   html += '<div class="err" id="pay_err"></div>';
   html += '<div class="sheetbtns"><button class="btn-cancel" id="pay_cancel">Back</button><button class="btn-save" id="pay_save">Record payment</button></div>';
@@ -17264,6 +17293,7 @@ function openPaySheet(s, pay, mKey, cb, fromFixed){
     var v = this.value, m = document.getElementById("pay_mode");
     if(v==="Cafe cash") m.value = "Cash"; else if(v==="Cafe UPI/bank" && m.value==="Cash") m.value = "UPI";
   });
+  wireTakenField("pay_by", "pay_hand");
   document.getElementById("pay_save").addEventListener("click", function(){
     var errEl = document.getElementById("pay_err");
     errEl.style.display = "none";
@@ -17272,9 +17302,10 @@ function openPaySheet(s, pay, mKey, cb, fromFixed){
     var food = parseFloat(document.getElementById("pay_food").value) || 0;
     var travel = parseFloat(document.getElementById("pay_travel").value) || 0;
     if(amt<=0 && rent<=0 && food<=0 && travel<=0){ errEl.textContent = "Enter at least one amount."; errEl.style.display="block"; return; }
+    var tmP = takenMissing("pay_by", "pay_hand"); if(tmP){ errEl.textContent = tmP; errEl.style.display="block"; return; }
     var pdate = document.getElementById("pay_date").value || fmtDate(new Date());
     var pmode = document.getElementById("pay_mode").value, pby = document.getElementById("pay_by").value;
-    function add(cat, what, a){ expenses.push({ id:uid(), staffId:s.id, date:pdate, category:cat, description:s.name+" - "+monthName+" "+what, amount:a, mode:pmode, paidBy:pby, settled:false }); }
+    function add(cat, what, a){ expenses.push({ id:uid(), staffId:s.id, date:pdate, category:cat, description:s.name+" - "+monthName+" "+what, amount:a, mode:pmode, paidBy:pby, takenBy:takenValue("pay_hand", pby), settled:false }); }
     if(amt>0) add("Staff Salary", "salary", amt);
     if(rent>0) add("Staff House Rent", "house rent", rent);
     if(food>0) add("Staff Food Allowance", "food allowance", food);
@@ -17339,9 +17370,7 @@ function openForm(type, item, defaultDate, prefill){
     var curPaid = item ? (item.paidBy || (item.mode==="Cash" ? "Cafe cash" : "Cafe UPI/bank")) : (pf.paidBy || "Cafe cash");
     html += '<div class="field"><label>Paid by</label><select id="f_paidby">'+payerOptions().map(function(o){
       return '<option value="'+esc(o.value)+'" '+(curPaid===o.value?"selected":"")+'>'+esc(o.label)+'</option>'; }).join("")+'</select></div>';
-    var tkBy = item ? (item.takenBy || "") : myName();
-    html += '<div class="field" id="f_takenwrap" style="display:'+(curPaid==="Cafe cash"?"block":"none")+';"><label>Cash taken from the counter by · काउंटर से किसने लिया</label><select id="f_takenby"><option value="">— not noted —</option>'+
-      counterPeople(tkBy).map(function(n){ return '<option'+(n===tkBy?" selected":"")+'>'+esc(n)+'</option>'; }).join("")+'</select></div>';
+    html += takenFieldHtml("f_takenby", curPaid, item ? (item.takenBy || "") : (myName() || "Owner"));
     html += '<div class="backupnote" id="f_paidnote" style="margin-top:-4px;display:'+(payerIsPersonal(curPaid)?"block":"none")+';">Paid from a partner’s own pocket - the cafe owes this back. It shows under <b>Money owed to partners</b> until settled, and it does not come out of the cash counter.</div>';
   }
 
@@ -17359,14 +17388,14 @@ function openForm(type, item, defaultDate, prefill){
     var fm = document.getElementById("f_mode");
     fpb.addEventListener("change", function(){
       document.getElementById("f_paidnote").style.display = payerIsPersonal(fpb.value) ? "block" : "none";
-      document.getElementById("f_takenwrap").style.display = fpb.value==="Cafe cash" ? "block" : "none";
+      syncTakenField("f_takenby", fpb.value);
       if(fpb.value==="Cafe cash" || payerHeldBy(fpb.value)) fm.value = "Cash";
       else if(fpb.value==="Cafe UPI/bank" && fm.value==="Cash") fm.value = "UPI";
     });
     fm.addEventListener("change", function(){
       if(payerIsPersonal(fpb.value) || payerHeldBy(fpb.value)) return;
       fpb.value = fm.value==="Cash" ? "Cafe cash" : "Cafe UPI/bank";
-      document.getElementById("f_takenwrap").style.display = fpb.value==="Cafe cash" ? "block" : "none";
+      syncTakenField("f_takenby", fpb.value);
     });
     var fec = document.getElementById("f_expcat");
     fec.addEventListener("change", function(){ document.getElementById("f_staffwrap").style.display = isStaffPayCat(fec.value) ? "block" : "none"; });
@@ -17483,12 +17512,14 @@ function submitForm(type, item){
     var fmSel = document.getElementById("f_formonth");
     var staffId4 = isStaffPayCat(expcat) ? document.getElementById("f_staff").value : "";
     if(isStaffPayCat(expcat) && !staffId4){ errEl.textContent = "Choose whose "+(expcat==="Staff Salary"?"salary":"payment")+" this is (Paid to)."; errEl.style.display="block"; return; }
+    var taken4 = takenValue("f_takenby", paidBy4);
+    if(isStaffPayCat(expcat) && takenLabel(paidBy4) && !taken4){ errEl.textContent = "Choose who paid it ("+(paidBy4==="Cafe cash" ? "who took the cash from the counter" : "who sent it")+")."; errEl.style.display="block"; return; }
     var st4 = staffId4 ? staff.find(function(s){ return s.id===staffId4; }) : null;
     if(st4 && !xdesc){ var fm4 = fmSel && fmSel.value ? fmSel.value : date.slice(0,7);
       xdesc = st4.name+" - "+monthLabel(fm4)+" "+(expcat==="Staff Salary" ? "salary" : expcat.replace(/^Staff /,"").toLowerCase()); }
     var rec4 = {id: item?item.id:uid(), date:date, category:expcat, description:xdesc, amount:amount4, mode:mode4, paidBy:paidBy4, forMonth: fmSel && fmSel.value ? fmSel.value : date.slice(0,7),
                 settled: (item && item.paidBy===paidBy4) ? !!item.settled : false,
-                takenBy: paidBy4==="Cafe cash" ? document.getElementById("f_takenby").value : ""};
+                takenBy: taken4};
     if(staffId4) rec4.staffId = staffId4;
     if(!item && cloud.who && cloud.who.role==="store"){ rec4.byName = myName(); if(staffId4) rec4.mgrPaid = true; }
     if(item){
