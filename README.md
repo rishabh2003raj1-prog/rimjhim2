@@ -880,8 +880,12 @@ The **Counter** tab (first in the bottom bar; the billing login opens on it) is 
 - **Bill ➜** shows the order with large + / − buttons and the total in big numbers, and can say the total aloud in
   Hindi (🔊 turns the voice on / off on that phone).
 - Pay with pictures: **💵 Cash** (tap the notes the customer gave, it shows the change to give back), **📱 UPI**
-  (a QR code with the amount filled in; owner / manager set the UPI ID under ⚙️ UPI) or **📒 Udhaar** (tap a known
-  name or type a new one).
+  (a QR code with the amount filled in) or **📒 Udhaar** (tap a known name or type a new one).
+- **UPI setup** (Counter → ⚙️ Settings, owner / manager): type the UPI ID, or tap **📷 Upload the shop's UPI QR
+  photo** (camera or gallery). The app reads the UPI ID and name from the QR — `upi://` codes and Bharat QR (EMV) —
+  using the phone's barcode reader or the bundled jsQR (`public/vendor/jsqr`, Apache-2.0). The photo is kept
+  (`settings.upiQrPhoto`): if no UPI ID could be read, the UPI pay screen shows that photo and the amount for the
+  customer to type.
 - Each bill is saved as one sale with its items and bill number, and its plates go straight into the dish counts,
   so stock and the forecast need no separate tally. Quick tally and typed counts now only add plates sold
   without a bill.
