@@ -24,7 +24,13 @@ const errs = [];
   await O.reload(); await O.waitForTimeout(2500);
   // Owner: staff category asks whose pay it is
   await E(O, `showView('records'); switchRecordsSub('expenses'); openForm('expense', null, '${T}');`);
+  assert(await O.inputValue('#f_expcat')==='Staff Salary' && await O.isVisible('#f_staff'), 'new expense starts on Staff Salary (first in the list): "Paid to" shows without touching the category');
+  // from someone's handover cash (Handover screen button)
+  await E(O, `closeForm(); openForm('expense', null, '${T}', { paidBy:'Rishabh (cafe cash held)', mode:'Cash' })`);
+  assert(await O.isVisible('#f_staff'), 'handover cash expense: "Paid to" shows too');
+  await O.selectOption('#f_expcat', 'Rent');
   assert(!(await O.isVisible('#f_staff')), 'no staff picker for other categories');
+  await O.selectOption('#f_paidby', 'Cafe cash');
   await O.selectOption('#f_expcat', 'Staff Salary');
   assert(await O.isVisible('#f_staff'), 'Staff Salary shows "Paid to"');
   await O.fill('#f_amount', '5000'); await O.click('#f_save'); await O.waitForTimeout(100);

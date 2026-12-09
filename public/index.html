@@ -17413,7 +17413,9 @@ function openForm(type, item, defaultDate, prefill){
       syncTakenField("f_takenby", fpb.value);
     });
     var fec = document.getElementById("f_expcat");
-    fec.addEventListener("change", function(){ document.getElementById("f_staffwrap").style.display = isStaffPayCat(fec.value) ? "block" : "none"; });
+    // Show "Paid to" for whatever category is selected — also the first one in the list when nothing was picked yet.
+    var syncStaffWrap = function(){ document.getElementById("f_staffwrap").style.display = isStaffPayCat(fec.value) ? "block" : "none"; };
+    fec.addEventListener("change", syncStaffWrap); syncStaffWrap();
     var okb = document.getElementById("f_okpay");
     if(okb) okb.addEventListener("click", function(){ confirmMgrPay(item.id); closeForm(); });
   }
