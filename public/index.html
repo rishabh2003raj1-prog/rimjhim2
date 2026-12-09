@@ -12867,9 +12867,12 @@ function wireCounterTools(el){
 }
 function openUpiSettings(){
   var sheet = document.getElementById("sheet"), offs = offers.slice(), canOffers = canWriteKey(OFFERS_KEY);
+  var qrPhoto = settings.upiQrPhoto || "", qrNote = "";
   function draw(){
     var html = '<h2 class="serif">Counter settings</h2>'+
-      '<div class="dgroup">UPI</div><div class="backupnote">The Counter shows a QR code with the bill amount filled in, so the customer just scans and pays.</div>'+
+      '<div class="dgroup">UPI</div><div class="backupnote">Type the cafe’s UPI ID, or upload a photo of the shop’s UPI QR (PhonePe / Paytm / GPay / bank QR) — the app reads the UPI ID from it. After billing, the Counter shows a QR with the bill amount filled in, so the customer just scans and pays.</div>'+
+      '<button class="btn-additem" id="up_qrpick">📷 Upload the shop’s UPI QR photo · QR फोटो लगाएँ</button>'+
+      (qrPhoto ? '<div class="psrow" style="align-items:center;"><span><img src="'+esc(qrPhoto)+'" alt="Shop QR" style="width:72px;height:72px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff;vertical-align:middle;"> Shop QR photo saved'+(qrNote?' · '+esc(qrNote):'')+'</span><button class="btn-additem" id="up_qrdel" style="width:auto;padding:6px 12px;">Remove</button></div>' : (qrNote ? '<div class="backupnote">'+esc(qrNote)+'</div>' : ''))+
       '<div class="field"><label>UPI ID</label><input id="up_id" placeholder="e.g. rimjhimcafe@okaxis" value="'+esc(settings.upiId||"")+'"></div>'+
       '<div class="field"><label>Name shown to the customer</label><input id="up_name" placeholder="RimJhim Cafe" value="'+esc(settings.upiName||"")+'"></div>'+
       '<div class="dgroup">Bill details (on PDF bills)</div>'+
@@ -12908,6 +12911,18 @@ function openUpiSettings(){
     function err(m){ var e = document.getElementById("up_err"); e.textContent = m; e.style.display = "block"; }
     document.getElementById("up_cancel").addEventListener("click", closeForm);
     document.getElementById("up_tables").addEventListener("click", function(){ openTablesEditor(openUpiSettings); });
+    document.getElementById("up_qrpick").addEventListener("click", function(){
+      pickUpiQr(function(r){
+        var keepId = document.getElementById("up_id"), keepNm = document.getElementById("up_name");
+        if(r.upi){ keepId.value = r.upi.id; if(r.upi.name && !keepNm.value.trim()) keepNm.value = r.upi.name; }
+        qrNote = r.upi ? "UPI ID read from the QR: "+r.upi.id+". Tap Save." : (r.text ? "This QR has no UPI ID in it. The photo will be shown to customers instead (they type the amount)." : "Couldn’t read the QR in this photo. Take it again closer and straight, or type the UPI ID. The photo will be shown to customers meanwhile.");
+        api("POST", "/api/photos"+API_Q, { dataUrl:r.dataUrl }).then(function(x){
+          if(x.ok && x.data && x.data.url) qrPhoto = x.data.url; else qrNote += " (Photo not saved — check the internet.)";
+          var idv = keepId.value, nmv = keepNm.value; draw(); document.getElementById("up_id").value = idv; document.getElementById("up_name").value = nmv;
+        }).catch(function(){ qrNote += " (Photo not saved — check the internet.)"; var idv = keepId.value, nmv = keepNm.value; draw(); document.getElementById("up_id").value = idv; document.getElementById("up_name").value = nmv; });
+      });
+    });
+    var qd = document.getElementById("up_qrdel"); if(qd) qd.addEventListener("click", function(){ var idv = document.getElementById("up_id").value, nmv = document.getElementById("up_name").value; qrPhoto = ""; qrNote = ""; draw(); document.getElementById("up_id").value = idv; document.getElementById("up_name").value = nmv; });
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-rmoffer]"), function(b){ b.addEventListener("click", function(){ offs.splice(+b.getAttribute("data-rmoffer"), 1); draw(); }); });
     var ad = document.getElementById("of_add");
     if(ad) ad.addEventListener("click", function(){
@@ -12921,7 +12936,7 @@ function openUpiSettings(){
       var id = document.getElementById("up_id").value.trim(), nm = document.getElementById("up_name").value.trim(), mx = parseFloat(document.getElementById("up_max").value);
       if(id && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(id)) return err("That doesn\u2019t look like a UPI ID (name@bank).");
       if(!(mx>=0 && mx<=100)) return err("The limit must be between 0 and 100%.");
-      settings.upiId = id; settings.upiName = nm; settings.maxDiscountPct = mx;
+      settings.upiId = id; settings.upiName = nm; settings.maxDiscountPct = mx; settings.upiQrPhoto = qrPhoto || "";
       var dc = parseFloat(document.getElementById("up_dcharge").value); settings.deliveryCharge = dc>=0 ? dc : 0;
       settings.waiterService = document.getElementById("up_waiter").value !== "off";
       settings.billInfo = { name: document.getElementById("up_bname").value.trim(), address: document.getElementById("up_baddr").value.trim(), phone: document.getElementById("up_bphone").value.trim(), gstin: document.getElementById("up_bgst").value.trim().toUpperCase(), footer: document.getElementById("up_bfoot").value.trim() };
@@ -12943,6 +12958,63 @@ function upiLink(amount, note){
   return "upi://pay?pa="+encodeURIComponent(settings.upiId)+"&pn="+encodeURIComponent(settings.upiName||OUTLET.name||"Cafe")+
          "&am="+(Math.round(amount*100)/100).toFixed(2)+"&cu=INR&tn="+encodeURIComponent(note||"Bill");
 }
+// ---- Shop UPI QR: read the UPI ID out of a photo of the shop's QR (so the Counter can still show a QR with the
+// bill amount), and keep the photo itself to show when no UPI ID could be read.
+function readUpiFromQrText(t){
+  t = String(t||"").trim();
+  if(/^upi:\/\//i.test(t)){
+    var q = t.indexOf("?"), ps = {}; (q>=0 ? t.slice(q+1) : "").split("&").forEach(function(kv){ var i = kv.indexOf("="); if(i>0){ try{ ps[kv.slice(0,i).toLowerCase()] = decodeURIComponent(kv.slice(i+1).replace(/\+/g," ")); }catch(e){ ps[kv.slice(0,i).toLowerCase()] = kv.slice(i+1); } } });
+    return ps.pa ? { id:ps.pa, name:ps.pn||"" } : null;
+  }
+  if(/^000201/.test(t)){   // Bharat QR / EMV: the UPI ID sits in a merchant account field (tags 26–51), the name in 59
+    var tlv = function(str){ var out = {}, i = 0; while(i + 4 <= str.length){ var tag = str.substr(i,2), len = parseInt(str.substr(i+2,2),10); if(isNaN(len)) break; out[tag] = str.substr(i+4,len); i += 4 + len; } return out; };
+    var top = tlv(t), id = "", re = /^[\w.\-]{2,}@[\w.\-]{2,}$/;
+    for(var k=26; k<=51 && !id; k++){ var v = top[String(k)]; if(!v) continue; var sub = tlv(v); Object.keys(sub).forEach(function(sk){ if(!id && re.test(sub[sk])) id = sub[sk]; }); }
+    return id ? { id:id, name:top["59"]||"" } : null;
+  }
+  return null;
+}
+function decodeQrFromFile(file){
+  return new Promise(function(res, rej){
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onerror = function(){ URL.revokeObjectURL(url); rej(new Error("img")); };
+    img.onload = function(){
+      URL.revokeObjectURL(url);
+      var tryJs = function(){
+        return (window.jsQR ? Promise.resolve() : loadScript("vendor/jsqr/jsQR.js")).then(function(){
+          var sizes = [1200, 800, 1600], found = null;
+          sizes.some(function(max){
+            var w = img.width, h = img.height, sc = Math.min(1, max / Math.max(w, h)); w = Math.round(w*sc); h = Math.round(h*sc);
+            var c = document.createElement("canvas"); c.width = w; c.height = h; var cx = c.getContext("2d"); cx.drawImage(img, 0, 0, w, h);
+            var r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts:"attemptBoth" });
+            if(r && r.data){ found = r.data; return true; } return false;
+          });
+          return found;
+        });
+      };
+      if(window.BarcodeDetector){
+        try{ new window.BarcodeDetector({ formats:["qr_code"] }).detect(img).then(function(c){ if(c && c[0] && c[0].rawValue) res(c[0].rawValue); else tryJs().then(res, rej); }, function(){ tryJs().then(res, rej); }); }
+        catch(e){ tryJs().then(res, rej); }
+      } else tryJs().then(res, rej);
+    };
+    img.src = url;
+  });
+}
+// Pick (camera or gallery) the shop QR photo: cb({ upi:{id,name}|null, text, dataUrl })
+function pickUpiQr(cb){
+  choosePhotoSource(function(camera){
+    var inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*"; inp.style.display = "none"; inp.className = "photopick";
+    inp.addEventListener("change", function(){
+      var f = inp.files && inp.files[0]; if(inp.parentNode) inp.parentNode.removeChild(inp); if(!f) return;
+      decodeQrFromFile(f).catch(function(){ return null; }).then(function(text){
+        compressPhoto(f, function(dataUrl){ cb({ upi: readUpiFromQrText(text), text: text || "", dataUrl: dataUrl }); });
+      });
+    });
+    document.body.appendChild(inp); openFileInput(inp, camera);
+  });
+}
+
 function ensureQrLib(){ return window.qrcode ? Promise.resolve() : loadScript("vendor/qrcode.js"); }
 function qrSvg(text){
   var q = qrcode(0, "M"); q.addData(text); q.make();
@@ -12997,7 +13069,8 @@ function renderCounterPay(speak){
   } else if(payStep==="upi"){
     html += '<h2 class="serif">📱 UPI · '+rupee(total)+'</h2>';
     if(settings.upiId) html += '<div class="pqr" id="pp_qr"><div class="muted">Loading QR…</div></div><div class="pupiid">'+esc(settings.upiId)+'</div>';
-    else html += '<div class="backupnote">No UPI ID set yet. The customer can pay on the shop QR. (Owner or manager: Counter → ⚙️ UPI.)</div>';
+    else if(settings.upiQrPhoto) html += '<div class="pqr"><img src="'+esc(settings.upiQrPhoto)+'" alt="Shop UPI QR" style="width:100%;max-width:260px;background:#fff;border-radius:10px;"></div><div class="backupnote" style="text-align:center;">Customer scans and types <b>'+rupee(total)+'</b>.</div>';
+    else html += '<div class="backupnote">No UPI ID set yet. The customer can pay on the shop QR. (Owner or manager: Counter → ⚙️ Settings → upload the shop’s UPI QR photo or type the UPI ID.)</div>';
     html += '<div class="backupnote" style="text-align:center;">Wait until the customer’s phone shows <b>Paid</b>.</div>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button><button class="btn-save" id="pp_done">✔ Money received</button></div>';
   } else if(payStep==="udhaar"){
