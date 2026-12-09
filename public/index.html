@@ -5872,6 +5872,7 @@ function renderMenuView(){
   }
   html += '<div class="addrow">'+(canWriteKey(MENU_KEY)?'<button class="purch" id="menu_add">+ Dish</button>':'')+'<button class="invest" id="menu_prep">Today’s prep list</button></div>';
   if(canWriteKey(MENU_KEY)) html += '<button class="btn-big green" id="menu_import">📋 Paste a list of dishes — add or update many at once</button>';
+  if(canCopyMenu()) html += '<button class="btn-big" id="menu_copy" style="margin-top:8px;">📥 Copy menu from another outlet</button>';
   if(canWriteKey(MENU_KEY) && menuItems.length){ var noHi = menuItems.filter(function(m){ return !m.localName; }).length;
     html += '<button class="btn-additem" id="menu_hindi" style="margin-bottom:10px;">अ Hindi names · हिंदी नाम'+(noHi ? ' — '+noHi+' dish'+(noHi!==1?'es':'')+' without one' : ' — check / change')+'</button>'; }
   if(menuItems.length) html += '<button class="btn-big" id="menu_print" style="background:#8A5A1F;">🖨️ Printable menu (PDF) — for the wall, counter or tables</button>';
@@ -5910,6 +5911,7 @@ function renderMenuView(){
   on("menu_book", openRecipeBookSheet);
   on("menu_print", openMenuPdfSheet);
   on("menu_import", openMenuImport);
+  on("menu_copy", openMenuCopy);
   on("menu_hindi", openHindiNamesSheet);
   on("menu_eng", openMenuAnalysis);
   var w = el.querySelector("[data-menueng]"); if(w) w.addEventListener("click", openMenuAnalysis);
@@ -5937,6 +5939,52 @@ function parseMenuLines(text){
   });
   return { rows:out, bad:bad };
 }
+// Replace this outlet's menu with another outlet's (owner / partner). The server copies photos and recipes.
+function canCopyMenu(){ var a = myAccess(); return (a==="owner" || a==="partner") && outletList.filter(function(o){ return o.id!==OUTLET.id; }).length > 0; }
+function openMenuCopy(){
+  var others = outletList.filter(function(o){ return o.id!==OUTLET.id; });
+  var sheet = document.getElementById("sheet");
+  sheet.innerHTML = '<h2 class="serif">📥 Copy menu from another outlet</h2>'+
+    '<div class="backupnote">Replaces the menu of <b>'+esc(OUTLET.name)+'</b> with the other outlet’s dishes — names, Hindi names, sections, prices, veg mark, photos, recipes and SOP steps.</div>'+
+    '<div class="field"><label>Copy from</label><select id="mc_from">'+others.map(function(o){ return '<option value="'+esc(o.id)+'">'+esc(o.name)+'</option>'; }).join("")+'</select></div>'+
+    '<div class="field"><label>'+esc(OUTLET.name)+'’s dishes that are not on that menu</label>'+
+      '<label class="setlopt"><input type="radio" name="mc_old" value="off" checked> <span><b>Switch them off</b> — hidden from the Counter, sales history still shows their names</span></label>'+
+      '<label class="setlopt"><input type="radio" name="mc_old" value="delete"> <span><b>Delete them</b></span></label></div>'+
+    '<div class="backupnote">A dish with the same name keeps its sales history. Recipe ingredients are matched by name; any this outlet doesn’t have yet are added to Stock (with no stock). You can undo this.</div>'+
+    '<div class="err" id="mc_err"></div>'+
+    '<div class="sheetbtns"><button class="btn-cancel" id="mc_cancel">Cancel</button><button class="btn-save" id="mc_go">Replace menu</button></div>'+
+    '<div style="text-align:center;margin-top:10px;"><a href="#" id="mc_undo">↩ Undo the last copy</a></div>';
+  document.getElementById("sheetBg").classList.add("on");
+  var err = document.getElementById("mc_err");
+  function fail(t){ err.textContent = t; err.style.display = "block"; }
+  document.getElementById("mc_cancel").addEventListener("click", closeForm);
+  document.getElementById("mc_go").addEventListener("click", function(){
+    var from = document.getElementById("mc_from").value, fromName = (others.find(function(o){ return o.id===from; })||{}).name || from;
+    var old = sheet.querySelector('input[name="mc_old"]:checked').value;
+    askConfirm("Replace the whole menu of "+OUTLET.name+" with "+fromName+"’s menu?", function(){ runMenuCopy({ from:from, old:old }, fromName); });
+  });
+  document.getElementById("mc_undo").addEventListener("click", function(e){ e.preventDefault();
+    askConfirm("Put back the menu "+OUTLET.name+" had before the last copy?", function(){ runMenuCopy({ undo:true }); }); });
+  function runMenuCopy(body, fromName){
+    var go = document.getElementById("mc_go"); if(go){ go.disabled = true; go.textContent = "Copying…"; }
+    // Save anything waiting first, so it is not lost under the new menu.
+    var wait = function(n){ return new Promise(function(res){ (function tick(k){ if(!Object.keys(cloud.dirty).length || k<=0) return res(); flushNow(); setTimeout(function(){ tick(k-1); }, 500); })(n); }); };
+    wait(20).then(function(){ return api("POST", "/api/menucopy"+API_Q, body); }).then(function(r){
+      if(!r.ok){ if(go){ go.disabled = false; go.textContent = "Replace menu"; } return fail((r.data && r.data.error) || "Could not copy the menu. Check the internet and try again."); }
+      var d = r.data;
+      cloud.since = 0; pollRemote();
+      setTimeout(function(){
+        renderAll(); closeForm();
+        appAlert(d.undone ? "Menu put back ("+d.count+" dishes)." :
+          "Copied "+d.copied+" dishes from "+fromName+(d.photos?" with "+d.photos+" photos":"")+"."+
+          (d.kept ? " "+d.kept+" kept their sales history (same name)." : "")+
+          (d.ingredientsAdded ? " "+d.ingredientsAdded+" stock items added for recipes." : "")+
+          (d.oldOff ? " "+d.oldOff+" old dishes switched off." : d.oldDeleted ? " "+d.oldDeleted+" old dishes deleted." : ""));
+      }, 1500);
+    }).catch(function(){ if(go){ go.disabled = false; go.textContent = "Replace menu"; } fail("Could not copy the menu. Check the internet and try again."); });
+  }
+}
+
 function openMenuImport(){
   var sheet = document.getElementById("sheet");
   var html = '<h2 class="serif">Paste a list of dishes</h2>';

@@ -1011,6 +1011,80 @@ async function handlePhotoUpload(req, env, url, who) {
   return json({ url: "/api/photos/" + id });
 }
 
+// ---- copy the menu from another outlet (owner / partner) ----
+// POST /api/menucopy?outlet=<to> { from, old:"off"|"delete" }  or  { undo:true }
+// Dishes come with their photos (copied into this outlet), SOP step photos and recipes. Recipe ingredients are matched
+// by name; ones this outlet lacks are added (no stock). A dish with the same name keeps this outlet's id, so its sales
+// history stays linked. Dishes not on the other menu are switched off (or deleted). The menu before is kept for Undo.
+async function copyPhotoTo(env, url, fromOutlet, toOutlet, cache) {
+  const m = /^\/api\/photos\/([a-f0-9]{32})$/.exec(String(url || ""));
+  if (!m) return url ? null : url;
+  if (cache[m[1]] !== undefined) return cache[m[1]];
+  const id = crypto.randomUUID().replace(/-/g, "");
+  const r = await env.DB.prepare("INSERT INTO photos (id, outlet, mime, data, created_at) SELECT ?, ?, mime, data, ? FROM photos WHERE id = ? AND outlet = ?")
+    .bind(id, toOutlet, Date.now(), m[1], fromOutlet).run();
+  return (cache[m[1]] = (r.meta && r.meta.changes) ? "/api/photos/" + id : null);
+}
+async function handleMenuCopy(req, env, url, who) {
+  const to = outletOf(url);
+  if (!to || to === "_global" || !canUseOutlet(who, to) || !isFull(who) || accessOf(who) === "full") return json({ error: "Only the owner or a partner can copy a menu." }, 403);
+  let body = {};
+  try { body = await req.json(); } catch (e) { /* empty */ }
+  const cur = await readOne(env, to, "menu_v1");
+  if (body.undo) {
+    const bak = await readOne(env, to, "menubak_v1");
+    if (!bak.value || !Array.isArray(bak.value.menu)) return json({ error: "Nothing to undo." }, 400);
+    const w = await writeOne(env, to, "menu_v1", bak.value.menu, cur.rev);
+    if (w.conflict || w.tooBig) return json({ error: "The menu changed just now. Try again." }, 409);
+    await writeOne(env, to, "menubak_v1", null, bak.rev);
+    return json({ ok: true, undone: true, count: bak.value.menu.length });
+  }
+  const from = String(body.from || "");
+  if (!from || from === to || from === "_global" || !canUseOutlet(who, from)) return json({ error: "Pick another outlet to copy from." }, 400);
+  const src = arr((await readOne(env, from, "menu_v1")).value).filter((m) => m && m.name);
+  if (!src.length) return json({ error: "That outlet has no dishes yet." }, 400);
+  const srcIng = arr((await readOne(env, from, "ingredients_v1")).value);
+  const ingDoc = await readOne(env, to, "ingredients_v1"), ings = arr(ingDoc.value).slice();
+  const old = arr(cur.value), photos = {}, key = (n) => String(n || "").trim().toLowerCase();
+  const nid = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const today = istDay(0);
+  let ingAdded = 0, photoCount = 0;
+  const ingFor = async (id) => {
+    const si = srcIng.find((x) => x && x.id === id); if (!si || !si.name) return null;
+    const have = ings.find((x) => x && key(x.name) === key(si.name)); if (have) return have.id;
+    const copy = Object.assign({}, si, { id: nid(), openingStock: 0, openingDate: today, photo: si.photo ? await copyPhotoTo(env, si.photo, from, to, photos) : si.photo });
+    ings.push(copy); ingAdded++; return copy.id;
+  };
+  const used = {}, out = [];
+  for (const m of src) {
+    const same = old.find((o) => o && key(o.name) === key(m.name) && !used[o.id]);
+    const d = Object.assign({}, m, { id: same ? same.id : nid() }); delete d.soldOut;
+    if (same) used[same.id] = 1;
+    if (m.photo) { d.photo = await copyPhotoTo(env, m.photo, from, to, photos); if (d.photo) photoCount++; }
+    if (Array.isArray(m.sop)) d.sop = await Promise.all(m.sop.map(async (st) => (st && st.photo) ? Object.assign({}, st, { photo: await copyPhotoTo(env, st.photo, from, to, photos) }) : st));
+    if (Array.isArray(m.recipe)) {
+      const rec = [];
+      for (const r of m.recipe) { if (!r) continue; if (!r.ingredientId) { rec.push(r); continue; } const iid = await ingFor(r.ingredientId); if (iid) rec.push(Object.assign({}, r, { ingredientId: iid })); }
+      d.recipe = rec;
+    }
+    out.push(d);
+  }
+  const leftover = old.filter((o) => o && !used[o.id]);
+  const keepOff = body.old === "delete" ? [] : leftover.map((o) => Object.assign({}, o, { active: false }));
+  const next = out.concat(keepOff);
+  const bakDoc = await readOne(env, to, "menubak_v1");
+  await writeOne(env, to, "menubak_v1", { at: Date.now(), from, menu: old }, bakDoc.rev);
+  if (ingAdded) {
+    const wi = await writeOne(env, to, "ingredients_v1", ings, ingDoc.rev);
+    if (wi.conflict || wi.tooBig) return json({ error: "Stock items changed just now. Try again." }, 409);
+  }
+  const w = await writeOne(env, to, "menu_v1", next, cur.rev);
+  if (w.tooBig) return json({ error: "The menu is too big to save." }, 413);
+  if (w.conflict || w.tooBig) return json({ error: "The menu changed just now. Try again." }, 409);
+  return json({ ok: true, copied: out.length, kept: out.filter((d) => old.some((o) => o && o.id === d.id)).length, photos: photoCount,
+    ingredientsAdded: ingAdded, oldOff: keepOff.length, oldDeleted: body.old === "delete" ? leftover.length : 0 });
+}
+
 async function handlePhotoGet(env, id, who) {
   if (!/^[a-f0-9]{32}$/.test(id)) return new Response("Not found", { status: 404 });
   const row = await env.DB.prepare("SELECT outlet, mime, data FROM photos WHERE id = ?").bind(id).first();
@@ -1260,6 +1334,7 @@ export default {
       if (path === "/api/photos" && req.method === "POST") return await handlePhotoUpload(req, env, url, who);
       if (path === "/api/checkin" && req.method === "POST") return await handleCheckin(req, env, url, who);
       if (path === "/api/billinfo" && req.method === "POST") return await handleBillInfo(req, env, url, who);
+      if (path === "/api/menucopy" && req.method === "POST") return await handleMenuCopy(req, env, url, who);
       if (path === "/api/logout-all" && req.method === "POST") {
         if (who.role !== "owner") return json({ error: "Only the owner can sign out every phone." }, 403);
         return await handleLogoutAll(env);

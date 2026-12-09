@@ -353,6 +353,12 @@ optional photo, reorderable.
   `Category | Name | Price | veg/egg/nonveg | Hindi name` (only Name and Price are required). A preview shows new
   dishes and price changes before importing. A dish whose name already exists gets the new price, category and mark
   but keeps its recipe, SOP and photo. Optionally hide every dish not in the list.
+- **📥 Copy menu from another outlet** (owner / partner, when there is more than one outlet): replaces this outlet's
+  menu with the chosen outlet's — names, Hindi names, sections, prices, veg mark, photos (copied into this outlet so
+  its staff and customers can open them), SOP steps and recipes. Recipe ingredients are matched by name; missing ones
+  are added to Stock with no stock. A dish with the same name keeps its id, so its sales history stays linked. This
+  outlet's dishes not on the other menu are switched off (or deleted, if chosen). **↩ Undo the last copy** puts the
+  previous menu back (server `POST /api/menucopy`; the previous menu is kept in `menubak_v1`).
 - **On the menu** switch per dish: hidden dishes move to an "Off the menu" group, keep their recipe and history,
   and stop appearing in quick tally and the dish count form.
 
