@@ -867,6 +867,10 @@ The **Counter** tab (first in the bottom bar; the billing login opens on it) is 
 - Big photo tiles (or a food picture when a dish has no photo), the Hindi name, the veg / non-veg mark and the
   price. **⭐ Most sold** (last 30 days) comes first, then one button per menu section. Tap a picture to add it;
   the small − takes one off.
+- The chosen section (e.g. Paratha, Coolers) **stays chosen**: adding items, a sync from another phone, a reload or
+  the app coming back keep it, and the section strip stays scrolled to it (it no longer jumps back to Most sold). The
+  strip stays pinned under the top bar while scrolling the dishes. Only if every dish in that section is switched off
+  does it show Most sold, and it returns to the section when they are back.
 - **Bill ➜** shows the order with large + / − buttons and the total in big numbers, and can say the total aloud in
   Hindi (🔊 turns the voice on / off on that phone).
 - Pay with pictures: **💵 Cash** (tap the notes the customer gave, it shows the change to give back), **📱 UPI**

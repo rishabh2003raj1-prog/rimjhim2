@@ -150,7 +150,7 @@
   .ctools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
   .ctools button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 12px;font:inherit;font-size:13px;color:var(--ink);}
   .ctools button.on{background:var(--teal-bg);border-color:var(--teal-dk);font-weight:600;}
-  .ccats{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;-webkit-overflow-scrolling:touch;}
+  .ccats{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin-bottom:8px;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:4;background:var(--paper);}
   .ccats button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:9px 12px;font:inherit;font-size:13.5px;color:var(--ink);white-space:nowrap;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
   .cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:84px;}
@@ -550,7 +550,7 @@
   .paybox button{padding:10px 20px;border-radius:11px;}
   .conductrow{display:flex;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--line);border-left-width:3px;border-radius:10px;padding:9px 11px;margin-bottom:7px;}
   .conductrow.warn{border-left-color:var(--brick);} .conductrow.good{border-left-color:var(--teal-dk);}
-  main{flex:1;overflow-y:auto;padding:16px 16px 96px;}
+  main{flex:1;overflow-x:clip;padding:16px 16px 96px;}   /* clip, not a scroll box: the page scrolls, so sticky bars inside work */
   .view{display:none;}
   .view.active{display:block;animation:fade .18s ease;}
   @keyframes fade{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
@@ -12560,7 +12560,10 @@ function channelCard(list){
   return html+'</div>';
 }
 
-var counterOrder = {}, counterCat = "__top", counterDisc = null;   // counterDisc: { label, kind:"pct"|"amt", value, offer }
+var COUNTER_CAT_KEY = "counter_cat_v1";
+var counterOrder = {}, counterCat = (function(){ try{ return localStorage.getItem(COUNTER_CAT_KEY) || "__top"; }catch(e){ return "__top"; } })(), counterDisc = null;
+// The chosen category stays put: through every re-draw (adding items, sync), a reload and the app coming back.
+function setCounterCat(c){ counterCat = c; try{ localStorage.setItem(COUNTER_CAT_KEY, c); }catch(e){} }   // counterDisc: { label, kind:"pct"|"amt", value, offer }
 function simpleMode(){ try{ return localStorage.getItem(SIMPLE_KEY)==="1"; }catch(e){ return false; } }
 function setSimpleMode(on){ try{ localStorage.setItem(SIMPLE_KEY, on?"1":"0"); }catch(e){} applySimpleMode(); renderCounter(); }
 function applySimpleMode(){ document.body.classList.toggle("simple", simpleMode()); }
@@ -12724,6 +12727,7 @@ function tileHtml(m){
 function renderCounter(){
   var el = document.getElementById("counterView");
   if(!el) return;
+  var oldCats = el.querySelector(".ccats"), catScroll = oldCats ? oldCats.scrollLeft : null;
   applySimpleMode();
   var simple = simpleMode(), today = fmtDate(new Date()), bills = counterBills(today);
   var canBill = canWriteKey(SALES_KEY);
@@ -12752,10 +12756,11 @@ function renderCounter(){
   }
   html += counterTypeHtml();
   var cats = counterCats();
-  if(counterCat!=="__top" && counterCat!=="__all" && cats.indexOf(counterCat)<0) counterCat = "__top";
+  // A category that no longer exists (renamed / all dishes off) falls back to Most sold for now, but the choice is kept.
+  var catNow = (counterCat==="__top" || counterCat==="__all" || cats.indexOf(counterCat)>=0) ? counterCat : "__top";
   html += '<div class="ccats">'+[["__top","⭐ "+(simple?"Most sold":"Most sold")]].concat(cats.map(function(c){ return [c, (iconFor(c)||"🍽️")+" "+(hindiOn() ? autoHindi(c) : c)]; })).concat(simple?[]:[["__all","All"]]).map(function(c){
-    return '<button data-cat="'+esc(c[0])+'" class="'+(counterCat===c[0]?"on":"")+'">'+esc(c[1])+'</button>'; }).join("")+'</div>';
-  var show = counterCat==="__top" ? counterTop(simple ? 8 : 12) : counterCat==="__all" ? items : items.filter(function(m){ return (m.category||"Other")===counterCat; });
+    return '<button data-cat="'+esc(c[0])+'" class="'+(catNow===c[0]?"on":"")+'">'+esc(c[1])+'</button>'; }).join("")+'</div>';
+  var show = catNow==="__top" ? counterTop(simple ? 8 : 12) : catNow==="__all" ? items : items.filter(function(m){ return (m.category||"Other")===catNow; });
   html += '<div class="cgrid">'+show.map(tileHtml).join("")+'</div>';
   var n = orderCount(), t = billNet();
   html += '<div class="cbar'+(n?" on":"")+'">'+(n ?
@@ -12764,7 +12769,17 @@ function renderCounter(){
     '<div class="chint">Tap a picture to add it</div>')+'</div>';
   el.innerHTML = html;
   wireCounterTools(el);
-  Array.prototype.forEach.call(el.querySelectorAll("[data-cat]"), function(b){ b.addEventListener("click", function(){ counterCat = b.getAttribute("data-cat"); renderCounter(); }); });
+  var cc = el.querySelector(".ccats");
+  if(cc){
+    var tb = document.querySelector(".topbar"); cc.style.top = (tb ? tb.offsetHeight : 0)+"px";
+    if(catScroll!==null) cc.scrollLeft = catScroll;
+    var onb = cc.querySelector("button.on");   // keep the chosen chip in sight
+    if(onb && (onb.offsetLeft < cc.scrollLeft || onb.offsetLeft + onb.offsetWidth > cc.scrollLeft + cc.clientWidth)) cc.scrollLeft = Math.max(0, onb.offsetLeft - 12);
+  }
+  Array.prototype.forEach.call(el.querySelectorAll("[data-cat]"), function(b){ b.addEventListener("click", function(){
+    setCounterCat(b.getAttribute("data-cat")); renderCounter();
+    var g = el.querySelector(".ccats"); if(g && g.getBoundingClientRect().top < 0) g.scrollIntoView({ block:"start" });
+  }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-add]"), function(b){
     b.addEventListener("click", function(ev){
       var id = b.getAttribute("data-add");
