@@ -1303,6 +1303,7 @@ function lsGet(key){
   try{ var v = localStorage.getItem(storeKey(key)); return v===null ? null : JSON.parse(v); }catch(e){ return null; }
 }
 function lsSet(key, val){
+  clearCalc();
   if(SYNC_KEYS.indexOf(key) < 0){
     try{ localStorage.setItem(storeKey(key), JSON.stringify(val)); return true; }catch(e){ return false; }
   }
@@ -1477,6 +1478,7 @@ function pushKey(key, attempt){
 
 // Puts a value into the variable the rest of the app reads.
 function setKeyValue(key, v){
+  clearCalc();
   cloud.values[key] = v;
   var arr = Array.isArray(v) ? v : [];
   switch(key){
@@ -2586,6 +2588,7 @@ function markStale(){
 }
 
 function renderAll(){
+  clearCalc();
   viewsStale = false;
   // Quietly; Records → Purchases shows what was sorted, with Undo.
   if(!catFixRan && cloud.state==="ok"){ try{ fixOldPurchaseCats(); }catch(e){} }
@@ -5496,15 +5499,35 @@ function seedMenuAndIngredients(){
 // Ingredient cost comes from what you actually paid, not a guessed market rate.
 // A purchase belongs to an ingredient when the whole name matches, or the ingredient's first word
 // appears as a whole word ("Eggs 1 tray" → Egg), never inside another word ("Veggies" is not Egg).
-function itemWords(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g," ").trim().split(/\s+/).filter(Boolean).map(function(w){ return w.length>3 ? w.replace(/(es|s)$/,"") : w; }); }
+// ---- Calculation cache. One re-draw asks for the same stock / cost figures many times (Dashboard, Stock, Menu,
+// Kitchen, alerts…). They are worked out once and reused until the data changes: the cache is dropped on every save,
+// every update from the cloud, at the start of every re-draw and at the end of the current task.
+var __calc = null;
+function clearCalc(){ __calc = null; }
+function memoCalc(ns, key, fn){
+  if(!__calc){ __calc = {}; setTimeout(clearCalc, 0); }
+  var m = __calc[ns] || (__calc[ns] = Object.create(null));
+  return (key in m) ? m[key] : (m[key] = fn());
+}
+var __words = new Map();
+function itemWords(t){
+  var k = String(t||""), w = __words.get(k);
+  if(!w){ w = itemWordsRaw(k); if(__words.size > 20000) __words.clear(); __words.set(k, w); }
+  return w;
+}
+// Purchases of one ingredient (whole-word name match), newest work done once per re-draw.
+function purchasesOf(ingredient){
+  return memoCalc("pof", (ingredient.id||"")+"|"+(ingredient.name||""), function(){
+    return purchases.filter(function(p){ return p && !p.isDelivery && p.item && purchaseMatches(p, ingredient); });
+  });
+}
+function itemWordsRaw(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g," ").trim().split(/\s+/).filter(Boolean).map(function(w){ return w.length>3 ? w.replace(/(es|s)$/,"") : w; }); }
 function purchaseMatches(p, ingredient){
   var iw = itemWords(ingredient.name), pw = itemWords(p && p.item); if(!iw.length || !pw.length) return false;
   return iw.join(" ")===pw.join(" ") || pw.indexOf(iw[0]) >= 0;
 }
 function latestRate(ingredient){
-  var matches = purchases.filter(function(p){
-    return !p.isDelivery && p.item && +p.rate>0 && purchaseMatches(p, ingredient);
-  }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var matches = purchasesOf(ingredient).filter(function(p){ return +p.rate>0; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
   if(!matches.length) return null;
   var p = matches[0];
   var rate = p.rate * (1 + (p.gst||0)/100);
@@ -5601,15 +5624,21 @@ function recipeLines(menuItem){
 
 // How much of an ingredient the logged dishes used up.
 function consumedQty(ingredientId, fromDate, toDate){
-  var total = 0;
-  dishLog.forEach(function(d){
-    if(fromDate && d.date < fromDate) return;
-    if(toDate && d.date > toDate) return;
-    var m = menuById(d.menuId);
-    if(!m) return;
-    (m.recipe||[]).forEach(function(r){
-      if(r.ingredientId===ingredientId) total += (r.qty||0) * (d.qty||0);
+  // Index once per re-draw: ingredient → [date, amount used] from every dish sold.
+  var idx = memoCalc("use", "idx", function(){
+    var byMenu = {}, out = Object.create(null);
+    menuItems.forEach(function(m){ if(m && !(m.id in byMenu)) byMenu[m.id] = m; });
+    dishLog.forEach(function(d){
+      var m = byMenu[d.menuId]; if(!m) return;
+      (m.recipe||[]).forEach(function(r){ if(!r || !r.ingredientId) return; (out[r.ingredientId] || (out[r.ingredientId] = [])).push([d.date, (r.qty||0) * (d.qty||0)]); });
     });
+    return out;
+  });
+  var total = 0;
+  (idx[ingredientId]||[]).forEach(function(x){
+    if(fromDate && x[0] < fromDate) return;
+    if(toDate && x[0] > toDate) return;
+    total += x[1];
   });
   return total;
 }
@@ -5617,11 +5646,8 @@ function consumedQty(ingredientId, fromDate, toDate){
 // Purchases land in the ingredient's own unit (kg bought -> grams stocked).
 function purchasedInRecipeUnit(ingredient, fromDate){
   var total = 0;
-  purchases.forEach(function(p){
-    if(p.isDelivery) return;
+  purchasesOf(ingredient).forEach(function(p){
     if(fromDate && p.date < fromDate) return;
-    if(!p.item) return;
-    if(!purchaseMatches(p, ingredient)) return;
     var per = recipePerPurchase(ingredient, p.unit);
     total += (+p.qty||0) * (per===null ? 1 : per);
   });
@@ -5699,7 +5725,8 @@ function cafeSupplySpend(from, to){
   }).reduce(function(a,p){ return a+purchTotal(p); },0);
 }
 
-function stockLevel(ingredientId){
+function stockLevel(ingredientId){ return memoCalc("lvl", ingredientId, function(){ return stockLevelRaw(ingredientId); }); }
+function stockLevelRaw(ingredientId){
   var ing = ingById(ingredientId);
   if(!ing) return 0;
   var audit = lastAuditFor(ingredientId);
@@ -6222,7 +6249,9 @@ function renderMenuFormSheet(draft, isEdit){
 // How many of each dish to expect (average of the same weekday over the last 4 weeks,
 // else the last 14 days), and what that needs from stock. Numbers can be changed.
 function expectedPlates(menuId, d){
-  function sold(day){ return dishLog.filter(function(x){ return x.date===day && x.menuId===menuId && !x.staffMeal; }).reduce(function(a,x){ return a+(+x.qty||0); },0); }
+  // Plates sold per day and dish, counted once per re-draw.
+  var byDay = memoCalc("soldday", "idx", function(){ var o = Object.create(null); dishLog.forEach(function(x){ if(x.staffMeal) return; var k = x.date+"|"+x.menuId; o[k] = (o[k]||0) + (+x.qty||0); }); return o; });
+  function sold(day){ return byDay[day+"|"+menuId] || 0; }
   var same = [1,2,3,4].map(function(w){ return sold(addDays(d, -7*w)); }), withData = same.filter(function(q){ return q>0; });
   if(withData.length) return Math.ceil(same.reduce(function(a,b){ return a+b; },0) / same.length);
   var last = []; for(var i=1;i<=14;i++) last.push(sold(addDays(d, -i)));
@@ -7150,13 +7179,13 @@ function renderStockView(){
 // cooking batches, cafe use and wastage over the last 14 days), then says how many days
 // each item lasts, what to reorder and how much, per vendor.
 var USE_DAYS = 14;
-function avgDailyUse(ingId){
+function avgDailyUse(ingId){ return memoCalc("adu", ingId, function(){ return avgDailyUseRaw(ingId); }); }
+function avgDailyUseRaw(ingId){
   var today = fmtDate(new Date()), from = addDays(today, -USE_DAYS), to = addDays(today, -1);
   var used = consumedQty(ingId, from, to) + wastedQty(ingId, from, to) + cafeUsedQty(ingId, from, to);
   prepBatches.forEach(function(b){ if(b.date>=from && b.date<=to) (b.inputs||[]).forEach(function(i){ if(i.ingredientId===ingId) used += (+i.qty||0); }); });
   // Count from the first day anything was recorded, so a new app isn't averaged over empty days.
-  var first = null;
-  dishLog.forEach(function(d){ if(d.date>=from && d.date<=to && (!first || d.date<first)) first = d.date; });
+  var first = memoCalc("dlfirst", from+"|"+to, function(){ var f = null; dishLog.forEach(function(d){ if(d.date>=from && d.date<=to && (!f || d.date<f)) f = d.date; }); return f; });
   if(!first || used<=0) return null;
   var days = Math.max(3, Math.round((parseDate(today) - parseDate(first))/86400000));
   return used / Math.min(days, USE_DAYS);

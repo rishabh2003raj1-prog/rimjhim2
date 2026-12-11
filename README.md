@@ -897,3 +897,12 @@ The **Counter** tab (first in the bottom bar; the billing login opens on it) is 
   **Cancel bill** (also removes its plates), and the total discount given that day. In Sales lists, a day's counter bills show as one row; tap it to see them.
 - **🔠 Big & simple** (per phone, for older staff): larger text and buttons everywhere, two big tiles per row,
   only the Hindi name when there is one, fewer buttons.
+
+## ⚡ Speed
+One re-draw used to work out every stock level, purchase price and plate forecast many times over (Dashboard, Stock,
+Menu, Kitchen, alerts), and it slowed down as the books grew. These figures are now worked out once per re-draw
+(`memoCalc` in `public/index.html`): stock used is indexed by ingredient, purchases by ingredient, plates by day and
+dish, and name words are cached. The cache is dropped on every save, every update from the cloud and at the start of
+every re-draw, so figures always follow the data. With four months of a busy cafe a full re-draw went from about
+1.5–2.9 s to about 0.13 s and the first screen from about 1.7 s to 0.6 s (desktop; phones are slower but gain the
+same). `tests/perf.cjs` guards this.
