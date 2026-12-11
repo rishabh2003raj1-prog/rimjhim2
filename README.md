@@ -361,6 +361,12 @@ optional photo, reorderable.
   previous menu back (server `POST /api/menucopy`; the previous menu is kept in `menubak_v1`).
 - **On the menu** switch per dish: hidden dishes move to an "Off the menu" group, keep their recipe and history,
   and stop appearing in quick tally and the dish count form.
+- Every way a dish goes off notes **who, when and how** (`offBy`, `offAt`, `offWhy`): unticking "On the menu" in the
+  dish form, **Paste a list of dishes** with "hide the rest", or **Copy menu from another outlet** (dishes not on the
+  other menu). The dish in "Off the menu" shows it ("Off since 11 Dec · by Owner · …") with **↩ Put back on the
+  menu**. Dishes switched off before this show "switched off before the app noted who did it".
+- A dish photo that doesn't load first tries the full photo, then shows the dish's letter and "photo not loading —
+  add it again" (Menu and Counter), instead of a blank box.
 
 ### Smart stock, daily checks & asset checks (Step 3)
 **Stock** (Records → Stock) now learns from what is actually used: dishes sold (counter bills and tallies) through

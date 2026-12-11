@@ -150,6 +150,7 @@
   .ctools{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
   .ctools button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 12px;font:inherit;font-size:13px;color:var(--ink);}
   .ctools button.on{background:var(--teal-bg);border-color:var(--teal-dk);font-weight:600;}
+  .dishoff{font-size:11.5px;color:var(--muted,#7a6f5f);margin-top:4px;line-height:1.35;} .dishon{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;color:#2E7D4F;border:1px solid #9FCFB0;border-radius:999px;padding:3px 10px;background:#fff;}
   .ccats{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin-bottom:8px;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:4;background:var(--paper);}
   .ccats button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:9px 12px;font:inherit;font-size:13.5px;color:var(--ink);white-space:nowrap;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
@@ -1387,6 +1388,27 @@ function mergeValues(base, local, remote){
 // ---- Small copies of dish photos for tiles and lists (about 240 px, ~10–15 KB instead of 50–100 KB). The full photo
 // stays for the dish card. m.thumbFor remembers which photo the small copy was made from, so a new photo never shows
 // an old small copy.
+// Who took a dish off the menu, when and how — shown on the dish in "Off the menu".
+function markDishOff(m, why){ m.active = false; m.offBy = myName() || "Owner"; m.offAt = Date.now(); m.offWhy = why; }
+function markDishOn(m){ m.active = true; delete m.offBy; delete m.offAt; delete m.offWhy; }
+function dishOffText(m){
+  if(m.active!==false) return "";
+  if(!m.offAt) return "Off the menu — switched off before the app noted who did it";
+  return "Off since "+fmtD(fmtDate(new Date(m.offAt)))+" · by "+(m.offBy||"?")+" · "+(m.offWhy||"");
+}
+// A photo that doesn't load: try the full photo, then show the dish letter and say so.
+function wireDishImgs(root){
+  Array.prototype.forEach.call(root.querySelectorAll("img[data-dish]"), function(img){
+    img.addEventListener("error", function(){
+      var m = menuById(img.getAttribute("data-dish"));
+      if(m && m.photo && img.getAttribute("src")!==m.photo && !img.getAttribute("data-full")){ img.setAttribute("data-full", "1"); img.src = m.photo; return; }
+      var box = img.parentNode; if(!box) return;
+      var sp = document.createElement("span"); sp.textContent = ((m && m.name)||"?").charAt(0).toUpperCase(); box.replaceChild(sp, img);
+      var tile = box.parentNode, gap = tile && tile.querySelector(".dishgap");
+      if(tile && tile.classList.contains("dishtile")){ if(!gap){ gap = document.createElement("div"); gap.className = "dishgap"; tile.insertBefore(gap, tile.querySelector(".dishoff")); } gap.textContent = "photo not loading — add it again"; }
+    });
+  });
+}
 function photoSmall(m){ return (m && m.photo && m.thumb && m.thumbFor===m.photo) ? m.thumb : (m ? m.photo : null); }
 function makeThumb(src, max){
   max = max || 240;
@@ -5966,14 +5988,18 @@ function renderMenuView(){
       var d = dishCost(m), gaps = dishGaps(m);
       var fcCls = d.fc===null ? "" : d.fc <= targetFoodCost() ? "ok" : d.fc <= targetFoodCost()+10 ? "warnamt" : "bad";
       return '<button class="dishtile" data-menu="'+esc(m.id)+'">'+
-        '<div class="dishimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" alt="" loading="lazy" decoding="async">' : '<span>'+esc((m.name||"?").charAt(0).toUpperCase())+'</span>')+vegDot(m)+'</div>'+
+        '<div class="dishimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" data-dish="'+esc(m.id)+'" alt="" loading="lazy" decoding="async">' : '<span>'+esc((m.name||"?").charAt(0).toUpperCase())+'</span>')+vegDot(m)+'</div>'+
         '<div class="dishname">'+esc(m.name)+'</div>'+(hiNameOf(m)?'<div class="dishlocal notr">'+esc(hiNameOf(m))+'</div>':'')+(soldOutToday(m)?'<div class="dishlocal bad">Sold out today</div>':'')+
         '<div class="dishmeta"><b>'+rupee(d.price)+'</b>'+(costs && d.fc!==null ? ' <span class="'+fcCls+'" title="'+(d.missing?'some ingredients have no price yet — real food cost is higher':'food cost')+'">'+Math.round(d.fc)+'%'+(d.missing?'+':'')+'</span>' : '')+'</div>'+
-        (gaps.length ? '<div class="dishgap">needs '+esc(gaps.join(", "))+'</div>' : '')+'</button>';
+        (gaps.length ? '<div class="dishgap">needs '+esc(gaps.join(", "))+'</div>' : '')+
+        (m.active===false ? '<div class="dishoff">'+esc(dishOffText(m))+'</div>'+(canWriteKey(MENU_KEY) ? '<span class="dishon" role="button" data-menuon="'+esc(m.id)+'">↩ Put back on the menu</span>' : '') : '')+'</button>';
     }).join("")+'</div>';
   });
   if(menuItems.length===0){ html += '<div class="empty">No dishes yet.'+(canWriteKey(MENU_KEY)?' Tap <b>📋 Paste a list of dishes</b> above to add your whole menu at once, or <b>+ Dish</b> to add one with its photo, recipe and SOP.':'')+'</div>'; }
   el.innerHTML = html;
+  wireDishImgs(el);
+  Array.prototype.forEach.call(el.querySelectorAll("[data-menuon]"), function(b){ b.addEventListener("click", function(ev){
+    ev.stopPropagation(); var m = menuById(b.getAttribute("data-menuon")); if(!m) return; markDishOn(m); saveMenu(); renderAll(); }); });
   function on(id, fn){ var b = document.getElementById(id); if(b) b.addEventListener("click", fn); }
   on("menu_add", function(){ openMenuForm(null); });
   on("menu_log", function(){ openDishLogForm(fmtDate(new Date())); });
@@ -6088,11 +6114,11 @@ function openMenuImport(){
     p.r.rows.forEach(function(x){
       names[normItem(x.name)] = true;
       var m = menuItems.find(function(d){ return normItem(d.name)===normItem(x.name); });
-      if(m){ m.category = x.category; m.price = x.price; m.veg = x.veg; if(x.localName) m.localName = x.localName; m.active = true; }
+      if(m){ m.category = x.category; m.price = x.price; m.veg = x.veg; if(x.localName) m.localName = x.localName; markDishOn(m); }
       else menuItems.push({ id:uid(), name:x.name, localName:x.localName, category:x.category, price:x.price, veg:x.veg, active:true, photo:null, recipe:[], sop:[], portion:"", prepTime:"", holding:"", notes:"" });
     });
     var hidden = 0;
-    if(document.getElementById("mi_hide").checked) menuItems.forEach(function(m){ if(!names[normItem(m.name)] && m.active!==false){ m.active = false; hidden++; } });
+    if(document.getElementById("mi_hide").checked) menuItems.forEach(function(m){ if(!names[normItem(m.name)] && m.active!==false){ markDishOff(m, "not in the pasted dish list (Paste a list of dishes, “hide the rest” ticked)"); hidden++; } });
     saveMenu(); closeForm(); renderAll();
     appAlert("Imported: "+p.add+" new dish"+(p.add!==1?"es":"")+", "+p.upd+" updated"+(hidden?", "+hidden+" hidden":"")+". Add photos, recipes and SOPs from each dish.");
   });
@@ -6284,6 +6310,8 @@ function renderMenuFormSheet(draft, isEdit){
                 portion:(draft.portion||"").trim(), prepTime: parseFloat(draft.prepTime)||"", holding:(draft.holding||"").trim(), notes:(draft.notes||"").trim(),
                 recipe:(draft.recipe||[]).map(function(r){ return { ingredientId:r.ingredientId, qty:parseFloat(r.qty)||0 }; }).filter(function(r){ return r.qty>0; }),
                 sop:(draft.sop||[]).filter(function(x){ return x && ((x.text||"").trim() || x.photo); }).map(function(x){ return { text:(x.text||"").trim(), photo:x.photo||null }; }) });
+    if(rec.active===false && old.active!==false) markDishOff(rec, "unticked “On the menu” in the dish form");
+    if(rec.active!==false) markDishOn(rec);
     var idx = menuItems.findIndex(function(x){ return x.id===rec.id; });
     if(idx>=0) menuItems[idx]=rec; else menuItems.push(rec);
     saveMenu(); renderAll(); openRecipeCard(rec.id);
@@ -12836,10 +12864,10 @@ function billedPlates(dateStr){ return dishLog.filter(function(d){ return d.orde
 function dishLabel(m){ return hiNameOf(m) || m.name; }
 function tileHtml(m){
   var q = counterOrder[m.id]||0, simple = simpleMode();
-  if(soldOutToday(m)) return '<button class="ctile soldout" disabled><div class="cimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" alt="" loading="lazy" decoding="async">' : '<span>'+dishIcon(m)+'</span>')+'<b class="csold">Sold out</b></div>'+
+  if(soldOutToday(m)) return '<button class="ctile soldout" disabled><div class="cimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" data-dish="'+esc(m.id)+'" alt="" loading="lazy" decoding="async">' : '<span>'+dishIcon(m)+'</span>')+'<b class="csold">Sold out</b></div>'+
     '<div class="cloc notr">'+esc(dishLabel(m))+'</div><div class="cprice">'+rupee(m.price)+'</div></button>';
   return '<button class="ctile'+(q?" has":"")+'" data-add="'+esc(m.id)+'">'+
-    '<div class="cimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" alt="" loading="lazy" decoding="async">' : '<span>'+dishIcon(m)+'</span>')+vegDot(m)+
+    '<div class="cimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" data-dish="'+esc(m.id)+'" alt="" loading="lazy" decoding="async">' : '<span>'+dishIcon(m)+'</span>')+vegDot(m)+
       (q ? '<b class="cqty">'+q+'</b>' : '')+'</div>'+
     (hiNameOf(m) ? '<div class="cloc notr">'+esc(hiNameOf(m))+'</div>' : '')+
     ((!simple || !hiNameOf(m)) ? '<div class="cname notr">'+esc(m.name)+'</div>' : '')+
@@ -12891,6 +12919,7 @@ function renderCounter(){
     '<div class="chint">Tap a picture to add it</div>')+'</div>';
   el.innerHTML = html;
   wireCounterTools(el);
+  wireDishImgs(el);
   var cc = el.querySelector(".ccats");
   if(cc){
     var tb = document.querySelector(".topbar"); cc.style.top = (tb ? tb.offsetHeight : 0)+"px";

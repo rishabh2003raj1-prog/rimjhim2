@@ -44,6 +44,7 @@ async function open(b, id, pw){
   const chai = m.find(x => x.name==='Masala Chai'), par = m.find(x => x.name==='Paneer Paratha'), old = m.find(x => x.name==='Old Sandwich');
   assert(m.length===4 && chai.id==='r1' && chai.price===25 && chai.localName==='मसाला चाय', 'same-name dish keeps its id, gets the new details');
   assert(old && old.active===false, 'old dish switched off, not deleted');
+  assert(old.offBy==='Owner' && old.offAt>0 && /not on Rimjhim Cafe Vinayak’s menu/.test(old.offWhy), 'old dish notes it was switched off by the menu copy: '+old.offWhy);
   assert(par.soldOut===undefined && par.id!=='v2', 'new dishes get their own id; sold-out mark not copied');
   assert(chai.photo && chai.photo!==ph && chai.sop[0].photo && chai.sop[0].photo!==ph2, 'photos copied as new photos for this outlet');
   const ing = (await data(O, 'rimjhim')).ingredients_v1.value;

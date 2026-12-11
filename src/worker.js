@@ -1073,7 +1073,9 @@ async function handleMenuCopy(req, env, url, who) {
     out.push(d);
   }
   const leftover = old.filter((o) => o && !used[o.id]);
-  const keepOff = body.old === "delete" ? [] : leftover.map((o) => Object.assign({}, o, { active: false }));
+  const fromName = (arr((await readOne(env, "_global", "outlets_v1")).value).find((o) => o && o.id === from) || {}).name || from;
+  const keepOff = body.old === "delete" ? [] : leftover.map((o) => Object.assign({}, o, o.active === false ? {} : { active: false,
+    offBy: who.role === "owner" ? "Owner" : (who.name || who.login), offAt: Date.now(), offWhy: "not on " + fromName + "’s menu (Copy menu from another outlet)" }));
   const next = out.concat(keepOff);
   const bakDoc = await readOne(env, to, "menubak_v1");
   await writeOne(env, to, "menubak_v1", { at: Date.now(), from, menu: old }, bakDoc.rev);
