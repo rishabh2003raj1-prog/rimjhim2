@@ -1384,6 +1384,43 @@ function mergeValues(base, local, remote){
 }
 
 // Bill and asset photos go to the server as files instead of sitting inside the lists.
+// ---- Small copies of dish photos for tiles and lists (about 240 px, ~10–15 KB instead of 50–100 KB). The full photo
+// stays for the dish card. m.thumbFor remembers which photo the small copy was made from, so a new photo never shows
+// an old small copy.
+function photoSmall(m){ return (m && m.photo && m.thumb && m.thumbFor===m.photo) ? m.thumb : (m ? m.photo : null); }
+function makeThumb(src, max){
+  max = max || 240;
+  return new Promise(function(res, rej){
+    var img = new Image();
+    img.onload = function(){
+      var w = img.width, h = img.height, sc = Math.min(1, max / Math.max(w, h)); w = Math.max(1, Math.round(w*sc)); h = Math.max(1, Math.round(h*sc));
+      var c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0, w, h);
+      try{ res(c.toDataURL("image/jpeg", 0.6)); }catch(e){ rej(e); }
+    };
+    img.onerror = function(){ rej(new Error("img")); };
+    img.src = src;
+  });
+}
+function uploadThumbFor(item, src){
+  var photo = item.photo;
+  return makeThumb(src).then(function(d){ return api("POST", "/api/photos"+API_Q, { dataUrl:d }); }).then(function(r){
+    if(r.ok && r.data && r.data.url && item.photo===photo){ item.thumb = r.data.url; item.thumbFor = photo; return true; }
+    return false;
+  }).catch(function(){ return false; });
+}
+// Dishes that have a photo but no small copy yet (photos added before small copies existed): made in the background,
+// a few at a time, by a phone that may change the menu.
+var thumbFillRan = false, thumbFillQueued = false;
+function fillMissingThumbs(){
+  if(thumbFillRan || !canWriteKey(MENU_KEY) || cloud.state!=="ok") return;
+  var todo = menuItems.filter(function(m){ return m && typeof m.photo==="string" && m.photo.indexOf("/api/photos/")===0 && m.thumbFor!==m.photo; }).slice(0, 40);
+  thumbFillRan = true;
+  if(!todo.length) return;
+  var changed = 0;
+  todo.reduce(function(p, m){ return p.then(function(){ return uploadThumbFor(m, m.photo).then(function(ok){ if(ok) changed++; }); }); }, Promise.resolve())
+    .then(function(){ if(changed){ saveMenu(); scheduleFlush(500); } if(todo.length >= 40) thumbFillRan = false; });   // more left: next round
+}
+
 function uploadPhotos(key){
   var todo = photoSlots(key, cloud.values[key]).filter(function(s){ return typeof s[0][s[1]]==="string" && s[0][s[1]].indexOf("data:")===0; });
   if(!todo.length) return Promise.resolve();
@@ -1393,7 +1430,12 @@ function uploadPhotos(key){
       var dataUrl = item[field];
       return api("POST", "/api/photos"+API_Q, { dataUrl: dataUrl }).then(function(r){
         if(r.status===401){ var e = new Error("login"); e.login = true; throw e; }
-        if(r.ok && r.data && r.data.url){ if(item[field]===dataUrl) item[field] = r.data.url; }
+        if(r.ok && r.data && r.data.url){
+          if(item[field]===dataUrl){ item[field] = r.data.url;
+            // A dish's own photo also gets its small copy for tiles and lists.
+            if(key===MENU_KEY && field==="photo" && item.price!==undefined) return uploadThumbFor(item, dataUrl);
+          }
+        }
         else if(r.status===400 || r.status===413){ item[field] = null; } // unusable image - drop it rather than block saving
         else throw new Error("upload failed");
       });
@@ -1636,6 +1678,8 @@ function showLogin(){
 }
 // Remove offline copies of every store except keepId (or all of them).
 function purgeOutletCaches(keepId){
+  // Kept photos go too when the whole phone is cleared (sign out, a different login).
+  if(keepId===null){ try{ if(window.caches) caches.delete("rimjhim-photos-v1"); }catch(e){} }
   try{
     var keys = [];
     for(var i=0;i<localStorage.length;i++) keys.push(localStorage.key(i));
@@ -2628,6 +2672,7 @@ function renderAll(){
   try{ var ab = document.getElementById("attnBox"); if(ab){ ab.innerHTML = attentionCard(); wireAttention(ab); } var mb = document.getElementById("mgmtBox"); if(mb){ mb.innerHTML = mgmtCard(); wireMgmt(mb); } var xbb = document.getElementById("extraBizBox"); if(xbb){ xbb.innerHTML = extraBizCard(); var xbp = xbb.querySelector("[data-xb]"); Array.prototype.forEach.call(xbb.querySelectorAll("[data-xb]"), function(b){ b.addEventListener("click", function(){ showView("records"); switchRecordsSub(b.getAttribute("data-xb")); }); }); }
     var svb = document.getElementById("survivalBox"); if(svb){ svb.innerHTML = survivalCard(); var svo = svb.querySelector("#surv_open"); if(svo) svo.addEventListener("click", function(){ openSurvivalSheet(); }); } var sb = document.getElementById("setupBox"); if(sb){ sb.innerHTML = setupCard(); wireSetup(sb); } updateNavBadge(); }catch(e){}
   try{ waiterCheck(); }catch(e){}
+  if(!thumbFillRan && !thumbFillQueued){ thumbFillQueued = true; setTimeout(function(){ thumbFillQueued = false; try{ fillMissingThumbs(); }catch(e){} }, 4000); }
 }
 
 // ---------- DASHBOARD ----------
@@ -5921,7 +5966,7 @@ function renderMenuView(){
       var d = dishCost(m), gaps = dishGaps(m);
       var fcCls = d.fc===null ? "" : d.fc <= targetFoodCost() ? "ok" : d.fc <= targetFoodCost()+10 ? "warnamt" : "bad";
       return '<button class="dishtile" data-menu="'+esc(m.id)+'">'+
-        '<div class="dishimg">'+(m.photo ? '<img src="'+esc(m.photo)+'" alt="" loading="lazy">' : '<span>'+esc((m.name||"?").charAt(0).toUpperCase())+'</span>')+vegDot(m)+'</div>'+
+        '<div class="dishimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" alt="" loading="lazy" decoding="async">' : '<span>'+esc((m.name||"?").charAt(0).toUpperCase())+'</span>')+vegDot(m)+'</div>'+
         '<div class="dishname">'+esc(m.name)+'</div>'+(hiNameOf(m)?'<div class="dishlocal notr">'+esc(hiNameOf(m))+'</div>':'')+(soldOutToday(m)?'<div class="dishlocal bad">Sold out today</div>':'')+
         '<div class="dishmeta"><b>'+rupee(d.price)+'</b>'+(costs && d.fc!==null ? ' <span class="'+fcCls+'" title="'+(d.missing?'some ingredients have no price yet — real food cost is higher':'food cost')+'">'+Math.round(d.fc)+'%'+(d.missing?'+':'')+'</span>' : '')+'</div>'+
         (gaps.length ? '<div class="dishgap">needs '+esc(gaps.join(", "))+'</div>' : '')+'</button>';
@@ -12791,10 +12836,10 @@ function billedPlates(dateStr){ return dishLog.filter(function(d){ return d.orde
 function dishLabel(m){ return hiNameOf(m) || m.name; }
 function tileHtml(m){
   var q = counterOrder[m.id]||0, simple = simpleMode();
-  if(soldOutToday(m)) return '<button class="ctile soldout" disabled><div class="cimg">'+(m.photo ? '<img src="'+esc(m.photo)+'" alt="">' : '<span>'+dishIcon(m)+'</span>')+'<b class="csold">Sold out</b></div>'+
+  if(soldOutToday(m)) return '<button class="ctile soldout" disabled><div class="cimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" alt="" loading="lazy" decoding="async">' : '<span>'+dishIcon(m)+'</span>')+'<b class="csold">Sold out</b></div>'+
     '<div class="cloc notr">'+esc(dishLabel(m))+'</div><div class="cprice">'+rupee(m.price)+'</div></button>';
   return '<button class="ctile'+(q?" has":"")+'" data-add="'+esc(m.id)+'">'+
-    '<div class="cimg">'+(m.photo ? '<img src="'+esc(m.photo)+'" alt="" loading="lazy">' : '<span>'+dishIcon(m)+'</span>')+vegDot(m)+
+    '<div class="cimg">'+(m.photo ? '<img src="'+esc(photoSmall(m))+'" alt="" loading="lazy" decoding="async">' : '<span>'+dishIcon(m)+'</span>')+vegDot(m)+
       (q ? '<b class="cqty">'+q+'</b>' : '')+'</div>'+
     (hiNameOf(m) ? '<div class="cloc notr">'+esc(hiNameOf(m))+'</div>' : '')+
     ((!simple || !hiNameOf(m)) ? '<div class="cname notr">'+esc(m.name)+'</div>' : '')+

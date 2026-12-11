@@ -147,7 +147,7 @@
       h += '<div class="card"><h2>Menu · मेन्यू</h2><div class="tabs">'+cats.map(function(c){ return '<button data-c="'+esc(c)+'" class="'+(c===cat?"on":"")+'">'+esc(c)+'</button>'; }).join("")+'</div>';
       h += d.menu.filter(function(m){ return m.category===cat; }).map(function(m){
         var v = VEG[m.veg];
-        return '<div class="dish"><div class="dimg">'+(m.photo ? '<img loading="lazy" alt="" src="'+esc(m.photo.replace("/api/photos/","/api/cust/photo/"))+'">' : icon(m.name))+'</div>'+
+        return '<div class="dish"><div class="dimg">'+(m.photo ? '<img loading="lazy" decoding="async" alt="" src="'+esc((m.thumb||m.photo).replace("/api/photos/","/api/cust/photo/"))+'">' : icon(m.name))+'</div>'+
           '<div class="dname"><b>'+(v?'<span class="veg" style="border-color:'+v+'"><i style="background:'+v+'"></i></span>':'')+esc(m.name)+'</b>'+(m.localName?'<span>'+esc(m.localName)+'</span>':'')+(m.soldOut?' <span class="sold">Sold out today</span>':'')+'</div>'+
           '<div class="price">'+rupee(m.price)+'</div></div>';
       }).join("")+'</div>';

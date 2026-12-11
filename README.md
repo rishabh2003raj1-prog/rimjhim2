@@ -906,3 +906,10 @@ dish, and name words are cached. The cache is dropped on every save, every updat
 every re-draw, so figures always follow the data. With four months of a busy cafe a full re-draw went from about
 1.5–2.9 s to about 0.13 s and the first screen from about 1.7 s to 0.6 s (desktop; phones are slower but gain the
 same). `tests/perf.cjs` guards this.
+
+**Photos.** Counter tiles, the menu list and the customer page show a small copy of each dish photo (240 px, about
+10–15 KB instead of 50–100 KB); the dish card still opens the full photo. The small copy is saved with every new
+photo (`m.thumb`, `m.thumbFor` = the photo it was made from, so a new photo never shows an old small copy); dishes
+with older photos get theirs in the background from a phone that can edit the menu. The offline helper (`sw.js`)
+keeps every photo opened once (photos never change once saved), so they show at once next time and offline; up to
+800 are kept, and they are cleared on sign-out or when another login uses the phone. `tests/thumbs.cjs`.

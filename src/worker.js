@@ -589,7 +589,8 @@ async function handleCustMe(env, c) {
   const nextTier = CUST_TIERS.slice().reverse().find((t) => t.minVisits > visits) || null;
   const menu = arr(await val("menu_v1")).filter((m) => m && m.active !== false && +m.price > 0).map((m) => ({
     name: m.name, localName: m.localName || "", category: m.category || "Other", price: +m.price, veg: m.veg || "",
-    photo: typeof m.photo === "string" && m.photo.indexOf("/api/photos/") === 0 ? m.photo : "", soldOut: m.soldOut === istDay(0)
+    photo: typeof m.photo === "string" && m.photo.indexOf("/api/photos/") === 0 ? m.photo : "", soldOut: m.soldOut === istDay(0),
+    thumb: typeof m.thumb === "string" && m.thumb.indexOf("/api/photos/") === 0 && m.thumbFor === m.photo ? m.thumb : ""
   }));
   const settings = (await val("settings_v1")) || {};
   const offers = arr(await val("offers_v1")).filter((o) => o && o.active !== false && +o.value > 0).map((o) => ({ name: o.name, kind: o.kind, value: +o.value }));
@@ -720,7 +721,7 @@ async function handleCustCodes(req, env, url, path, who) {
 // Menu photos (only ones an active dish uses) can be shown to a signed-in customer.
 async function custPhotoAllowed(env, c, id) {
   const menu = arr((await readOne(env, c.outlet, "menu_v1")).value);
-  return menu.some((m) => m && m.active !== false && m.photo === "/api/photos/" + id);
+  return menu.some((m) => m && m.active !== false && (m.photo === "/api/photos/" + id || m.thumb === "/api/photos/" + id));
 }
 
 // ---- store logins (owner only) ----
@@ -1061,6 +1062,8 @@ async function handleMenuCopy(req, env, url, who) {
     const d = Object.assign({}, m, { id: same ? same.id : nid() }); delete d.soldOut;
     if (same) used[same.id] = 1;
     if (m.photo) { d.photo = await copyPhotoTo(env, m.photo, from, to, photos); if (d.photo) photoCount++; }
+    if (m.thumb && m.thumbFor === m.photo && d.photo) { d.thumb = await copyPhotoTo(env, m.thumb, from, to, photos); d.thumbFor = d.thumb ? d.photo : ""; }
+    else { delete d.thumb; delete d.thumbFor; }
     if (Array.isArray(m.sop)) d.sop = await Promise.all(m.sop.map(async (st) => (st && st.photo) ? Object.assign({}, st, { photo: await copyPhotoTo(env, st.photo, from, to, photos) }) : st));
     if (Array.isArray(m.recipe)) {
       const rec = [];
