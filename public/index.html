@@ -5237,10 +5237,15 @@ function openBillForm(billId, defaultDate){
       return {id:p.id, item:p.item, category:p.category, qty:p.qty, unit:p.unit, rate:p.rate, gst:p.gst};
     }) : [{item:"", category:"Grocery", qty:"", unit:"", rate:"", gst:0}]
   };
+  billFormFresh = true;
   renderBillForm();
 }
 
-function renderBillForm(){
+// The purchase form re-draws after adding / removing an item or changing who paid. It keeps its place (only a fresh
+// form starts at the top); a new item gets the cursor in its name box.
+var billFormFresh = false;
+function renderBillForm(focusLine){
+  var keepY = document.getElementById("sheet").scrollTop;
   var d = billDraft;
   var sheet = document.getElementById("sheet");
   var html = '<h2 class="serif">'+(d.isEdit?"Edit bill":"Add purchase bill")+'</h2>';
@@ -5303,7 +5308,11 @@ function renderBillForm(){
 
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
-  sheet.scrollTop = 0;
+  sheet.scrollTop = billFormFresh ? 0 : keepY; billFormFresh = false;
+  if(focusLine!==undefined && focusLine!==null){
+    var fl = sheet.querySelector('.bi[data-f="item"][data-i="'+focusLine+'"]');
+    if(fl){ try{ fl.scrollIntoView({ block:"center" }); }catch(e){} try{ fl.focus({ preventScroll:true }); }catch(e){ fl.focus(); } }
+  }
 
   function syncDraft(){
     billDraft.date = document.getElementById("b_date").value;
@@ -5365,7 +5374,7 @@ function renderBillForm(){
   document.getElementById("b_additem").addEventListener("click", function(){
     syncDraft();
     billDraft.lines.push({item:"", category:"Grocery", qty:"", unit:"", rate:"", gst:0});
-    renderBillForm();
+    renderBillForm(billDraft.lines.length - 1);
   });
   var addImg = document.getElementById("b_imgadd") || document.getElementById("b_imgchange");
   if(addImg) addImg.addEventListener("click", function(){ syncDraft(); choosePhotoSource(function(cam){ openFileInput(document.getElementById("billPhotoFile"), cam); }); });
@@ -10022,12 +10031,14 @@ function openAssetForm(assetId){
   var a = assetId ? assetById(assetId) : null;
   assetDraft = a ? JSON.parse(JSON.stringify(a)) : { id:uid(), name:"", category:"Kitchen equipment", photo:null,
     cost:"", purchaseDate:fmtDate(new Date()), depRate:15, manualValue:"", vendor:"", warranty:"", nextService:"", notes:"", maintenance:[] };
+  assetFormFresh = true;
   renderAssetForm(!!a);
 }
 
+var assetFormFresh = false;   // only a freshly opened form starts at the top; re-draws keep the place
 function renderAssetForm(isEdit){
   var d = assetDraft;
-  var sheet = document.getElementById("sheet");
+  var sheet = document.getElementById("sheet"), keepY = sheet.scrollTop;
   var html = '<h2 class="serif">'+(isEdit?"Edit asset":"Add asset")+'</h2>';
   html += '<div class="field two"><div><label>Name</label><input type="text" id="a_name" placeholder="e.g. Godrej fridge 250L" value="'+esc(d.name)+'"></div>';
   html += '<div><label>Category</label><select id="a_cat">'+ASSET_CATS.map(function(c){ return '<option '+(d.category===c?"selected":"")+'>'+c+'</option>'; }).join("")+'</select></div></div>';
@@ -10064,7 +10075,7 @@ function renderAssetForm(isEdit){
   html += '<button class="btn-save" id="a_save">Save</button></div>';
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
-  sheet.scrollTop = 0;
+  sheet.scrollTop = assetFormFresh ? 0 : keepY; assetFormFresh = false;
 
   function sync(){
     d.name = document.getElementById("a_name").value;

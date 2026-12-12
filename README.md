@@ -913,6 +913,10 @@ every re-draw, so figures always follow the data. With four months of a busy caf
 1.5–2.9 s to about 0.13 s and the first screen from about 1.7 s to 0.6 s (desktop; phones are slower but gain the
 same). `tests/perf.cjs` guards this.
 
+**Forms keep their place.** The purchase form re-draws when an item is added or removed or who paid changes; it now
+stays where you are (only a freshly opened form starts at the top), and **+ Add another item** puts the cursor in
+the new item's name. The asset form does the same when its dropdowns change. `tests/billform.cjs`.
+
 **Photos.** Counter tiles, the menu list and the customer page show a small copy of each dish photo (240 px, about
 10–15 KB instead of 50–100 KB); the dish card still opens the full photo. The small copy is saved with every new
 photo (`m.thumb`, `m.thumbFor` = the photo it was made from, so a new photo never shows an old small copy); dishes
