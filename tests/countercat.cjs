@@ -16,7 +16,11 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.waitForTimeout(200);
   const on = () => p.$eval('.ccats button.on', x => x.getAttribute('data-cat'));
   const chipInView = () => p.$eval('.ccats', g => { const b = g.querySelector('button.on'); const gr = g.getBoundingClientRect(), br = b.getBoundingClientRect(); return br.left >= gr.left - 1 && br.right <= gr.right + 1; });
-  assert(await on()==='__top', 'starts on Most sold');
+  assert(await on()==='__all', 'starts on All items');
+  const groups = await p.$$eval('.cgrouped .cgroup', a => a.map(x => x.getAttribute('data-cgroup')));
+  assert(JSON.stringify(groups) === JSON.stringify(cats), 'All items: every section, in the menu order: '+groups.join(','));
+  assert((await p.$$eval('.cgrouped .ctile', a => a.map(x => x.getAttribute('data-add')))).join() === (await E(p, `menuItems.map(function(m){ return m.id; })`)).join(), 'All items: every dish in menu order');
+  assert((await p.$$eval('.ccats button', a => a.map(x => x.getAttribute('data-cat')))).pop() === '__top', 'Most sold is still there, at the end of the strip');
   await p.$eval('.ccats', g => { g.scrollLeft = g.scrollWidth; }); await p.waitForTimeout(100);
   await p.click('.ccats button[data-cat="Coolers"]'); await p.waitForTimeout(150);
   assert(await on()==='Coolers' && await chipInView(), 'Coolers chosen and in sight');
@@ -37,9 +41,9 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   // Reload / app coming back
   await p.reload(); await p.waitForTimeout(2500); await E(p, `showView('counter'); renderAll();`); await p.waitForTimeout(150);
   assert(await on()==='Paratha' && await chipInView(), 'after a reload: still Paratha');
-  // A category that disappears falls back to Most sold, and comes back when the dishes return
+  // A category that disappears falls back to All items, and comes back when the dishes return
   await E(p, `menuItems.forEach(function(m){ if(m.category==='Paratha') m.active=false; }); renderAll();`); await p.waitForTimeout(100);
-  assert(await on()==='__top', 'all Paratha dishes off: shows Most sold');
+  assert(await on()==='__all', 'all Paratha dishes off: shows All items');
   await E(p, `menuItems.forEach(function(m){ if(m.category==='Paratha') m.active=true; }); renderAll();`); await p.waitForTimeout(100);
   assert(await on()==='Paratha', 'dishes back on: Paratha again');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
