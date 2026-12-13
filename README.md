@@ -359,6 +359,10 @@ optional photo, reorderable.
   are added to Stock with no stock. A dish with the same name keeps its id, so its sales history stays linked. This
   outlet's dishes not on the other menu are switched off (or deleted, if chosen). **↩ Undo the last copy** puts the
   previous menu back (server `POST /api/menucopy`; the previous menu is kept in `menubak_v1`).
+- **Menu order** is the order of the dish list: sections in the order they first come, dishes in list order — the
+  Menu, Counter, printed menu and customer page all follow it. A dish added later (dish form or pasted list), or
+  moved to another section, goes at the end of **its own section** instead of after the whole menu.
+  **↕ Arrange menu order** moves sections and dishes up / down and sorts a section by price (low → high) or A → Z.
 - **On the menu** switch per dish: hidden dishes move to an "Off the menu" group, keep their recipe and history,
   and stop appearing in quick tally and the dish count form.
 - Every way a dish goes off notes **who, when and how** (`offBy`, `offAt`, `offWhy`): unticking "On the menu" in the

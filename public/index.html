@@ -5908,10 +5908,64 @@ var DEFAULT_MENU_CATS = ["Tea & coffee","Beverages","Snacks","Meals","Desserts"]
 var VEG_MARK = { veg:{ label:"Veg", color:"#1F8A3B" }, egg:{ label:"Egg", color:"#C99A06" }, nonveg:{ label:"Non-veg", color:"#A6402D" } };
 function targetFoodCost(){ var v = settings && +settings.targetFoodCost; return v>0 && v<100 ? v : 30; }
 function seesCosts(){ return isFullAccess() || myAccess()==="manager"; }
+// Menu order = the order of the dish list: sections in the order they first come, dishes in list order. Menu, Counter,
+// the printed menu and the customer page all follow it; ↕ Arrange menu order changes it. Unused default sections
+// come after (for the section picker).
 function menuCats(){
-  var c = DEFAULT_MENU_CATS.slice();
-  menuItems.forEach(function(m){ if(m.category && c.indexOf(m.category)<0) c.push(m.category); });
+  var c = [];
+  menuItems.forEach(function(m){ var k = m.category || "Other"; if(c.indexOf(k)<0) c.push(k); });
+  DEFAULT_MENU_CATS.forEach(function(k){ if(c.indexOf(k)<0) c.push(k); });
   return c;
+}
+// A new dish (or one moved to another section) goes at the end of its own section, not after the whole menu.
+function placeDish(rec){
+  var i = menuItems.findIndex(function(x){ return x.id===rec.id; });
+  if(i>=0) menuItems.splice(i, 1);
+  var cat = rec.category || "Other", last = -1;
+  menuItems.forEach(function(x, j){ if((x.category||"Other")===cat) last = j; });
+  if(last>=0) menuItems.splice(last+1, 0, rec); else menuItems.push(rec);
+}
+function openMenuArrange(){
+  // Work on a copy: sections in order, each with its dishes in order.
+  var secs = [];
+  menuItems.forEach(function(m){ var k = m.category || "Other", s = secs.find(function(x){ return x.cat===k; }); if(!s){ s = { cat:k, ids:[] }; secs.push(s); } s.ids.push(m.id); });
+  var open = null, sheet = document.getElementById("sheet");
+  function mv(arr, i, d){ var j = i + d; if(j<0 || j>=arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+  function draw(){
+    var y = sheet.scrollTop;
+    var html = '<h2 class="serif">↕ Arrange menu order</h2><div class="backupnote">This order is used on the Menu, the Counter, the printed menu and the customer page. Tap a section to arrange its dishes.</div>';
+    secs.forEach(function(s, i){
+      html += '<div class="card" style="margin-bottom:8px;padding:8px 10px;"><div class="psrow" style="align-items:center;"><span data-open="'+i+'" style="cursor:pointer;flex:1;"><b>'+esc(s.cat)+'</b> <span class="muted">· '+s.ids.length+' '+(open===i?'▾':'▸')+'</span></span>'+
+        '<span style="white-space:nowrap;"><button class="btn-additem" style="width:auto;padding:4px 10px;" data-sup="'+i+'"'+(i===0?' disabled':'')+'>▲</button> <button class="btn-additem" style="width:auto;padding:4px 10px;" data-sdn="'+i+'"'+(i===secs.length-1?' disabled':'')+'>▼</button></span></div>';
+      if(open===i){
+        html += '<div style="display:flex;gap:6px;margin:6px 0;"><button class="btn-additem" style="width:auto;padding:4px 10px;" data-sort="price">₹ Low → high</button><button class="btn-additem" style="width:auto;padding:4px 10px;" data-sort="name">A → Z</button></div>';
+        s.ids.forEach(function(id, k){ var m = menuById(id) || {};
+          html += '<div class="psrow" style="align-items:center;"><span>'+(k+1)+'. '+esc(m.name||"?")+' <span class="muted">'+rupee(m.price)+(m.active===false?' · off':'')+'</span></span><span style="white-space:nowrap;">'+
+            '<button class="btn-additem" style="width:auto;padding:4px 10px;" data-dup="'+k+'"'+(k===0?' disabled':'')+'>▲</button> <button class="btn-additem" style="width:auto;padding:4px 10px;" data-ddn="'+k+'"'+(k===s.ids.length-1?' disabled':'')+'>▼</button></span></div>'; });
+      }
+      html += '</div>';
+    });
+    html += '<div class="sheetbtns"><button class="btn-cancel" id="ma_cancel">Cancel</button><button class="btn-save" id="ma_save">Save order</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on"); sheet.scrollTop = y;
+    function on(sel, fn){ Array.prototype.forEach.call(sheet.querySelectorAll(sel), function(b){ b.addEventListener("click", function(){ fn(b); draw(); }); }); }
+    on("[data-open]", function(b){ var i = +b.getAttribute("data-open"); open = open===i ? null : i; });
+    on("[data-sup]", function(b){ var i = +b.getAttribute("data-sup"); mv(secs, i, -1); if(open===i) open = i-1; else if(open===i-1) open = i; });
+    on("[data-sdn]", function(b){ var i = +b.getAttribute("data-sdn"); mv(secs, i, 1); if(open===i) open = i+1; else if(open===i+1) open = i; });
+    on("[data-dup]", function(b){ mv(secs[open].ids, +b.getAttribute("data-dup"), -1); });
+    on("[data-ddn]", function(b){ mv(secs[open].ids, +b.getAttribute("data-ddn"), 1); });
+    on("[data-sort]", function(b){ var how = b.getAttribute("data-sort");
+      secs[open].ids.sort(function(a, c){ var x = menuById(a)||{}, z = menuById(c)||{};
+        return how==="price" ? ((+x.price||0)-(+z.price||0) || String(x.name).localeCompare(String(z.name))) : String(x.name||"").localeCompare(String(z.name||""), "en", { sensitivity:"base" }); }); });
+    document.getElementById("ma_cancel").addEventListener("click", closeForm);
+    document.getElementById("ma_save").addEventListener("click", function(){
+      var byId = {}; menuItems.forEach(function(m){ byId[m.id] = m; });
+      var next = []; secs.forEach(function(s){ s.ids.forEach(function(id){ if(byId[id]){ next.push(byId[id]); delete byId[id]; } }); });
+      Object.keys(byId).forEach(function(id){ next.push(byId[id]); });   // anything added meanwhile stays
+      menuItems.length = 0; Array.prototype.push.apply(menuItems, next);
+      saveMenu(); closeForm(); renderAll();
+    });
+  }
+  draw();
 }
 function vegDot(m){ var v = VEG_MARK[m.veg]; return v ? '<span class="vegdot" style="border-color:'+v.color+';" title="'+v.label+'"><i style="background:'+v.color+';"></i></span>' : ''; }
 // Food cost % = ingredient cost per plate ÷ selling price × 100; earns per plate = price − cost.
@@ -5976,6 +6030,7 @@ function renderMenuView(){
   html += '<div class="addrow">'+(canWriteKey(MENU_KEY)?'<button class="purch" id="menu_add">+ Dish</button>':'')+'<button class="invest" id="menu_prep">Today’s prep list</button></div>';
   if(canWriteKey(MENU_KEY)) html += '<button class="btn-big green" id="menu_import">📋 Paste a list of dishes — add or update many at once</button>';
   if(canCopyMenu()) html += '<button class="btn-big" id="menu_copy" style="margin-top:8px;">📥 Copy menu from another outlet</button>';
+  if(canWriteKey(MENU_KEY) && menuItems.length > 1) html += '<button class="btn-additem" id="menu_arrange" style="margin:8px 0 10px;">↕ Arrange menu order — sections and dishes</button>';
   if(canWriteKey(MENU_KEY) && menuItems.length){ var noHi = menuItems.filter(function(m){ return !m.localName; }).length;
     html += '<button class="btn-additem" id="menu_hindi" style="margin-bottom:10px;">अ Hindi names · हिंदी नाम'+(noHi ? ' — '+noHi+' dish'+(noHi!==1?'es':'')+' without one' : ' — check / change')+'</button>'; }
   if(menuItems.length) html += '<button class="btn-big" id="menu_print" style="background:#8A5A1F;">🖨️ Printable menu (PDF) — for the wall, counter or tables</button>';
@@ -6020,6 +6075,7 @@ function renderMenuView(){
   on("menu_import", openMenuImport);
   on("menu_copy", openMenuCopy);
   on("menu_hindi", openHindiNamesSheet);
+  on("menu_arrange", openMenuArrange);
   on("menu_eng", openMenuAnalysis);
   var w = el.querySelector("[data-menueng]"); if(w) w.addEventListener("click", openMenuAnalysis);
   Array.prototype.forEach.call(el.querySelectorAll("[data-menu]"), function(b){
@@ -6124,7 +6180,7 @@ function openMenuImport(){
       names[normItem(x.name)] = true;
       var m = menuItems.find(function(d){ return normItem(d.name)===normItem(x.name); });
       if(m){ m.category = x.category; m.price = x.price; m.veg = x.veg; if(x.localName) m.localName = x.localName; markDishOn(m); }
-      else menuItems.push({ id:uid(), name:x.name, localName:x.localName, category:x.category, price:x.price, veg:x.veg, active:true, photo:null, recipe:[], sop:[], portion:"", prepTime:"", holding:"", notes:"" });
+      else placeDish({ id:uid(), name:x.name, localName:x.localName, category:x.category, price:x.price, veg:x.veg, active:true, photo:null, recipe:[], sop:[], portion:"", prepTime:"", holding:"", notes:"" });
     });
     var hidden = 0;
     if(document.getElementById("mi_hide").checked) menuItems.forEach(function(m){ if(!names[normItem(m.name)] && m.active!==false){ markDishOff(m, "not in the pasted dish list (Paste a list of dishes, “hide the rest” ticked)"); hidden++; } });
@@ -6322,7 +6378,7 @@ function renderMenuFormSheet(draft, isEdit){
     if(rec.active===false && old.active!==false) markDishOff(rec, "unticked “On the menu” in the dish form");
     if(rec.active!==false) markDishOn(rec);
     var idx = menuItems.findIndex(function(x){ return x.id===rec.id; });
-    if(idx>=0) menuItems[idx]=rec; else menuItems.push(rec);
+    if(idx>=0 && (old.category||"Other")===(rec.category||"Other")) menuItems[idx]=rec; else placeDish(rec);   // new / moved: end of its section
     saveMenu(); renderAll(); openRecipeCard(rec.id);
   });
 }
