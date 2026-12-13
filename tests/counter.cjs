@@ -77,7 +77,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(cols===2, 'simple mode: two big tiles per row');
   const t1 = (await p.textContent('.ctile[data-add="c1"]'));
   assert(/मसाला चाय/.test(t1) && !/Masala Chai/.test(t1), 'simple mode: only Hindi name when there is one');
-  assert(!(await p.$('#ct_upi')) && !(await p.$('.ccats [data-cat="__all"]')), 'simple mode: fewer buttons');
+  assert(!(await p.$('#ct_upi')) && await p.$('.ccats [data-cat="__all"]'), 'simple mode: fewer buttons (no Settings), All items still the main page');
   await p.screenshot({ path: process.env.S+'/counter_simple.png' });
   await p.click('#ct_simple'); await p.click('.ctile[data-add="c2"]'); await p.click('.ctile[data-add="c1"]');
   await p.screenshot({ path: process.env.S+'/counter.png' });
