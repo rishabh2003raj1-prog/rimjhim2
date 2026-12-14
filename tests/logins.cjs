@@ -5,12 +5,12 @@ const E = (p, c) => p.evaluate(x => window.__ev(x), c);
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 async function open(b, errs){ const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
 async function openAs(b, errs, id, pw){
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
-  await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
+  await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
 const call = (p, m, path, body) => p.evaluate(async ([m, path, body]) => { const r = await fetch(path, { method:m, headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined }); return { status:r.status, data: await r.json().catch(()=>null) }; }, [m, path, body]);
 (async () => {
   const b = await chromium.launch(); const errs = [];
@@ -35,7 +35,7 @@ const call = (p, m, path, body) => p.evaluate(async ([m, path, body]) => { const
   const X = await (await b.newContext()).newPage(); X.on('pageerror', e => errs.push(e.message));
   await X.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await X.goto('http://127.0.0.1:8787/'); await X.waitForSelector('#loginBg.on');
-  await X.fill('#loginId','station-road'); await X.fill('#loginPin','wrong-pass'); await X.click('#loginGo'); await X.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await X.waitForTimeout(800);
+  await X.fill('#loginId','station-road'); await X.fill('#loginPin','wrong-pass'); await X.click('#loginGo'); await X.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await X.waitForTimeout(800);
   assert(/Wrong login ID or password/.test(await X.textContent('#loginErr')), 'wrong password refused');
   // store login opens its own store
   const ST = await openAs(b, errs, 'station-road', 'station123');

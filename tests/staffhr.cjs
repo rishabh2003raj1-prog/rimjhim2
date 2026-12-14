@@ -17,7 +17,7 @@ function png(){ // tiny valid PNG (8x8 grey)
   const ctx = await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2, permissions:['camera','geolocation'], geolocation:{ latitude:28.61390, longitude:77.20900, accuracy:15 } });
   const p = await ctx.newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   const dis = () => p.click('#dlgBtns button', { timeout:2500 }).catch(()=>{});
   await E(p, `staff=[]; attendance=[]; checkins=[]; roster=[]; settings.outletLoc=null; saveStaff(); saveAttend(); saveSettings(); renderAll(); showView('staff');`);
   // ---- Staff details ----

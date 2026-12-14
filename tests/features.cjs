@@ -4,7 +4,7 @@ let fails = 0;
 function assert(c, m){ if(!c) { fails++; process.exitCode = 1; } console.log((c?'ok: ':'FAIL: ')+m); }
 async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd]) => { const r = await fetch(u, { method:m, headers:{'Content-Type':'application/json'}, body: bd ? JSON.stringify(bd) : undefined }); return { status:r.status, json: await r.json().catch(()=>null) }; }, [method, path, body]); }
 async function login(b, id, pw, errs){ const ctx = await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
-  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
+  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
 const Q = '?outlet=rimjhim';
 const visible = (p, sel, attr) => p.$$eval(sel, (a, at) => a.filter(x => x.style.display !== 'none').map(x => x.getAttribute(at)), attr);
 (async () => {

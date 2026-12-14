@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2, acceptDownloads:true })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `menuItems=[{id:'chai',name:'Masala Chai',category:'Tea',price:20,active:true},{id:'thali',name:'Veg Thali',category:'Thali',price:150,active:true},{id:'paneer',name:'Paneer Butter Masala',category:'Main',price:220,active:true}];
     sales=[]; customers=[]; creditPayments=[]; dishLog=[]; liveOrders=[]; caterMenu=[]; caterOrders=[]; hotels=[]; hotelOrders=[]; settings.cateringOn=true; settings.hotelsOn=true;
     saveMenu(); saveSales(); saveCustomers(); saveCreditPayments(); saveDishLog(); saveLive(); saveSettings(); renderAll(); showView('counter');`);

@@ -11,14 +11,14 @@ const visibleTabs = (p) => p.$$eval('nav.tabs button', a => a.filter(x => x.offs
   const b = await chromium.launch(), errs = [];
   const O = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   await O.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await O.goto('http://127.0.0.1:8787/'); await O.waitForSelector('#loginBg.on'); await O.fill('#loginPin','1234'); await O.click('#loginGo'); await O.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await O.waitForTimeout(1500);
+  await O.goto('http://127.0.0.1:8787/'); await O.waitForSelector('#loginBg.on'); await O.fill('#loginPin','1234'); await O.click('#loginGo'); await O.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await O.waitForTimeout(1500);
   assert((await call(O, 'POST', '/api/users', { login:'counter-2', outlet:'rimjhim', name:'Counter', access:'billing', password:'secret123' })).status===200, 'billing login made');
   const ctx = await b.newContext({ viewport:{width:400,height:850} }), B = await ctx.newPage();
   B.on('pageerror', e => errs.push(e.message));
   let delay = 0;
   await B.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await B.route(u => u.pathname === '/api/session', async r => { if (delay) await new Promise(res => setTimeout(res, delay)); r.continue(); });
-  await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId', 'counter-2'); await B.fill('#loginPin', 'secret123'); await B.click('#loginGo'); await B.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await B.waitForTimeout(2500);
+  await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId', 'counter-2'); await B.fill('#loginPin', 'secret123'); await B.click('#loginGo'); await B.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await B.waitForTimeout(2500);
   const after = await visibleTabs(B);
   assert(after.indexOf('dashboard')<0 && after.indexOf('counter')>=0, 'signed in as counter: counter screens, no dashboard: '+after.join(','));
   // Reopen the app with a slow answer from the server

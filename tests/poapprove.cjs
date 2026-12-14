@@ -9,7 +9,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `pos=[]; savePos(); showView('records'); switchRecordsSub('orders'); openPoForm(null);`);
   assert(/^Save$/.test((await p.textContent('#po_save')).trim()), 'owner sees "Save", not "Save & approve"');
   await p.fill('#po_vendor', 'Any shop'); await p.fill('[data-pl="0"][data-f="item"]', 'Aata'); await p.press('[data-pl="0"][data-f="item"]', 'Tab'); await p.waitForTimeout(100); await p.fill('[data-pl="0"][data-f="qty"]', '2'); await p.fill('[data-pl="0"][data-f="rate"]', '38');

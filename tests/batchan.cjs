@@ -11,7 +11,7 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `(function(){ var T = fmtDate(new Date()), d = function(n){ return addDays(T, -n); };
     ingredients = [{id:'coco',name:'Coconut',unit:'g',type:'Raw material',openingStock:5000,openingDate:d(20)},{id:'dal',name:'Chana Dal',unit:'g',type:'Raw material',openingStock:2000,openingDate:d(20)},
       {id:'chut',name:'Coconut Chutney',unit:'g',type:'Cooked / prepared',openingStock:0,openingDate:d(20),shelfDays:2},{id:'samb',name:'Sambhar',unit:'ml',type:'Cooked / prepared',openingStock:0,openingDate:d(20)}];

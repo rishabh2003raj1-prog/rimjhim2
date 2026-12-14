@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `(function(){ var T = fmtDate(new Date()), Y = addDays(T,-1);
     settings.parkingOn = true; saveSettings(); checks = [];
     parking = [{ id:'pk1', no:1, vtype:'truck', vno:'BR06AB6575', driver:'Raju', rate:150, inDate:Y, inAt:parseDate(Y).getTime()+20*3600000, inTime:'20:00', outDate:T, outAt:Date.now(), outTime:'08:00', status:'out', bel:{}, payments:[{ date:T, amount:150, mode:'Cash' }], waiveDays:[] }];

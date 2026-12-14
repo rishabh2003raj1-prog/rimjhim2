@@ -5,7 +5,7 @@ const E = (p, c) => p.evaluate(x => window.__ev(x), c);
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 async function open(b, errs){ const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
 async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd]) => { const r = await fetch(u, { method:m, headers:{'Content-Type':'application/json'}, body: bd ? JSON.stringify(bd) : undefined }); return { status:r.status, json: await r.json().catch(()=>null) }; }, [method, path, body]); }
 (async () => {
   const b = await chromium.launch(); const errs = []; const p = await open(b, errs);
@@ -70,7 +70,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   const B = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   B.on('pageerror', e => errs.push('B: '+e.message));
   await B.route(u => u.pathname === '/', r2 => r2.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId','bill-1'); await B.fill('#loginPin','secret123'); await B.click('#loginGo'); await B.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await B.waitForTimeout(3000);
+  await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId','bill-1'); await B.fill('#loginPin','secret123'); await B.click('#loginGo'); await B.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await B.waitForTimeout(3000);
   await E(B, `showView('kitchen')`);
   const bb = await B.$$eval('#kitchenView .kbig', a => a.map(x => x.getAttribute('data-kv') || x.id));
   assert(JSON.stringify(bb)==='["k_cook","buy","k_checks"]', 'billing login: only Need to buy and checks: '+JSON.stringify(bb));
