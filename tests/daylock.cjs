@@ -5,11 +5,11 @@ const E = (p, c) => p.evaluate(x => window.__ev(x), c);
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 async function open(b, errs){ const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500); return p; }
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
 const crypto = require('crypto'), http = require('http');
 const call = (p, m, path, body) => p.evaluate(async ([m, path, body]) => { const r = await fetch(path, { method:m, headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined }); return { status:r.status, data: await r.json().catch(()=>null) }; }, [m, path, body]);
 const loginShown = (p) => p.evaluate(() => document.getElementById('loginBg').classList.contains('on'));
-async function signIn(p, id, pw){ await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForTimeout(1800); }
+async function signIn(p, id, pw){ await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1800); }
 function raw(method, path, body, cookie){ return new Promise(res => { const rq = http.request({ host:'127.0.0.1', port:8787, path, method, headers:Object.assign({'Content-Type':'application/json'}, cookie?{Cookie:cookie}:{}) }, r => { let d=''; r.on('data', c=>d+=c); r.on('end', ()=>res({ status:r.statusCode, headers:r.headers, body:d })); }); rq.end(body?JSON.stringify(body):undefined); }); }
 (async () => {
   const b = await chromium.launch(); const errs = [];

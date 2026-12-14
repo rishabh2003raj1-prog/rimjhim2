@@ -7,7 +7,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
 async function open(b, errs, lang){ const ctx = await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 });
   if(lang) await ctx.addInitScript(l => { try{ localStorage.setItem('app_lang_v1', l); }catch(e){} }, lang);
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500); return p; }
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
 const MENU = `menuItems=[{id:'a',name:'Aloo Paratha + Tea',category:'Breakfast Combos',price:79,veg:'veg',active:true},{id:'b',name:'Boiled Eggs (2)',category:'Breakfast Combos',price:30,veg:'egg',active:true},
   {id:'c',name:'Mini Thali (dal, sabzi, rice, 3 roti, salad)',category:'Thali',price:119,veg:'veg',active:true},{id:'d',name:'Masala Chai',localName:'मसाला वाली चाय',category:'Tea',price:20,veg:'veg',active:true}];
   ingredients=[{id:'i1',name:'Onion',unit:'kg'}]; liveOrders=[]; saveMenu(); saveIngredients(); saveLive(); counterType='take'; counterCat='__all'; renderAll(); showView('counter');`;

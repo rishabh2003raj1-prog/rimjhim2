@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `menuItems=[{id:'r1',name:'Double Egg Roll',category:'Rolls',price:79,veg:'egg',active:true,recipe:[],sop:[]},
     {id:'r2',name:'Paneer Roll',category:'Rolls',price:89,veg:'veg',active:true,recipe:[],sop:[]},
     {id:'r3',name:'Old Tikki',category:'Snacks',price:40,veg:'veg',active:false,recipe:[],sop:[]}];

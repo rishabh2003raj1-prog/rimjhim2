@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2, acceptDownloads:true })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `menuItems=[{id:'chai',name:'Masala Chai',category:'Tea',price:20,active:true},{id:'par',name:'Egg Paratha',category:'Paratha',price:89,active:true}]; sales=[]; liveOrders=[]; settings.billInfo=null; saveMenu(); saveSales(); saveLive(); saveSettings(); setCounterType('take'); renderAll(); showView('counter');`);
   await p.click('.ctile[data-add="par"]'); await p.click('.ctile[data-add="chai"]'); await p.click('.ctile[data-add="chai"]');
   await p.click('#ct_go'); await p.click('[data-pay="upi"]'); await p.click('#pp_done').catch(()=>{}); await p.waitForTimeout(200);
@@ -44,7 +44,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert((await call(p, 'POST', '/api/users', { login:'counter-1', outlet:'rimjhim', name:'Counter', access:'billing', password:'secret123' })).status===200, 'billing login made');
   const B = await (await b.newContext({ viewport:{width:400,height:850}, acceptDownloads:true })).newPage(); B.on('pageerror', e => errs.push('B: '+e.message));
   await B.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId', 'counter-1'); await B.fill('#loginPin', 'secret123'); await B.click('#loginGo'); await B.waitForTimeout(2500);
+  await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId', 'counter-1'); await B.fill('#loginPin', 'secret123'); await B.click('#loginGo'); await B.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await B.waitForTimeout(2500);
   await B.evaluate(() => { try{ localStorage.clear(); }catch(e){} });
   await E(B, `openBillPdf(sales[0].id)`); await B.waitForSelector('#bp_go');
   assert(await B.isVisible('#bp_ca'), 'counter login, no address yet: asked once');

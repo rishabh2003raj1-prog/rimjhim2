@@ -8,7 +8,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
 async function open(b, errs, id, pw){ const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 })).newPage();
   await p.addInitScript(() => { window.__said = []; Object.defineProperty(window, 'speechSynthesis', { configurable:true, value:{ speak:(u)=>window.__said.push(u.text), cancel:()=>{} } }); window.SpeechSynthesisUtterance = function(t){ this.text = t; }; });
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForTimeout(2000); return p; }
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
 const until = async (p, code, ms) => { for (let i = 0; i < (ms||15000)/500; i++) { if (await E(p, code)) return true; await p.waitForTimeout(500); } return false; };
 (async () => {
   const b = await chromium.launch(), errs = [];

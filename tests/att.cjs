@@ -8,7 +8,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message + ' ' + (e.stack||'').split('\n')[1]));
   await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `staff=[{id:'a1',name:'Rohit Chhotu',role:'Helper',salary:10000,status:'Active',joinDate:'2026-07-15'},
                      {id:'g1',name:'Gurfan',role:'Helper',salary:12000,status:'Active',joinDate:'2026-09-04'},
                      {id:'s1',name:'Suresh Kumar',role:'Helper',salary:9000,status:'Active',joinDate:'2026-10-05'}];

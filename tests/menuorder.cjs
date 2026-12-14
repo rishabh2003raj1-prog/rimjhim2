@@ -9,7 +9,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1500);
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => !document.querySelector('#loginBg.on') || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(1500);
   await E(p, `menuItems=[{id:'t1',name:'Masala Chai',category:'Tea',price:20,veg:'veg',active:true,recipe:[],sop:[]},{id:'t2',name:'Ginger Tea',category:'Tea',price:25,veg:'veg',active:true,recipe:[],sop:[]},
     {id:'l1',name:'Sweet Lassi',category:'Lassi',price:69,veg:'veg',active:true,recipe:[],sop:[]},{id:'r1',name:'Egg Roll',category:'Rolls',price:59,veg:'egg',active:true,recipe:[],sop:[]}];
     saveMenu(); showView('records'); switchRecordsSub('menu'); renderAll();`);
