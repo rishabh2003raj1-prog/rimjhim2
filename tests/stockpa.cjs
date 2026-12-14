@@ -38,6 +38,15 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   assert(/Last price\s*₹58\/litre ▼ 3%/.test(card), 'last price and the change: '+card.match(/Last price[^L]*/));
   assert(/Average price\s*₹57\.60\/litre/.test(card) && /Lowest · highest\s*₹55\/litre .* · ₹60\/litre/.test(card) && /Bought\s*3 times · 25 litre · ₹1,440/.test(card) && /about every 6 days/.test(card), 'average / lowest / highest per litre, totals, how often: '+card.slice(0,400));
   assert(/Cheapest on average: Sharma Dairy/.test(card) && /Recent purchases/.test(card) && (await p.$$('#i_pa .psrow')).length >= 4 + 4, 'vendors tip and the recent purchases list');
+  // Vendor price comparison
+  const vc = await E(p, `(function(){ var c = vendorPriceComparison(ingById('milk'), 90); return { list:c.list.map(function(v){ return [v.name, v.n, v.q, Math.round(v.avg*1e6)/1e6, v.low, v.last.perUnit, Math.round(v.diffPct), Math.round(v.extra*100)/100]; }), best:c.best.name, saving:c.saving }; })()`);
+  assert(JSON.stringify(vc.list)==='[["Sharma Dairy",2,15000,0.056,0.055,0.058,0,0],["Gupta Store",1,10000,0.06,0.06,0.06,7,40]]' && vc.best==='Sharma Dairy' && vc.saving===40,
+    'per vendor: buys, quantity, average, lowest, last price, % dearer and ₹ extra; saving ₹40: '+JSON.stringify(vc));
+  const vt = (await p.textContent('#i_pa')).replace(/\s+/g,' ');
+  assert(/Vendor price comparison · last 90 days/.test(vt) && /🏆 Sharma Dairy · 2 buys · 15 litre avg ₹56\/litre last ₹58\/litre \(\d+ \w+\) low ₹55\/litre cheapest/.test(vt), 'table: cheapest vendor first with avg / last / low: '+vt.match(/Vendor price comparison.*?💡/));
+  assert(/Gupta Store · 1 buy · 10 litre avg ₹60\/litre .* \+7% · ₹40 extra/.test(vt) && /saved about ₹40 in 90 days/.test(vt), 'dearer vendor: +7%, ₹40 extra; saving tip');
+  await E(p, `closeForm(); purchases = purchases.filter(function(x){ return x.vendor!=='Gupta Store'; }); savePurch(); openIngredientForm('milk');`);
+  assert(/Only bought from Sharma Dairy in the last 90 days/.test(await p.textContent('#i_pa')) && !(await p.$('#i_pa .vcmp')), 'one vendor only: says there is nothing to compare');
   await E(p, 'closeForm(); openIngredientForm("salt")');
   assert(/Not bought yet/.test(await p.textContent('#i_pa')), 'never bought: the card says so');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();

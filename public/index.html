@@ -151,6 +151,8 @@
   .ctools button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 12px;font:inherit;font-size:13px;color:var(--ink);}
   .ctools button.on{background:var(--teal-bg);border-color:var(--teal-dk);font-weight:600;}
   .dishoff{font-size:11.5px;color:var(--muted,#7a6f5f);margin-top:4px;line-height:1.35;} .dishon{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;color:#2E7D4F;border:1px solid #9FCFB0;border-radius:999px;padding:3px 10px;background:#fff;}
+  .vcmp{display:flex;flex-direction:column;gap:6px;margin-top:4px;} .vcmprow{border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:#fff;}
+  .vcmprow.best{border-color:#9FCFB0;background:#F2FAF4;} .vcmprow .vn{font-weight:600;font-size:13.5px;} .vcmprow .vp{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;margin-top:3px;}
   .ccats{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin-bottom:8px;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:4;background:var(--paper);}
   .ccats button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:9px 12px;font:inherit;font-size:13.5px;color:var(--ink);white-space:nowrap;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
@@ -7357,6 +7359,35 @@ function purchaseAnalysis(ing, days){
   out.cheapest = cheap.length>1 ? cheap[0] : null;
   return out;
 }
+// Vendor-wise prices for one item over the window: last price (and date), average (by quantity), lowest, times
+// bought and quantity, how much dearer than the cheapest vendor, and what buying all of it there would have saved.
+function vendorPriceComparison(ing, days){
+  days = days || 90;
+  var since = addDays(fmtDate(new Date()), -days), hist = purchaseHistory(ing).filter(function(h){ return h.date >= since && h.perUnit!==null; });
+  var by = {};
+  hist.forEach(function(h){ var k = h.vendor || "—";
+    var v = by[k] || (by[k] = { name:k, n:0, q:0, val:0, low:null, last:null, spent:0 });
+    v.n++; v.q += h.recipeQty; v.val += h.perUnit*h.recipeQty; v.spent += h.total;
+    if(v.low===null || h.perUnit < v.low) v.low = h.perUnit;
+    if(!v.last || h.date > v.last.date) v.last = h; });
+  var list = Object.keys(by).map(function(k){ var v = by[k]; v.avg = v.q>0 ? v.val/v.q : null; return v; }).filter(function(v){ return v.avg!==null; })
+    .sort(function(a,b){ return a.avg-b.avg; });
+  var best = list[0] || null;
+  list.forEach(function(v){ v.diffPct = best && best.avg>0 ? (v.avg-best.avg)/best.avg*100 : 0; v.extra = best ? Math.max(0, (v.avg-best.avg)*v.q) : 0; });
+  return { days:days, list:list, best:best, saving: r2(list.reduce(function(a,v){ return a+v.extra; },0)) };
+}
+function vendorCompareHtml(ing){
+  var c = vendorPriceComparison(ing, 90);
+  if(c.list.length < 2) return c.list.length===1 ? '<div class="backupnote" style="margin:6px 0 0;">Only bought from <b>'+esc(c.list[0].name)+'</b> in the last '+c.days+' days — nothing to compare yet.</div>' : '';
+  var h = '<div class="dgroup" style="margin-top:8px;">Vendor price comparison · last '+c.days+' days</div><div class="vcmp">';
+  h += c.list.map(function(v, i){
+    return '<div class="vcmprow'+(i===0?' best':'')+'"><div class="vn">'+(i===0?'🏆 ':'')+esc(v.name)+'<span class="muted"> · '+v.n+' buy'+(v.n!==1?'s':'')+' · '+niceQty(v.q, ing.unit)+'</span></div>'+
+      '<div class="vp"><span>avg <b>'+perPrice(ing, v.avg)+'</b></span><span>last '+perPrice(ing, v.last.perUnit)+' <span class="muted">('+esc(fmtD(v.last.date))+')</span></span><span>low '+perPrice(ing, v.low)+'</span>'+
+      (i===0 ? '<span class="ok">cheapest</span>' : '<span class="bad">+'+Math.round(v.diffPct)+'% · '+rupee(v.extra)+' extra</span>')+'</div></div>'; }).join("");
+  h += '</div>';
+  if(c.saving >= 1) h += '<div class="backupnote" style="margin:6px 0 0;">💡 Buying all of it from <b>'+esc(c.best.name)+'</b> at its average price would have saved about <b>'+rupee(c.saving)+'</b> in '+c.days+' days.</div>';
+  return h;
+}
 function lastBoughtLine(ing){
   var h = purchaseHistory(ing)[0];
   if(!h) return '🛒 never bought yet';
@@ -7378,8 +7409,9 @@ function purchaseAnalysisCard(ing){
   if(a.min && a.max && a.min!==a.max) html += row('Lowest · highest', perPrice(ing, a.min.perUnit)+' <span class="muted">('+esc(fmtD(a.min.date))+')</span> · '+perPrice(ing, a.max.perUnit)+' <span class="muted">('+esc(fmtD(a.max.date))+')</span>');
   html += row('Bought', a.count+' time'+(a.count!==1?'s':'')+(a.qty>0 ? ' · '+niceQty(a.qty, u) : '')+' · '+rupee(a.spent));
   if(a.everyDays!==null) html += row('How often', 'about every '+a.everyDays+' day'+(a.everyDays!==1?'s':''));
-  if(a.vendors.length) html += row('Vendors', a.vendors.slice(0,3).map(function(v){ return esc(v.name)+' '+rupee(v.spent)+(v.avg!==null?' <span class="muted">('+perPrice(ing, v.avg)+')</span>':''); }).join(' · '));
+  if(a.vendors.length) html += row('Vendors', a.vendors.slice(0,3).map(function(v){ return esc(v.name)+' '+rupee(v.spent); }).join(' · '));
   if(a.cheapest) html += '<div class="backupnote" style="margin:4px 0;">💡 Cheapest on average: <b>'+esc(a.cheapest.name)+'</b> at '+perPrice(ing, a.cheapest.avg)+'.</div>';
+  html += vendorCompareHtml(ing);
   html += '<div class="dgroup" style="margin-top:8px;">Recent purchases</div>'+a.all.slice(0, 8).map(function(h, i){
     var nx = a.all[i+1], tr = (nx && h.perUnit!==null && nx.perUnit!==null && Math.abs(h.perUnit-nx.perUnit)/nx.perUnit >= 0.005) ? (h.perUnit>nx.perUnit ? ' <span class="bad">▲</span>' : ' <span class="ok">▼</span>') : '';
     return '<div class="psrow"><span>'+esc(fmtD(h.date))+' · '+fmtQty(h.qty)+' '+esc(h.unit)+(h.vendor?' · '+esc(h.vendor):'')+'</span><b>'+rupeeFine(h.rate)+'/'+esc(h.unit||"unit")+tr+'</b></div>'; }).join("")+

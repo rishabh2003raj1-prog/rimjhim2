@@ -386,6 +386,10 @@ their recipes, cooking batches, cafe use and wastage over the last 14 days.
   lowest and highest (with dates), times bought / total quantity / spend, how often it is bought, vendors by spend
   with their average price and the cheapest one, and the last 8 purchases with ▲ / ▼. Prices include GST; items used
   in g / ml are priced per kg / litre. Purchases are matched to the item by name, as for stock and food cost.
+- **Vendor price comparison** (in the item's purchase analysis, last 90 days, when bought from 2+ vendors): each
+  vendor with buys and quantity, average price (by quantity), last price and date, lowest price — cheapest first
+  (🏆), the others with how much dearer (%) and the ₹ extra paid — and what buying all of it from the cheapest would
+  have saved.
 - **🍲 Batch analysis** (Stock → 🍲 Batch analysis) for everything cooked and kept: chutney, sambhar, dosa batter,
   aloo masala, gravy, pav bhaji bhaji, roti dough… — set the item's type to **Cooked / prepared**, log each **cooking
   batch**, and put the item in the recipes of the dishes that use it. Last 30 days per item: batches and amount made
