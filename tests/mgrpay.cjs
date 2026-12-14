@@ -16,6 +16,8 @@ async function open(b, id, pw){
   if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
 }
 const errs = [];
+// Wait until everything this phone changed is saved on the server (not a fixed pause: CI machines are slower).
+const flushed = (p) => p.waitForFunction(() => window.__ev && window.__ev('!Object.keys(cloud.dirty).length && !cloud.flushing'), null, { timeout:30000 }).then(() => p.waitForTimeout(300));
 (async () => {
   const b = await chromium.launch();
   const O = await open(b, '', '1234');
@@ -72,7 +74,7 @@ const errs = [];
   await E(O, `setAppDate('${ex.forMonth}-15'); showView('records'); switchRecordsSub('expenses'); renderAll();`);
   assert(/Paid to: Ramu · Paid by: Sita/.test((await O.textContent('#expenseList')).replace(/\s+/g,' ')), 'expense list: Paid to / Paid by');
   await E(O, 'closeForm()');
-  await O.waitForTimeout(2500);
+  await flushed(O);
 
   // Manager: records a salary paid from counter cash
   await call(O, 'POST', '/api/users', { login:'mgr-1', outlet:'rimjhim', name:'Ravi', access:'manager', password:'secret123' });
@@ -88,7 +90,7 @@ const errs = [];
   await M.selectOption('#f_staff', 's2'); await M.fill('#f_amount', '3000');
   assert(await M.inputValue('#f_takenby')==='Ravi' || (await M.$$eval('#f_takenby option', a => a.map(x=>x.textContent))).includes('Ravi'), 'manager’s own name offered as the one who took the cash');
   await M.selectOption('#f_takenby', 'Ravi');
-  await M.click('#f_save'); await M.waitForTimeout(3500);
+  await M.click('#f_save'); await M.waitForTimeout(300); await flushed(M);
   let sv = (await data(O)).expenses_v1.value;
   const mp = sv.find(x => x.staffId==='s2');
   assert(mp && mp.amount===3000 && mp.mgrPaid && mp.by==='mgr-1' && mp.takenBy==='Ravi' && !mp.okBy, 'server keeps the manager’s salary entry, marked for the owner: '+JSON.stringify(mp));
@@ -115,7 +117,7 @@ const errs = [];
   await E(O, `salMonth='${T.slice(0,7)}'; showView('staff'); switchStaffSub('salary'); renderAll();`);
   const sal = (await O.textContent('#salaryView')).replace(/\s+/g,' ');
   assert(/recorded by managers/.test(sal) && /Sita · Staff Salary ₹3,200 · recorded by Ravi · cash taken from the counter by Ravi/.test(sal), 'Salary tab lists it: '+sal.slice(0,300));
-  await O.click('[data-mpok]'); await O.waitForTimeout(3000);
+  await O.click('[data-mpok]'); await O.waitForTimeout(300); await flushed(O);
   sv = (await data(O)).expenses_v1.value;
   assert(sv.find(x => x.id===mp.id).okBy, 'confirmed and saved');
   assert(await E(O, 'mgrPayPending().length')===0 && !(await O.$('[data-mpok]')), 'nothing left to confirm');
