@@ -380,6 +380,12 @@ their recipes, cooking batches, cafe use and wastage over the last 14 days.
 - **🛒 Order list**: everything running low, grouped by usual vendor, with a suggested quantity (enough for the
   delivery time plus 2 days of normal use; the number of days can be changed). Edit any quantity and send each
   vendor their list on WhatsApp.
+- **🛒 Purchase analysis** for every stock item. The Stock list shows "Last bought 14 Dec · 5 litre @ ₹58/litre ·
+  Sharma Dairy" (or "never bought yet") under each item. Tap the item for the last 90 days: last bought (days ago),
+  last price with ▲ / ▼ % against the purchase before, last quantity and vendor, average price (by quantity),
+  lowest and highest (with dates), times bought / total quantity / spend, how often it is bought, vendors by spend
+  with their average price and the cheapest one, and the last 8 purchases with ▲ / ▼. Prices include GST; items used
+  in g / ml are priced per kg / litre. Purchases are matched to the item by name, as for stock and food cost.
 - **🧠 Set minimums from what we actually use**: one tap sets each item's minimum to its daily use × (delivery
   days + 1).
 - **Use first or throw**: cooked / prepared items past their "Keeps for (days)" since the last cooking batch.

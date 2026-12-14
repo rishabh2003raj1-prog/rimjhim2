@@ -7288,6 +7288,7 @@ function renderStockView(){
       ' <span class="pill'+(t==="Cooked / prepared"?" ok":"")+'" style="font-size:9px;">'+(t==="Cooked / prepared"?"cooked":(t==="Packaging"?"packaging":"raw"))+'</span></div>'+
       '<div class="meta">min '+fmtQty(r.ing.minStock||0)+' '+esc(r.ing.unit)+(r.si.use?' · uses '+niceQty(r.si.use, r.ing.unit)+'/day':'')+(daysLeftText(r.si)?' · <span class="'+(r.low?"warnline":"")+'">'+daysLeftText(r.si)+'</span>':'')+(r.ing.vendor?' · '+esc(r.ing.vendor):'')+
       (c.cost!==null?' · '+rupeeFine(c.cost)+'/'+esc(r.ing.unit):' · no rate yet')+'</div>'+
+      '<div class="meta">'+lastBoughtLine(r.ing)+'</div>'+
       (wasted>0?'<div class="meta warnline">'+fmtQty(wasted)+' '+esc(r.ing.unit)+' wasted this month</div>':'')+
       ((r.ing.type===CAFE_USE_TYPE && cafeUsedQty(r.ing.id, mStart, today)>0)?'<div class="meta">'+fmtQty(cafeUsedQty(r.ing.id, mStart, today))+' '+esc(r.ing.unit)+' used this month</div>':'')+
       '<div class="stockbar"><i style="width:'+pct+'%;background:'+(r.low?"#A6402D":"#1F5C52")+'"></i></div></div>'+
@@ -7311,6 +7312,75 @@ function renderStockView(){
     b.addEventListener("click", function(){ openIngredientForm(b.getAttribute("data-ing")); });
   });
   if(recSub==="stock") updateRecordsTotal();
+}
+
+// ---------- PURCHASE ANALYSIS (per stock item) ----------
+// Every purchase of the item (whole-word name match, as for stock and cost), newest first, with the price per
+// purchase unit (GST included) and per recipe unit when the units can be converted.
+function purchaseHistory(ing){
+  return purchasesOf(ing).map(function(p){
+    var rate = (+p.rate||0) * (1 + (+p.gst||0)/100), per = recipePerPurchase(ing, p.unit);
+    return { p:p, date:p.date, vendor:p.vendor||"", qty:+p.qty||0, unit:p.unit||"", rate:rate, total:purchTotal(p),
+             perUnit: (per && rate>0) ? rate/per : null, recipeQty: per ? (+p.qty||0)*per : null };
+  }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+}
+function purchaseAnalysis(ing, days){
+  days = days || 90;
+  var all = purchaseHistory(ing), since = addDays(fmtDate(new Date()), -days);
+  var inWin = all.filter(function(h){ return h.date >= since; });
+  var priced = inWin.filter(function(h){ return h.perUnit!==null; });
+  var out = { all:all, last:all[0]||null, prev:all[1]||null, days:days, count:inWin.length,
+              spent: r2(inWin.reduce(function(a,h){ return a+h.total; },0)), qty: inWin.reduce(function(a,h){ return a+(h.recipeQty||0); },0) };
+  var q = priced.reduce(function(a,h){ return a+h.recipeQty; },0);
+  out.avg = q>0 ? priced.reduce(function(a,h){ return a+h.perUnit*h.recipeQty; },0)/q : null;   // weighted by quantity
+  out.min = priced.length ? priced.reduce(function(a,h){ return h.perUnit<a.perUnit ? h : a; }) : null;
+  out.max = priced.length ? priced.reduce(function(a,h){ return h.perUnit>a.perUnit ? h : a; }) : null;
+  // Last price vs the one before (same unit basis)
+  if(out.last && out.prev){
+    var a1 = out.last.perUnit!==null && out.prev.perUnit!==null ? [out.last.perUnit, out.prev.perUnit] : (out.last.unit===out.prev.unit ? [out.last.rate, out.prev.rate] : null);
+    out.change = (a1 && a1[1]>0) ? (a1[0]-a1[1])/a1[1]*100 : null;
+  } else out.change = null;
+  // How often it is bought: average days between purchase days
+  var dts = inWin.map(function(h){ return h.date; }).filter(function(d, i, a){ return a.indexOf(d)===i; }).sort();
+  out.everyDays = dts.length>1 ? Math.round((parseDate(dts[dts.length-1]) - parseDate(dts[0]))/86400000/(dts.length-1)) : null;
+  out.daysSince = out.last ? Math.round((parseDate(fmtDate(new Date())) - parseDate(out.last.date))/86400000) : null;
+  // Vendors: most spent, and cheapest on average
+  var vs = {};
+  inWin.forEach(function(h){ var k = h.vendor || "—"; var v = vs[k] || (vs[k] = { name:k, spent:0, q:0, val:0, n:0 }); v.spent += h.total; v.n++; if(h.perUnit!==null){ v.q += h.recipeQty; v.val += h.perUnit*h.recipeQty; } });
+  var vl = Object.keys(vs).map(function(k){ var v = vs[k]; v.avg = v.q>0 ? v.val/v.q : null; return v; });
+  out.vendors = vl.sort(function(a,b){ return b.spent-a.spent; });
+  var cheap = vl.filter(function(v){ return v.avg!==null; }).sort(function(a,b){ return a.avg-b.avg; });
+  out.cheapest = cheap.length>1 ? cheap[0] : null;
+  return out;
+}
+function lastBoughtLine(ing){
+  var h = purchaseHistory(ing)[0];
+  if(!h) return '🛒 never bought yet';
+  return '🛒 Last bought '+esc(fmtD(h.date))+' · '+fmtQty(h.qty)+' '+esc(h.unit)+' @ '+rupeeFine(h.rate)+'/'+esc(h.unit||"unit")+(h.vendor?' · '+esc(h.vendor):'');
+}
+// Prices per gram / ml are tiny (₹0.058) — show them per kg / litre instead.
+function priceBasis(ing){ return ing.unit==="g" ? { k:1000, u:"kg" } : ing.unit==="ml" ? { k:1000, u:"litre" } : { k:1, u:ing.unit||"unit" }; }
+function perPrice(ing, v){ var b = priceBasis(ing); return rupeeFine(v*b.k)+'/'+esc(b.u); }
+function purchaseAnalysisCard(ing){
+  var a = purchaseAnalysis(ing, 90), u = ing.unit;
+  var html = '<div class="card" style="margin-bottom:12px;" id="i_pa"><h3>🛒 Purchase analysis <span class="muted">· last '+a.days+' days</span></h3>';
+  if(!a.last) return html+'<div class="backupnote" style="margin:0;">Not bought yet. Purchases whose item name matches “'+esc(ing.name)+'” show here.</div></div>';
+  var L = a.last, row = function(l, v){ return '<div class="psrow"><span>'+l+'</span><b>'+v+'</b></div>'; };
+  html += row('Last bought', esc(fmtD(L.date))+(a.daysSince!==null ? ' <span class="muted">('+(a.daysSince===0?'today':a.daysSince===1?'yesterday':a.daysSince+' days ago')+')</span>' : ''));
+  html += row('Last price', rupeeFine(L.rate)+'/'+esc(L.unit||"unit")+(L.perUnit!==null && normUnit(L.unit)!==normUnit(priceBasis(ing).u) ? ' <span class="muted">= '+perPrice(ing, L.perUnit)+'</span>' : '')+
+    (a.change!==null && Math.abs(a.change)>=0.5 ? ' <span class="'+(a.change>0?'bad':'ok')+'">'+(a.change>0?'▲ ':'▼ ')+Math.abs(Math.round(a.change))+'%</span>' : a.change!==null ? ' <span class="muted">same as before</span>' : ''));
+  html += row('Last quantity · vendor', fmtQty(L.qty)+' '+esc(L.unit)+(L.vendor?' · '+esc(L.vendor):'')+' · '+rupee(L.total));
+  if(a.avg!==null) html += row('Average price', perPrice(ing, a.avg));
+  if(a.min && a.max && a.min!==a.max) html += row('Lowest · highest', perPrice(ing, a.min.perUnit)+' <span class="muted">('+esc(fmtD(a.min.date))+')</span> · '+perPrice(ing, a.max.perUnit)+' <span class="muted">('+esc(fmtD(a.max.date))+')</span>');
+  html += row('Bought', a.count+' time'+(a.count!==1?'s':'')+(a.qty>0 ? ' · '+niceQty(a.qty, u) : '')+' · '+rupee(a.spent));
+  if(a.everyDays!==null) html += row('How often', 'about every '+a.everyDays+' day'+(a.everyDays!==1?'s':''));
+  if(a.vendors.length) html += row('Vendors', a.vendors.slice(0,3).map(function(v){ return esc(v.name)+' '+rupee(v.spent)+(v.avg!==null?' <span class="muted">('+perPrice(ing, v.avg)+')</span>':''); }).join(' · '));
+  if(a.cheapest) html += '<div class="backupnote" style="margin:4px 0;">💡 Cheapest on average: <b>'+esc(a.cheapest.name)+'</b> at '+perPrice(ing, a.cheapest.avg)+'.</div>';
+  html += '<div class="dgroup" style="margin-top:8px;">Recent purchases</div>'+a.all.slice(0, 8).map(function(h, i){
+    var nx = a.all[i+1], tr = (nx && h.perUnit!==null && nx.perUnit!==null && Math.abs(h.perUnit-nx.perUnit)/nx.perUnit >= 0.005) ? (h.perUnit>nx.perUnit ? ' <span class="bad">▲</span>' : ' <span class="ok">▼</span>') : '';
+    return '<div class="psrow"><span>'+esc(fmtD(h.date))+' · '+fmtQty(h.qty)+' '+esc(h.unit)+(h.vendor?' · '+esc(h.vendor):'')+'</span><b>'+rupeeFine(h.rate)+'/'+esc(h.unit||"unit")+tr+'</b></div>'; }).join("")+
+    (a.all.length>8 ? '<div class="muted" style="font-size:12px;margin-top:4px;">and '+(a.all.length-8)+' earlier</div>' : '');
+  return html+'</div>';
 }
 
 // ---------- SMART STOCK ----------
@@ -9578,6 +9648,7 @@ function openIngredientForm(ingId, presetType){
     html += '<div class="card" style="margin-bottom:12px;"><div class="psrow"><span>Cost per '+esc(g.unit)+'</span><b>'+(c.cost===null?"—":rupeeFine(c.cost))+'</b></div>'+
             '<div class="psrow"><span>Source</span><b style="font-size:12px;">'+esc(c.source)+'</b></div>'+
             '<div class="psrow"><span>Used since '+(g.openingDate?parseDate(g.openingDate).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"start")+'</span><b>'+fmtQty(consumedQty(g.id, g.openingDate, null))+' '+esc(g.unit)+'</b></div></div>';
+    html += purchaseAnalysisCard(g);
   }
   html += '<div class="field"><label>Bought in packs? 1 tray / packet / box / bottle = how many '+esc(g?g.unit:"recipe units")+' (optional)</label><input type="number" inputmode="decimal" id="i_pack" placeholder="e.g. egg tray = 30 pcs, oil tin = 15000 ml" value="'+esc(g&&g.packSize||"")+'"></div>';
   html += '<div class="field"><label>Override cost per unit (₹, optional)</label><input type="number" inputmode="decimal" id="i_cost" placeholder="Leave blank to use purchase rates" value="'+(g&&g.costOverride!==null&&g.costOverride!==undefined?g.costOverride:"")+'"></div>';
