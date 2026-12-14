@@ -43,8 +43,8 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   assert(JSON.stringify(vc.list)==='[["Sharma Dairy",2,15000,0.056,0.055,0.058,0,0],["Gupta Store",1,10000,0.06,0.06,0.06,7,40]]' && vc.best==='Sharma Dairy' && vc.saving===40,
     'per vendor: buys, quantity, average, lowest, last price, % dearer and ₹ extra; saving ₹40: '+JSON.stringify(vc));
   const vt = (await p.textContent('#i_pa')).replace(/\s+/g,' ');
-  assert(/Vendor price comparison · last 90 days/.test(vt) && /🏆 Sharma Dairy · 2 buys · 15 litre avg ₹56\/litre last ₹58\/litre \(\d+ \w+\) low ₹55\/litre cheapest/.test(vt), 'table: cheapest vendor first with avg / last / low: '+vt.match(/Vendor price comparison.*?💡/));
-  assert(/Gupta Store · 1 buy · 10 litre avg ₹60\/litre .* \+7% · ₹40 extra/.test(vt) && /saved about ₹40 in 90 days/.test(vt), 'dearer vendor: +7%, ₹40 extra; saving tip');
+  assert(/Vendor price comparison · last 90 days/.test(vt) && /🏆 Sharma Dairy · 2 buys · 15 litre\s*avg ₹56\/litre\s*last ₹58\/litre \(\d+ \w+\)\s*low ₹55\/litre\s*cheapest/.test(vt), 'table: cheapest vendor first with avg / last / low: '+vt.match(/Vendor price comparison.*?💡/));
+  assert(/Gupta Store · 1 buy · 10 litre\s*avg ₹60\/litre.*\+7% · ₹40 extra/.test(vt) && /saved about ₹40 in 90 days/.test(vt), 'dearer vendor: +7%, ₹40 extra; saving tip');
   await E(p, `closeForm(); purchases = purchases.filter(function(x){ return x.vendor!=='Gupta Store'; }); savePurch(); openIngredientForm('milk');`);
   assert(/Only bought from Sharma Dairy in the last 90 days/.test(await p.textContent('#i_pa')) && !(await p.$('#i_pa .vcmp')), 'one vendor only: says there is nothing to compare');
   await E(p, 'closeForm(); openIngredientForm("salt")');
