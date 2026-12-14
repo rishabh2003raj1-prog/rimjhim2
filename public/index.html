@@ -153,6 +153,7 @@
   .dishoff{font-size:11.5px;color:var(--muted,#7a6f5f);margin-top:4px;line-height:1.35;} .dishon{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;color:#2E7D4F;border:1px solid #9FCFB0;border-radius:999px;padding:3px 10px;background:#fff;}
   .vcmp{display:flex;flex-direction:column;gap:6px;margin-top:4px;} .vcmprow{border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:#fff;}
   .vcmprow.best{border-color:#9FCFB0;background:#F2FAF4;} .vcmprow .vn{font-weight:600;font-size:13.5px;} .vcmprow .vp{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;margin-top:3px;}
+  .rolocked{opacity:.55;cursor:not-allowed;}
   .ccats{display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin-bottom:8px;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:4;background:var(--paper);}
   .ccats button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:9px 12px;font:inherit;font-size:13.5px;color:var(--ink);white-space:nowrap;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
@@ -922,6 +923,7 @@
         <div class="monthtot" id="staffTotalLbl"></div>
       </div>
       <div class="segctl recctl5" id="staffCtl">
+        <button data-s="mine">🙋 My duty</button>
         <button data-s="team" class="on">Team</button>
         <button data-s="roster">Roster</button>
         <button data-s="attendance">Attend.</button>
@@ -929,6 +931,7 @@
         <button data-s="salary">Salary</button>
         <button data-s="meals">Meals</button>
       </div>
+      <div id="mineView" class="reclist" style="display:none;"></div>
       <div id="teamView" class="reclist"></div>
       <div id="rosterView" class="reclist" style="display:none;"></div>
       <div id="attendView" class="reclist" style="display:none;"></div>
@@ -1786,13 +1789,26 @@ function isFullAccess(){ var a = myAccess(); return a==="owner" || a==="partner"
 function keyRule(key){ var p = (cloud.who && cloud.who.perms) || { "*":"rw" }; return p["*"] ? "rw" : (p[key] || null); }
 function canReadKey(key){ return !!keyRule(key); }
 function canWriteKey(key){ var r = keyRule(key); return !!r && RO_RULES.indexOf(r) < 0; }
+// Limited write rules: the server takes only one kind of change (a delivery of an approved order; ticking off one's
+// own task). Screens show the full add / edit tools only with canEditKey.
+var LIMITED_RULES = ["poappend","mytasks"];
+function canEditKey(key){ return canWriteKey(key) && LIMITED_RULES.indexOf(keyRule(key)) < 0; }
+// The staff member this login is (Staff → profile → App login), else the one with the same name.
+function myStaff(){
+  var w = cloud.who; if(!w || w.role!=="store") return null;
+  var lg = String(w.login||"").toLowerCase(), nm = String(w.name||"").trim().toLowerCase();
+  return staff.find(function(s){ return s && s.login && String(s.login).toLowerCase()===lg; }) ||
+         (nm ? staff.find(function(s){ return s && s.status!=="Left" && String(s.name||"").trim().toLowerCase()===nm; }) : null) || null;
+}
 function canSwitchStores(){ return isOwner() || (cloud.who && cloud.who.outlet==="*"); }
 var ACCESS_LABEL = { owner:"Owner", partner:"Partner", full:"Full access", manager:"Manager", chef:"Chef / kitchen", billing:"Billing / counter" };
 // Each role's screens. Anything not listed is hidden.
 var ROLE_SCREENS = {
-  manager: { nav:["dashboard","counter","kitchen","calendar","notes","staff","records"], rec:["sales","purchases","orders","expenses","fixed","customers","assets","zones","parking","store","tiffin","catering","hotels","vendors","menu","stock","cash","handover"], staff:["team","roster","attendance","tasks","meals"] },
-  chef:    { nav:["kitchen","notes","staff","records"], rec:["purchases","orders","menu","stock","assets","zones","vendors","tiffin","catering","hotels"], staff:["roster","attendance","tasks","meals"] },
-  billing: { nav:["counter","kitchen","notes","staff","records"], rec:["sales","orders","customers","cash","zones","parking","store","tiffin","catering","hotels"], staff:["roster","attendance","tasks"] }
+  manager: { nav:["dashboard","counter","kitchen","calendar","notes","staff","records"], rec:["sales","purchases","orders","expenses","fixed","customers","assets","zones","parking","store","tiffin","catering","hotels","vendors","menu","stock","cash","handover"], staff:["mine","team","roster","attendance","tasks","meals"] },
+  // Kitchen and counter staff see their own duty (shifts, tasks, attendance — read-only) and the team roster;
+  // marking attendance for others, the team list, salaries and tasks of others are for the manager / owner.
+  chef:    { nav:["kitchen","notes","staff","records"], rec:["purchases","orders","menu","stock","assets","zones","vendors","tiffin","catering","hotels"], staff:["mine","roster","meals"] },
+  billing: { nav:["counter","kitchen","notes","staff","records"], rec:["sales","orders","stock","customers","cash","zones","parking","store","tiffin","catering","hotels"], staff:["mine","roster"] }
 };
 // Owner's feature switches (Logins → What each role can use). The server sends this login's
 // { feature: on/off } as who.features and withholds the lists of features that are off.
@@ -1814,7 +1830,7 @@ var FEATURE_UI = [
   { id:"expenses",  i:"💸", t:"Expenses & bills", hi:"खर्च", d:"Expenses, rent, electricity, fixed bills", rec:["expenses","fixed"] },
   { id:"customers", i:"👥", t:"Customers & udhaar", hi:"ग्राहक और उधार", d:"Customer list, udhaar, customer app codes", rec:["customers"] },
   { id:"cash",      i:"💵", t:"Cash count & handover", hi:"कैश", d:"Day's cash count, cash with each person", rec:["cash","handover"] },
-  { id:"staff",     i:"🧑‍🍳", t:"Staff: team, roster, attendance, tasks", hi:"स्टाफ", d:"Who works when, attendance, tasks", staff:["team","roster","attendance","tasks"] },
+  { id:"staff",     i:"🧑‍🍳", t:"Staff: my duty, team, roster, attendance, tasks", hi:"स्टाफ", d:"Own shifts and tasks; for managers: who works when, attendance, tasks", staff:["mine","team","roster","attendance","tasks"] },
   { id:"meals",     i:"🍛", t:"Staff meals", hi:"स्टाफ खाना", d:"Meal plan for staff", staff:["meals"] },
   { id:"dashboard", i:"📊", t:"Dashboard & reports", hi:"डैशबोर्ड", d:"Today's numbers, alerts, PDF reports", nav:["dashboard"], ui:["reportsBtn"] },
   { id:"calendar",  i:"📅", t:"Calendar", hi:"कैलेंडर", d:"Day-by-day view", nav:["calendar"] },
@@ -1827,7 +1843,7 @@ var FEATURE_DEFAULTS_UI = {
   partner: FEATURE_UI.map(function(f){ return f.id; }),
   manager: ["billing","kitchen","menu","stock","purchases","orders","vendors","assets","zones","parking","store","tiffin","catering","hotels","expenses","customers","cash","staff","meals","dashboard","calendar","notes"],
   chef:    ["kitchen","menu","stock","purchases","orders","vendors","assets","zones","tiffin","catering","hotels","staff","meals","notes"],
-  billing: ["billing","kitchen","orders","customers","cash","zones","parking","store","tiffin","catering","hotels","staff","notes"]
+  billing: ["billing","kitchen","stock","orders","customers","cash","zones","parking","store","tiffin","catering","hotels","staff","notes"]
 };
 function myFeatures(){ return (cloud.who && cloud.who.features) || null; }
 function featOn(id){ var f = myFeatures(); return !f || f[id]!==false; }
@@ -1852,7 +1868,7 @@ function roleScreens(){
 // Lists each kind of note writes to, so a note this login can't file is refused clearly.
 var NOTE_TYPE_KEY = { sale:SALES_KEY, purchase:PURCH_KEY, purchaseBill:PURCH_KEY, investment:INVEST_KEY, expense:EXPENSE_KEY, staffmeal:SETTINGS_KEY,
                       attendance:ATTEND_KEY, udhaarpay:CREDPAY_KEY, loan:LOANS_KEY, billentry:SETTINGS_KEY, advance:EXPENSE_KEY, bill:SETTINGS_KEY };
-function canFileNoteType(t){ var k = NOTE_TYPE_KEY[t]; return !k || canWriteKey(k); }
+function canFileNoteType(t){ var k = NOTE_TYPE_KEY[t]; return !k || canEditKey(k); }
 function applyRoleUI(){
   var rs = roleScreens(), full = !rs;
   function toggle(sel, attr, allowed){
@@ -1865,6 +1881,7 @@ function applyRoleUI(){
   if(rs){ rs = { nav:rs.nav, staff:rs.staff, rec: rs.rec.filter(function(k){ return modOn[k]!==false; }) }; }
   else if(modOn[recSub]===false) switchRecordsSub("sales");
   toggle("#staffCtl button", "data-s", rs && rs.staff);
+  if(!rs){ var mb = document.querySelector('#staffCtl button[data-s="mine"]'); if(mb) mb.style.display = "none"; if(staffSub==="mine") switchStaffSub("team"); }
   var fullish = isFullAccess();
   ["backupBtn","reportsBtn"].forEach(function(id){ var e = document.getElementById(id); if(e) e.style.display = (((fullish || (id==="reportsBtn" && myAccess()==="manager")) && featOn(id==="backupBtn" ? "backup" : "dashboard"))) ? "" : "none"; });
   ["moneyPos","investSummary"].forEach(function(id){ var e = document.getElementById(id); if(e && e.parentNode) e.parentNode.style.display = (fullish && featOn("money")) ? "" : "none"; });
@@ -4555,7 +4572,7 @@ function renderPurchList(){
   var deliv = lines.filter(function(p){ return p.isDelivery; }).reduce(function(a,p){ return a+purchTotal(p); },0);
   var html = owedSummary() + recPeriodBar("purchase", "purchase");
   var cfu = null; try{ cfu = JSON.parse(localStorage.getItem("purch_catfix_undo_v1")||"null"); }catch(e){}
-  if(cfu && cfu.changed && Date.now() - (cfu.at||0) < 7*86400000 && canWriteKey(PURCH_KEY))
+  if(cfu && cfu.changed && Date.now() - (cfu.at||0) < 7*86400000 && canEditKey(PURCH_KEY))
     html += '<div class="backupnote">✔ '+cfu.changed.length+' old purchase'+(cfu.changed.length!==1?'s were':' was')+' moved out of “Other” into the right category. <a href="#" id="cf_undo">Undo</a></div>';
   html += recKpis([["Purchases", rupee(tot), "neg", groups.length+" bill"+(groups.length!==1?"s":"")],
                    ["Udhaar", rupee(credit), credit>0?"neg":"", "not paid yet"],
@@ -5150,7 +5167,7 @@ var BROAD_CATS = ["Other","","Grocery","Cafe use supplies"];
 // points to. Entries where someone picked the category by hand are never changed.
 var catFixRan = false;
 function fixOldPurchaseCats(){
-  if(catFixRan || !canWriteKey(PURCH_KEY) || !purchases.length) return 0;
+  if(catFixRan || !canEditKey(PURCH_KEY) || !purchases.length) return 0;
   catFixRan = true;
   var changed = [];
   purchases.forEach(function(p){
@@ -7180,6 +7197,7 @@ function openRetailDamage(){
 
 function renderStockView(){
   var el = document.getElementById("stockView");
+  if(el && !seesCosts() && !canEditKey(ING_KEY)){ renderStockSimple(el); return; }
   if(!el) return;
   var today = fmtDate(new Date());
   var mStart = today.slice(0,8)+"01";
@@ -7316,6 +7334,28 @@ function renderStockView(){
   document.getElementById("audit_add").addEventListener("click", function(){ openAuditForm(); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-ing]"), function(b){
     b.addEventListener("click", function(){ openIngredientForm(b.getAttribute("data-ing")); });
+  });
+  if(recSub==="stock") updateRecordsTotal();
+}
+
+// Counter staff: stock to look at — levels, low / out, days left, when last bought (no prices) — and a quick
+// purchase-order request for what is running low (it goes to the manager / owner for approval).
+function renderStockSimple(el){
+  var rows = ingredients.filter(function(i){ return i && i.name && i.type!==CAFE_USE_TYPE; }).map(function(i){ return { ing:i, si:stockInfo(i) }; })
+    .sort(function(a,b){ var o = { out:0, low:1, ok:2 }; return (o[a.si.status]-o[b.si.status]) || String(a.ing.name).localeCompare(String(b.ing.name)); });
+  var low = rows.filter(function(r){ return r.si.status!=="ok"; });
+  var html = '<div class="backupnote" style="margin-top:0;">Stock levels (view only). Running low? Ask for it — the manager / owner approves the order, then you receive it here when it arrives.</div>';
+  if(canWriteKey(POS_KEY)) html += '<button class="btn-big green" id="ss_req">📝 Ask for stock · सामान मंगाएँ'+(low.length ? ' ('+low.length+' running low)' : '')+'</button>';
+  if(!rows.length) html += '<div class="empty">No stock items yet.</div>';
+  html += rows.map(function(r){ var g = r.ing, si = r.si, h = purchaseHistory(g)[0];
+    var pill = si.status==="out" ? '<span class="pill bad">out</span>' : si.status==="low" ? '<span class="pill bad">low</span>' : '';
+    return '<div class="entry"><div style="flex:1;min-width:0;"><div class="who">'+esc(g.name)+(g.localName?' <span class="muted notr">'+esc(g.localName)+'</span>':'')+' '+pill+'</div>'+
+      '<div class="meta">min '+fmtQty(g.minStock||0)+' '+esc(g.unit)+(daysLeftText(si)?' · '+daysLeftText(si):'')+(h ? ' · last bought '+esc(fmtD(h.date))+(h.vendor?' ('+esc(h.vendor)+')':'') : '')+'</div></div>'+
+      '<div class="amt '+(si.status!=="ok"?"purch":"sale")+'">'+niceQty(Math.max(0, si.level), g.unit)+'</div></div>'; }).join("");
+  el.innerHTML = html;
+  var rq = document.getElementById("ss_req"); if(rq) rq.addEventListener("click", function(){
+    var lines = low.map(function(r){ return { id:uid(), ingredientId:r.ing.id, item:r.ing.name, qty: Math.max(1, Math.ceil(r.si.order||0)), unit:r.ing.unit, rate:"" }; });
+    openPoForm(null, lines.length ? { vendor: (low[0].ing.vendor||""), lines:lines } : null);
   });
   if(recSub==="stock") updateRecordsTotal();
 }
@@ -16919,14 +16959,59 @@ function openStaffMealForm(dateStr){
 function switchStaffSub(name){
   staffSub = name;
   Array.prototype.forEach.call(document.querySelectorAll("#staffCtl button"), function(b){ b.classList.toggle("on", b.getAttribute("data-s")===name); });
-  var ids = {team:"teamView", roster:"rosterView", attendance:"attendView", tasks:"tasksView", salary:"salaryView", meals:"mealsView"};
+  var ids = {mine:"mineView", team:"teamView", roster:"rosterView", attendance:"attendView", tasks:"tasksView", salary:"salaryView", meals:"mealsView"};
   Object.keys(ids).forEach(function(k){ document.getElementById(ids[k]).style.display = (k===name) ? "block" : "none"; });
-  var titles = {team:"Team", roster:"Shift roster", attendance:"Attendance", tasks:"Tasks", salary:"Salary", meals:"Staff meals"};
+  var titles = {mine:"My duty · मेरी ड्यूटी", team:"Team", roster:"Shift roster", attendance:"Attendance", tasks:"Tasks", salary:"Salary", meals:"Staff meals"};
   document.getElementById("staffTitle").textContent = titles[name];
   renderStaffSection();
 }
 
+// ---------- MY DUTY (counter / kitchen staff): own shifts, tasks, attendance — nothing to edit but ticking off tasks.
+function renderMyDuty(){
+  var el = document.getElementById("mineView"); if(!el) return;
+  var me = myStaff(), today = fmtDate(new Date());
+  if(!me){
+    el.innerHTML = '<div class="empty">This login is not linked to a staff member yet.<br>Owner / manager: Staff → Team → open the person → <b>App login</b> = <b>'+esc((cloud.who && cloud.who.login) || "")+'</b>.</div>';
+    return;
+  }
+  var row = function(l, v){ return '<div class="psrow"><span>'+l+'</span><b>'+v+'</b></div>'; };
+  var shiftOf = function(d){ return roster.filter(function(r){ return r.staffId===me.id && r.date===d; }).map(function(r){ var sh = shiftList().find(function(x){ return x.name===r.shift; }); return esc(r.shift)+(sh && sh.time ? ' <span class="muted">('+esc(sh.time)+')</span>' : ''); }).join(", "); };
+  var html = '<div class="card" style="margin-bottom:10px;"><h3>🙋 '+esc(me.name)+' <span class="muted">· '+esc(me.role||"")+'</span></h3>';
+  html += row('Today · आज', shiftOf(today) || '<span class="muted">no shift in the roster</span>');
+  if(dutyHoursText(me)) html += row('Duty hours', esc(dutyHoursText(me)));
+  if(me.weeklyOff) html += row('Weekly off', esc(me.weeklyOff));
+  var att = attendFor(today, me.id), cks = (typeof checkinsFor==="function") ? checkinsFor(today, me.id) : [];
+  html += row('Attendance today', (att ? esc(att.status) : '<span class="muted">not marked yet</span>')+(cks.length ? ' · '+cks.map(function(c){ return (c.kind==="out"?'🔴 out ':'🟢 in ')+esc(c.time||""); }).join(", ") : ''));
+  if(me.faceAt && canReadKey(STAFF_KEY)) html += '<button class="btn-additem" id="my_checkin" style="margin-top:6px;">🙂 Check in / out with my face · हाज़िरी</button>';
+  if(me.scope) html += '<div class="backupnote" style="margin:8px 0 0;"><b>My work · मेरा काम:</b> '+esc(me.scope)+'</div>';
+  html += '</div>';
+  // Next 7 days
+  html += '<div class="card" style="margin-bottom:10px;"><h3>📅 My shifts · next 7 days</h3>';
+  for(var i=0;i<7;i++){ var d = addDays(today, i), sh = shiftOf(d);
+    html += row(esc(parseDate(d).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}))+(i===0?' · today':''), sh || '<span class="muted">off / not set</span>'); }
+  html += '</div>';
+  // Tasks given to me
+  var mine = tasks.filter(function(t){ return t.staffId===me.id; });
+  var open = mine.filter(function(t){ return !t.done; }).sort(function(a,b){ return a.date.localeCompare(b.date); }), done = mine.filter(function(t){ return t.done; }).sort(function(a,b){ return (b.doneAt||b.date).localeCompare(a.doneAt||a.date); }).slice(0,5);
+  html += '<div class="card" style="margin-bottom:10px;"><h3>✅ My tasks · मेरे काम</h3>'+(open.length||done.length ? '' : '<div class="muted">No tasks given to you.</div>')+
+    open.concat(done).map(function(t){ var over = !t.done && t.date < today;
+      return '<div class="taskcard'+(t.done?' done':'')+'"><button class="taskcheck'+(t.done?' on':'')+'" data-mytask="'+esc(t.id)+'" aria-label="Done">'+(t.done?'✓':'')+'</button>'+
+        '<div class="taskbody"><div class="who">'+esc(t.title)+'</div><div class="meta'+(over?' warnline':'')+'">'+esc(fmtD(t.date))+(over?' · overdue':'')+(t.done && t.doneAt ? ' · done '+esc(fmtD(t.doneAt)) : '')+'</div></div></div>'; }).join("")+'</div>';
+  // My attendance this month (read-only)
+  var mk = today.slice(0,7), days = attendance.filter(function(a){ return a.staffId===me.id && a.date.slice(0,7)===mk; }), cnt = {};
+  days.forEach(function(a){ cnt[a.status] = (cnt[a.status]||0) + 1; });
+  html += '<div class="card"><h3>🗓️ My attendance · '+esc(monthLabel(mk))+'</h3>'+(days.length ? row('Marked', ATT_STATUS.filter(function(k){ return cnt[k]; }).map(function(k){ return k+' '+cnt[k]; }).join(' · ')) : '<div class="muted">Nothing marked this month yet.</div>')+
+    days.sort(function(a,b){ return b.date.localeCompare(a.date); }).slice(0,10).map(function(a){ return row(esc(fmtD(a.date)), esc(a.status)); }).join("")+
+    '<div class="backupnote" style="margin:6px 0 0;">Attendance is marked by the manager / owner or by face check-in. Something wrong? Tell your manager.</div></div>';
+  el.innerHTML = html;
+  var ci = document.getElementById("my_checkin"); if(ci) ci.addEventListener("click", function(){ faceCheckinFor(me.id); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-mytask]"), function(b){ b.addEventListener("click", function(){
+    var t = tasks.find(function(x){ return x.id===b.getAttribute("data-mytask"); }); if(!t || t.staffId!==me.id) return;
+    t.done = !t.done; t.doneAt = t.done ? fmtDate(new Date()) : null; saveTasks(); renderStaffSection(); }); });
+}
+
 function renderStaffSection(){
+  try{ renderMyDuty(); }catch(e){ console.error(e); }
   renderTeamView();
   renderRosterView();
   renderAttendView();
@@ -16958,6 +17043,17 @@ function dateStepper(idPrefix){
   return '<div class="datestep"><button id="'+idPrefix+'Prev">‹</button>'+
          '<div class="datestepmid"><b>'+d.toLocaleDateString("en-IN",{weekday:"long"})+'</b><span>'+d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})+'</span></div>'+
          '<button id="'+idPrefix+'Next">›</button></div>';
+}
+// A screen this login may only look at: every edit control is disabled (navigation, mode switches and face check-in
+// still work) and a note says who can change it. The server refuses such changes anyway.
+function lockEdits(el, who){
+  if(!el) return;
+  var nav = /(Prev|Next|Today|_face|_loc)$/;
+  Array.prototype.forEach.call(el.querySelectorAll("button, input, select, textarea"), function(c){
+    if(c.closest(".segctl") || nav.test(c.id||"") || c.hasAttribute("data-rm") || c.hasAttribute("data-am") || c.hasAttribute("data-ckv")) return;
+    c.disabled = true; c.classList.add("rolocked");
+  });
+  if(!el.querySelector(".ronote")){ var n = document.createElement("div"); n.className = "backupnote ronote"; n.textContent = "View only — "+(who||"the manager or owner")+" can change this."; el.insertBefore(n, el.firstChild); }
 }
 function wireDateStepper(idPrefix){
   var p = document.getElementById(idPrefix+"Prev"), n = document.getElementById(idPrefix+"Next");
@@ -17220,6 +17316,7 @@ function renderRosterView(){
       });
     });
   }
+  if(!canWriteKey(ROSTER_KEY)) lockEdits(el);
 }
 
 // Name and timing of each shift. Renaming a shift updates the roster and usual shifts.
@@ -17428,6 +17525,7 @@ function wireAttMonth(el){
       saveAttend(); renderStaffSection();
     });
   });
+  if(!canWriteKey(ATTEND_KEY)) lockEdits(el);
 }
 
 function renderAttendView(){
@@ -17455,6 +17553,7 @@ function renderAttendView(){
   el.innerHTML = html;
   wireDateStepper("att");
   wireAttMode(el);
+  if(!canWriteKey(ATTEND_KEY)) lockEdits(el);
   document.getElementById("att_face").addEventListener("click", openFaceCheckin);
   var alc = document.getElementById("att_loc"); if(alc) alc.addEventListener("click", openCafeLocation);
   Array.prototype.forEach.call(el.querySelectorAll("[data-ckv]"), function(b){ b.addEventListener("click", function(ev){ ev.stopPropagation(); openCheckinView(b.getAttribute("data-ckv")); }); });
@@ -17480,7 +17579,7 @@ function setAttendance(staffId, status, skipToggle){
 function renderTasksView(){
   var el = document.getElementById("tasksView");
   if(!el) return;
-  var html = '<button class="btn-save" id="taskAddBtn" style="width:100%;margin-bottom:14px;">+ Add task</button>';
+  var html = canEditKey(TASKS_KEY) ? '<button class="btn-save" id="taskAddBtn" style="width:100%;margin-bottom:14px;">+ Add task</button>' : '<div class="backupnote">Tasks are given by the manager / owner. Your own tasks are under <b>My duty</b>.</div>';
   var open = tasks.filter(function(t){ return !t.done; }).sort(function(a,b){ return a.date.localeCompare(b.date); });
   var done = tasks.filter(function(t){ return t.done; }).sort(function(a,b){ return b.date.localeCompare(a.date); }).slice(0,15);
 
@@ -17492,16 +17591,18 @@ function renderTasksView(){
     html += '<div class="daygroup">Recently done</div>' + done.map(taskRow).join("");
   }
   el.innerHTML = html;
-  document.getElementById("taskAddBtn").addEventListener("click", function(){ openTaskForm(null); });
+  var tab = document.getElementById("taskAddBtn"); if(tab) tab.addEventListener("click", function(){ openTaskForm(null); });
+  var meT = myStaff(), canAll = canEditKey(TASKS_KEY);
   Array.prototype.forEach.call(el.querySelectorAll("[data-toggle]"), function(b){
     b.addEventListener("click", function(ev){
       ev.stopPropagation();
       var t = tasks.find(function(x){ return x.id===b.getAttribute("data-toggle"); });
+      if(t && !canAll && !(meT && t.staffId===meT.id && canWriteKey(TASKS_KEY))) return;   // only your own task
       if(t){ t.done = !t.done; t.doneAt = t.done ? fmtDate(new Date()) : null; saveTasks(); renderStaffSection(); }
     });
   });
   Array.prototype.forEach.call(el.querySelectorAll("[data-task]"), function(b){
-    b.addEventListener("click", function(){ openTaskForm(b.getAttribute("data-task")); });
+    b.addEventListener("click", function(){ if(canAll) openTaskForm(b.getAttribute("data-task")); });
   });
 }
 
@@ -17557,6 +17658,8 @@ function openStaffForm(staffId){
   var sheet = document.getElementById("sheet");
   var html = '<h2 class="serif">'+(s?"Edit staff":"Add staff member")+'</h2>';
   html += '<div class="field"><label>Name</label><input type="text" id="s_name" placeholder="Full name" value="'+esc(s?s.name:"")+'"></div>';
+  html += '<div class="field"><label>App login (if they use the app) · ऐप लॉगिन</label><input type="text" id="s_login" autocapitalize="none" placeholder="e.g. raju-counter — the login ID they sign in with" value="'+esc(s&&s.login||"")+'">'+
+    '<div class="backupnote" style="margin:4px 0 0;">Links their login to this profile: they see their own shifts, tasks and attendance under Staff → My duty.</div></div>';
   html += '<div class="field two"><div><label>Mobile number</label><input type="text" inputmode="tel" id="s_phone" value="'+esc(s?s.phone:"")+'"></div><div class="two" style="display:flex;gap:6px;"><div style="flex:1;"><label>Age</label><input type="number" inputmode="numeric" id="s_age" value="'+esc(s ? (staffAge(s)||"") : "")+'"></div><div style="flex:1.4;"><label>Date of birth</label><input type="date" id="s_dob" value="'+esc(s&&s.dob||"")+'"></div></div></div>';
   html += '<div class="field"><label>Address</label><textarea id="s_addr" rows="2" placeholder="House, street, village / city, PIN">'+esc(s&&s.address||"")+'</textarea></div>';
   html += '<div class="field two"><div><label>ID proof</label><select id="s_idtype">'+STAFF_ID_TYPES.map(function(t){ return '<option'+(s&&s.idType===t?' selected':'')+'>'+t+'</option>'; }).join("")+'</select></div><div><label>ID number</label><input type="text" id="s_idno" autocomplete="off" value="'+esc(s&&s.idNo||"")+'"></div></div>';
@@ -17626,6 +17729,8 @@ function openStaffForm(staffId){
     errEl.style.display = "none";
     var name = document.getElementById("s_name").value.trim();
     if(!name){ errEl.textContent = "Enter a name."; errEl.style.display="block"; return; }
+    var lgV = (document.getElementById("s_login").value||"").trim().toLowerCase();
+    if(lgV && staff.some(function(o){ return o.login===lgV && (!s || o.id!==s.id); })){ errEl.textContent = "That app login is already linked to "+(staff.find(function(o){ return o.login===lgV; }).name)+"."; errEl.style.display="block"; return; }
     var sal = parseFloat(document.getElementById("s_salary").value);
     if(!isFullAccess()) sal = s ? (+s.salary||0) : 0;   // pay is set by the owner; the server keeps it anyway
     if(isNaN(sal) || sal<0){ errEl.textContent = "Enter the monthly salary."; errEl.style.display="block"; return; }
@@ -17651,7 +17756,7 @@ function openStaffForm(staffId){
                 address:document.getElementById("s_addr").value.trim(), dob:document.getElementById("s_dob").value,
                 age: parseInt(document.getElementById("s_age").value,10) || "", idType:idT, idNo: idT==="Aadhaar" ? idN.replace(/\D/g,"").replace(/(\d{4})(?=\d)/g,"$1 ") : idN,
                 joinTime:document.getElementById("s_jtime").value, dutyFrom:dfrom, dutyTo:dto, weeklyOff:document.getElementById("s_woff").value,
-                scope:document.getElementById("s_scope").value.trim(), lockIn: parseInt(document.getElementById("s_lockin").value,10) || "", noticeDays: parseInt(document.getElementById("s_notice").value,10) || "",
+                scope:document.getElementById("s_scope").value.trim(), login:(document.getElementById("s_login").value||"").trim().toLowerCase(), lockIn: parseInt(document.getElementById("s_lockin").value,10) || "", noticeDays: parseInt(document.getElementById("s_notice").value,10) || "",
                 bonus: parseFloat(document.getElementById("s_bonus").value) || "", bonusNote: document.getElementById("s_bonusnote").value.trim(),
                 paidLeave: document.getElementById("s_pleave").value==="" ? "" : Math.max(0, parseFloat(document.getElementById("s_pleave").value)||0) };
     if(rec.dob) rec.ageAt = fmtDate(new Date()); else if(rec.age) rec.ageAt = fmtDate(new Date());
@@ -19109,7 +19214,7 @@ function openAddChooser(){
     {t:"expense", label:"Expense", cls:"expense"}
   ];
   var tkey = { sale:SALES_KEY, purchase:PURCH_KEY, investment:INVEST_KEY, expense:EXPENSE_KEY, tally:SALES_KEY };
-  opts = opts.filter(function(o){ return o.t==="report" ? (isFullAccess() || myAccess()==="manager") : (!tkey[o.t] || canWriteKey(tkey[o.t])); });
+  opts = opts.filter(function(o){ return o.t==="report" ? (isFullAccess() || myAccess()==="manager") : (!tkey[o.t] || canEditKey(tkey[o.t])); });
   var html = '<h2 class="serif">Add entry</h2><div class="chooserow">'+opts.map(function(o){
     return '<button class="chooseopt '+o.cls+'" data-t="'+o.t+'">'+o.label+'</button>';
   }).join("")+'</div><div class="sheetbtns" style="margin-top:14px;"><button class="btn-cancel" id="ch_cancel" style="flex:1;">Cancel</button></div>';

@@ -288,9 +288,24 @@ Every person can have their own login with a **role** (Outlets → Logins & role
 | Owner (PIN) | Everything, every store, logins, backups |
 | Partner | Everything, for one store or **all stores**; activity log and backups; can't manage logins |
 | Manager | Sales, purchases, expenses (salary payments shown without names), bills, customers, stock, menu, assets, vendors, cash count & handover, staff (no pay), roster, attendance, tasks, meals |
-| Chef / kitchen | Menu & recipes, stock, purchases (adds), assets, vendors (view), staff names, roster, attendance, tasks, staff meals |
-| Billing / counter | Adds sales, customers, udhaar payments; last two days only; **blind cash count** (expected amount not shown) |
+| Chef / kitchen | Menu & recipes, stock, purchases (adds), purchase orders, assets, vendors (view), **My duty**, team roster (view), staff meals |
+| Billing / counter | **Counter** (adds sales, customers, udhaar payments; last two days only), **blind cash count** (expected amount not shown), **Stock — view only** (levels, low / out, days left, last bought; no prices), **purchase orders** (ask for stock → manager / owner approves → receive the delivery), **My duty**, team roster (view), zones / cleaning checks, notes |
 | Full access | Older store logins, as before; pick a role to limit them |
+
+**Counter and kitchen staff** (industry practice: they run the counter / kitchen, they don't manage people or money):
+- **Staff → 🙋 My duty**: their own shift today and the next 7 days, duty hours, weekly off, scope of work, today's
+  attendance and face check-ins, **their own tasks** (tick them off — the server saves only that, and who did it), and
+  their attendance this month — **read-only** ("tell your manager" if wrong). Link a login to a person in Staff → Team
+  → profile → **App login**; without it the app matches the login's name.
+- **Attendance, roster and tasks of others are view-only** for them: every edit control is disabled with a "View only"
+  note (the server refuses such changes anyway). No "+ Add task".
+- **Purchases only through an approved order**: billing can't enter a purchase by itself. It asks for stock (Stock →
+  📝 Ask for stock fills a purchase order with what is running low), the manager (within the approval limit) or owner
+  approves and places it, and billing **receives** the delivery — the server accepts a purchase from billing only as
+  the delivery of an order that was approved and ordered (`poappend`). Billing reads purchases without prices.
+- The **Manager** runs the outlet: team, roster, attendance, tasks, purchases, expenses, stock, cash, approvals up to
+  the limit; no partner money, loans, bank, salaries or backups. **Partner**: everything for their store(s) except
+  managing logins. **Owner**: everything. The owner can still switch features per role (Logins → What each role can use).
 
 How it is enforced (server, `src/worker.js`, `POLICY`): each list has a rule per role. The server only sends a
 login what its rule allows (whole lists hidden, records filtered, pay fields and bank balance removed, salary

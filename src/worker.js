@@ -168,7 +168,9 @@ const ACCESS_LEVELS = ["partner", "manager", "chef", "billing", "full"];
 const FULL_ACCESS = { owner: true, partner: true, full: true };
 // Pay details are hidden from staff logins.
 const PAY_FIELDS = ["salary", "bonus", "bonusNote", "paidLeave", "salaryHistory", "salaryMonths", "houseRent", "foodAllowance", "travelAllowance", "foodBasis", "travelBasis", "allowHistory", "allowMonths", "upi", "rentMode", "rentMonths"];
-const STAFF_PUBLIC = ["id", "name", "role", "roles", "defaultShift", "status", "joinDate", "leftDate", "faceAt", "dutyFrom", "dutyTo", "weeklyOff"];
+const STAFF_PUBLIC = ["id", "name", "role", "roles", "defaultShift", "status", "joinDate", "leftDate", "faceAt", "dutyFrom", "dutyTo", "weeklyOff", "login", "scope"];
+// What counter staff may see of a purchase: enough for stock levels, never the price or who paid.
+const PURCHASE_PUBLIC = ["id", "billId", "date", "vendor", "item", "category", "qty", "unit", "poId", "isDelivery", "purchasedBy", "by"];
 const SETTINGS_PRIVATE = ["bankBalance", "bankDate", "bankReviewed"];
 // Readable by the manager but only the owner / partners can change them.
 const SETTINGS_OWNER = ["poManagerLimit"];
@@ -179,7 +181,8 @@ const CASH_BILL_TYPES = ["counter", "atm", "taken"];
 // key -> { manager, chef, billing } rule. No rule = not visible.
 const POLICY = {
   sales_v1:          { manager: "rw", billing: "append2" },
-  purchases_v1:      { manager: "rw", chef: "append" },
+  // Billing: only the deliveries of approved purchase orders they receive (no free purchases); prices hidden.
+  purchases_v1:      { manager: "rw", chef: "append", billing: "poappend" },
   bills_v1:          { manager: "rw", chef: "append" },
   notes_v1:          { manager: "own", chef: "own", billing: "own" },
   expenses_v1:       { manager: "expenses" },
@@ -187,10 +190,11 @@ const POLICY = {
   menu_v1:           { manager: "rw", chef: "rw", billing: "r" },
   ingredients_v1:    { manager: "rw", chef: "rw", billing: "r" },
   dishlog_v1:        { manager: "rw", chef: "rw", billing: "append2" },
-  wastage_v1:        { manager: "rw", chef: "rw" },
-  prepbatches_v1:    { manager: "rw", chef: "rw" },
-  stockaudits_v1:    { manager: "rw", chef: "rw" },
-  cafeuse_v1:        { manager: "rw", chef: "rw" },
+  // Billing sees stock (read-only): these are needed to work out the levels.
+  wastage_v1:        { manager: "rw", chef: "rw", billing: "r" },
+  prepbatches_v1:    { manager: "rw", chef: "rw", billing: "r" },
+  stockaudits_v1:    { manager: "rw", chef: "rw", billing: "r" },
+  cafeuse_v1:        { manager: "rw", chef: "rw", billing: "r" },
   retail_v1:         { manager: "rw", chef: "r", billing: "r" },
   retailsales_v1:    { manager: "rw", billing: "append2" },
   customers_v1:      { manager: "rw", billing: "append" },
@@ -204,7 +208,8 @@ const POLICY = {
   staff_v1:          { manager: "staff", chef: "staffpub", billing: "staffpub" },
   roster_v1:         { manager: "rw", chef: "r", billing: "r" },
   attendance_v1:     { manager: "rw", chef: "r", billing: "r" },
-  tasks_v1:          { manager: "rw", chef: "r", billing: "r" },
+  // Staff tick off their own tasks (assigned to the staff member linked to their login); nothing else.
+  tasks_v1:          { manager: "rw", chef: "mytasks", billing: "mytasks" },
   conduct_v1:        { manager: "rw" },
   settings_v1:       { manager: "settings", chef: "settingspub", billing: "settingspub" },
   checks_v1:         { manager: "rw", chef: "append2", billing: "append2" },
@@ -237,7 +242,7 @@ const FEATURES = {
   menu:      { from: "chef", keys: ["menu_v1", "ingredients_v1"] },
   stock:     { from: "chef", keys: ["ingredients_v1", "stockaudits_v1", "cafeuse_v1", "retail_v1", "wastage_v1"] },
   purchases: { from: "chef", keys: ["purchases_v1", "bills_v1", "vendors_v1"] },
-  orders:    { from: "chef", keys: ["pos_v1"] },
+  orders:    { from: "chef", keys: ["pos_v1", "purchases_v1"] },
   vendors:   { from: "manager", keys: ["vendors_v1"] },
   assets:    { from: "manager", keys: ["assets_v1", "checks_v1"] },
   zones:     { from: "manager", keys: ["checks_v1"] },
@@ -263,7 +268,7 @@ const FEATURE_DEFAULTS = {
   partner: Object.keys(FEATURES),
   manager: ["billing", "kitchen", "menu", "stock", "purchases", "orders", "vendors", "assets", "zones", "parking", "store", "tiffin", "catering", "hotels", "expenses", "customers", "cash", "staff", "meals", "dashboard", "calendar", "notes"],
   chef:    ["kitchen", "menu", "stock", "purchases", "orders", "vendors", "assets", "zones", "tiffin", "catering", "hotels", "staff", "meals", "notes"],
-  billing: ["billing", "kitchen", "orders", "customers", "cash", "zones", "parking", "store", "tiffin", "catering", "hotels", "staff", "notes"]
+  billing: ["billing", "kitchen", "stock", "orders", "customers", "cash", "zones", "parking", "store", "tiffin", "catering", "hotels", "staff", "notes"]
 };
 const KEY_FEATURES = {};
 Object.keys(FEATURES).forEach((f) => FEATURES[f].keys.forEach((k) => { (KEY_FEATURES[k] = KEY_FEATURES[k] || []).push(f); }));
@@ -335,6 +340,8 @@ function readView(rule, value, who) {
     case "expenses": return arr(value).map((x) => (x && STAFF_PAY_CATS.indexOf(x.category) >= 0 && x.by !== who.login) ? redactPay(x) : x);
     case "staff": return arr(value).map((x) => omit(x, PAY_FIELDS));
     case "staffpub": return arr(value).map((x) => pick(x, STAFF_PUBLIC));
+    case "poappend": return arr(value).map((x) => pick(x, PURCHASE_PUBLIC));
+    case "mytasks": return value;
     case "settings": return omit(value, SETTINGS_PRIVATE);
     case "settingspub": return pick(value, SETTINGS_PUBLIC);
     case "cashmgr": return arr(value).filter((m) => m && CASH_MGR_TYPES.indexOf(m.type) >= 0);
@@ -401,6 +408,26 @@ async function poWrite(env, outlet, cur, sent, who) {
     if (r && typeof r === "object" && !seen.has(id)) out.push(Object.assign(omit(r, PO_STAMP), { status: "requested", by: who.login }));
   });
   return { value: out };
+}
+// Counter staff receiving goods: a purchase may be added only as the delivery of a purchase order that was approved
+// and ordered (its poId); existing purchases are never changed. Prices come from the bill they type in.
+async function poAppendWrite(env, outlet, cur, sent, who) {
+  const pos = arr((await readOne(env, outlet, "pos_v1")).value), old = idMap(cur);
+  const okPo = (id) => pos.some((o) => o && String(o.id) === String(id) && ["ordered", "partial", "received"].indexOf(o.status) >= 0);
+  const added = arr(sent).filter((r) => r && typeof r === "object" && !old.has(String(r.id)) && r.poId && okPo(r.poId) && +r.qty > 0)
+    .map((r) => Object.assign(pick(r, PURCHASE_PUBLIC.concat(["rate", "gst", "mode", "paidBy"])), { by: who.login }));
+  return arr(cur).concat(added);
+}
+// Staff may tick off (or un-tick) only tasks given to the staff member linked to their login.
+async function myTasksWrite(env, outlet, cur, sent, who) {
+  const staff = arr((await readOne(env, outlet, "staff_v1")).value), me = staff.find((s) => s && s.login && String(s.login).toLowerCase() === String(who.login).toLowerCase());
+  const sentMap = idMap(sent);
+  const value = arr(cur).map((t) => {
+    const r = sentMap.get(String(t && t.id));
+    if (!r || !me || t.staffId !== me.id) return t;
+    return Object.assign({}, t, { done: !!r.done, doneAt: r.done ? (r.doneAt || istDay(0)) : null, doneBy: r.done ? (who.name || who.login) : null });
+  });
+  return { value };
 }
 function mergeWrite(rule, cur, sent, who) {
   const stamp = (r) => (r && typeof r === "object" && !r.by) ? Object.assign({}, r, { by: who.login }) : r;
@@ -884,6 +911,12 @@ async function handleData(req, env, url, path, who) {
       const pw = await poWrite(env, outlet, cur.value, sent, who);
       if (pw.error) return json({ error: pw.error, readOnly: true }, 403);
       value = pw.value;
+    } else if (rule === "poappend") {
+      value = await poAppendWrite(env, outlet, cur.value, sent, who);
+    } else if (rule === "mytasks") {
+      const tw = await myTasksWrite(env, outlet, cur.value, sent, who);
+      if (tw.error) return json({ error: tw.error, readOnly: true }, 403);
+      value = tw.value;
     } else if (!isFull(who)) {
       const mw = mergeWrite(rule, cur.value, sent, who);
       if (mw.error) return json({ error: mw.error, readOnly: true }, 403);
