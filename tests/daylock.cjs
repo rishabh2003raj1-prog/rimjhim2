@@ -46,9 +46,12 @@ function raw(method, path, body, cookie){ return new Promise(res => { const rq =
   const P = await (await b.newContext({ viewport:{width:400,height:850} })).newPage(); P.on('pageerror', e => errs.push(e.message));
   await P.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await P.goto('http://127.0.0.1:8787/'); await P.waitForSelector('#loginBg.on');
-  await signIn(P, 'station-road', 'station123'); await P.waitForTimeout(1500);
+  await signIn(P, 'station-road', 'station123');
+  // Opening another store reloads the app once: wait until it is on the store, signed in (CI machines are slower).
+  await P.waitForFunction(() => window.__ev && !document.querySelector('#loginBg.on') && window.__ev('OUTLET.id') === 'o-station' && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||''), null, { timeout:30000 }).catch(()=>{});
+  await P.waitForTimeout(500);
   assert(!(await loginShown(P)) && await E(P, 'OUTLET.id') === 'o-station', 'store login: one prompt, opens its store');
-  await P.reload(); await P.waitForTimeout(1800);
+  await P.reload(); await P.waitForFunction(() => window.__ev && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||''), null, { timeout:30000 }).catch(()=>{}); await P.waitForTimeout(500);
   assert(!(await loginShown(P)), 'store phone reopen: no prompt');
   // after 4 AM (simulated): asks again on return
   await E(P, `localStorage.setItem('session_exp_v1', String(Date.now()-1000))`);
