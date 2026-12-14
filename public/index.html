@@ -5601,7 +5601,9 @@ function purchasesOf(ingredient){
 function itemWordsRaw(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g," ").trim().split(/\s+/).filter(Boolean).map(function(w){ return w.length>3 ? w.replace(/(es|s)$/,"") : w; }); }
 function purchaseMatches(p, ingredient){
   var iw = itemWords(ingredient.name), pw = itemWords(p && p.item); if(!iw.length || !pw.length) return false;
-  return iw.join(" ")===pw.join(" ") || pw.indexOf(iw[0]) >= 0;
+  // Every word of the item's name must be in the purchase ("Amul Milk 1L" is Milk), not just the first one —
+  // otherwise buying "Coconut" would count as "Coconut Chutney", and "Green Peas" as "Green Chilli".
+  return iw.join(" ")===pw.join(" ") || iw.every(function(w){ return pw.indexOf(w) >= 0; });
 }
 function latestRate(ingredient){
   var matches = purchasesOf(ingredient).filter(function(p){ return +p.rate>0; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
@@ -7264,6 +7266,7 @@ function renderStockView(){
     html += '<div class="addrow"><button class="sale" id="use_add">Log usage</button><button class="expense" id="ing_add2">+ Add cafe-use item</button></div>';
   }
   html += '<div class="addrow"><button class="purch" id="waste_add">Log wastage</button><button class="invest" id="prep_add">Log cooking batch</button></div>';
+  html += '<button class="btn-additem" id="batch_an" style="margin-bottom:10px;">🍲 Batch analysis — chutney, sambhar, batter, masala…</button>';
   html += '<div class="addrow"><button class="sale" id="audit_add">Physical stock count</button><button class="expense" id="ing_add">+ Ingredient</button></div>';
 
   var list = ingredients.filter(function(i){
@@ -7307,6 +7310,7 @@ function renderStockView(){
   var ia2 = document.getElementById("ing_add2"); if(ia2) ia2.addEventListener("click", function(){ openIngredientForm(null, CAFE_USE_TYPE); });
   document.getElementById("waste_add").addEventListener("click", function(){ openWastageForm(); });
   document.getElementById("prep_add").addEventListener("click", function(){ openPrepForm(); });
+  document.getElementById("batch_an").addEventListener("click", openBatchAnalysis);
   document.getElementById("audit_add").addEventListener("click", function(){ openAuditForm(); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-ing]"), function(b){
     b.addEventListener("click", function(){ openIngredientForm(b.getAttribute("data-ing")); });
@@ -7381,6 +7385,95 @@ function purchaseAnalysisCard(ing){
     return '<div class="psrow"><span>'+esc(fmtD(h.date))+' · '+fmtQty(h.qty)+' '+esc(h.unit)+(h.vendor?' · '+esc(h.vendor):'')+'</span><b>'+rupeeFine(h.rate)+'/'+esc(h.unit||"unit")+tr+'</b></div>'; }).join("")+
     (a.all.length>8 ? '<div class="muted" style="font-size:12px;margin-top:4px;">and '+(a.all.length-8)+' earlier</div>' : '');
   return html+'</div>';
+}
+
+// ---------- BATCH ANALYSIS (cooked / prepared items: chutney, sambhar, dosa batter, aloo masala, gravy…) ----------
+// From the cooking batches logged (Stock → Log cooking batch): what was made, what it cost at today's rates, how much
+// was used and wasted, how long a batch lasts, and the usual raw material per unit made.
+function cookedItems(){ return ingredients.filter(function(i){ return (i.type||"")==="Cooked / prepared"; }); }
+function batchCost(b){
+  var cost = 0, known = true;
+  (b.inputs||[]).forEach(function(i){ var g = ingById(i.ingredientId), c = g ? costPerUnit(g, 1) : { cost:null };
+    if(c.cost===null){ known = false; return; } cost += c.cost * (+i.qty||0); });
+  return { cost: r2(cost), known: known };
+}
+function batchAnalysis(ing, days){
+  days = days || 30;
+  var today = fmtDate(new Date()), from = addDays(today, -days);
+  var all = prepBatches.filter(function(b){ return b.outputId===ing.id && (+b.outputQty||0) > 0; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var rows = all.map(function(b, i){
+    var c = batchCost(b), nx = all[i-1];   // the next (newer) batch
+    return { b:b, date:b.date, qty:+b.outputQty, cost:c.known ? c.cost : null, perUnit: c.known ? c.cost/(+b.outputQty) : null,
+             lasted: nx ? Math.round((parseDate(nx.date) - parseDate(b.date))/86400000) : null };
+  });
+  var inWin = rows.filter(function(r){ return r.date >= from; });
+  var out = { all:rows, days:days, count:inWin.length, last:rows[0]||null };
+  out.made = inWin.reduce(function(a,r){ return a+r.qty; },0);
+  out.avgSize = inWin.length ? out.made/inWin.length : null;
+  var costed = inWin.filter(function(r){ return r.cost!==null; });
+  out.spent = r2(costed.reduce(function(a,r){ return a+r.cost; },0));
+  out.avgCost = costed.length ? out.spent/costed.length : null;
+  var cq = costed.reduce(function(a,r){ return a+r.qty; },0);
+  out.perUnit = cq>0 ? out.spent/cq : null;
+  out.used = consumedQty(ing.id, from, today) + prepBatches.reduce(function(a,b){ return a + (b.date>=from ? (b.inputs||[]).reduce(function(x,i){ return x + (i.ingredientId===ing.id ? (+i.qty||0) : 0); },0) : 0); },0);
+  out.wasted = wastedQty(ing.id, from, today);
+  out.wastePct = out.made>0 ? out.wasted/out.made*100 : null;
+  var gaps = inWin.filter(function(r){ return r.lasted!==null; }).map(function(r){ return r.lasted; });
+  out.everyDays = gaps.length ? Math.round(gaps.reduce(function(a,g){ return a+g; },0)/gaps.length*10)/10 : null;
+  out.level = stockLevel(ing.id); out.use = avgDailyUse(ing.id);
+  out.daysLeft = out.use ? out.level/out.use : null;
+  out.daysSince = out.last ? Math.round((parseDate(today) - parseDate(out.last.date))/86400000) : null;
+  var keep = +ing.shelfDays>0 ? +ing.shelfDays : null;
+  out.makeEvery = keep && out.everyDays ? Math.min(keep, out.everyDays) : (keep || out.everyDays || 1);
+  out.suggest = out.use ? Math.ceil(out.use * out.makeEvery) : null;
+  // Raw material per unit made: usual (all batches in the window) vs the latest batch
+  var per = {}, cnt = {};
+  inWin.forEach(function(r){ (r.b.inputs||[]).forEach(function(i){ per[i.ingredientId] = (per[i.ingredientId]||0) + (+i.qty||0)/r.qty; cnt[i.ingredientId] = (cnt[i.ingredientId]||0) + 1; }); });
+  out.inputs = Object.keys(per).map(function(id){
+    var usual = per[id]/cnt[id], g = ingById(id), lastIn = out.last ? (out.last.b.inputs||[]).find(function(i){ return i.ingredientId===id; }) : null;
+    var lastPer = lastIn && out.last ? (+lastIn.qty||0)/out.last.qty : null;
+    return { ing:g, id:id, usual:usual, last:lastPer, off: (lastPer!==null && usual>0 && cnt[id]>1) ? (lastPer-usual)/usual*100 : null };
+  }).filter(function(x){ return x.ing; });
+  return out;
+}
+function batchAnalysisCard(ing){
+  var a = batchAnalysis(ing, 30), u = ing.unit;
+  var html = '<div class="card" style="margin-bottom:12px;" id="i_ba"><h3>🍲 Batch analysis <span class="muted">· last '+a.days+' days</span></h3>';
+  if(!a.last) return html+'<div class="backupnote" style="margin:0;">No batches logged yet. Use <b>Log cooking batch</b> in Stock each time '+esc(ing.name)+' is made.</div></div>';
+  var row = function(l, v){ return '<div class="psrow"><span>'+l+'</span><b>'+v+'</b></div>'; };
+  html += row('Last batch', esc(fmtD(a.last.date))+' · '+niceQty(a.last.qty, u)+(a.daysSince!==null ? ' <span class="muted">('+(a.daysSince===0?'today':a.daysSince===1?'yesterday':a.daysSince+' days ago')+')</span>' : ''));
+  html += row('Batches made', a.count+' · '+niceQty(a.made, u)+(a.avgSize ? ' <span class="muted">(about '+niceQty(a.avgSize, u)+' each)</span>' : ''));
+  if(a.avgCost!==null) html += row('Cost of a batch', rupee(a.avgCost)+(a.perUnit!==null ? ' <span class="muted">· '+perPrice(ing, a.perUnit)+'</span>' : ''));
+  else html += row('Cost of a batch', '<span class="muted">some raw items have no price yet</span>');
+  html += row('Used · wasted', niceQty(a.used, u)+' · <span class="'+(a.wastePct>10?'bad':'')+'">'+niceQty(a.wasted, u)+(a.wastePct!==null && a.wasted>0 ? ' ('+Math.round(a.wastePct)+'% of what was made)' : '')+'</span>');
+  if(a.everyDays!==null) html += row('A batch lasts', 'about '+fmtQty(a.everyDays)+' day'+(a.everyDays!==1?'s':''));
+  html += row('In stock now', niceQty(Math.max(0, a.level), u)+(a.daysLeft!==null ? ' <span class="muted">· '+(a.daysLeft<1 ? 'less than a day' : 'about '+Math.floor(a.daysLeft)+' day'+(Math.floor(a.daysLeft)!==1?'s':''))+'</span>' : ''));
+  if(a.suggest) html += '<div class="backupnote" style="margin:4px 0;">💡 Uses about <b>'+niceQty(a.use, u)+'</b> a day — a batch of about <b>'+niceQty(a.suggest, u)+'</b> covers '+fmtQty(a.makeEvery)+' day'+(a.makeEvery!==1?'s':'')+(+ing.shelfDays>0?' (keeps '+ing.shelfDays+' days)':'')+'.'+(a.wastePct>10 ? ' Waste is high — make smaller batches.' : '')+'</div>';
+  if(a.inputs.length){
+    html += '<div class="dgroup" style="margin-top:8px;">Raw material for 1 '+esc(priceBasis(ing).u)+' made</div>'+a.inputs.map(function(x){
+      var k = priceBasis(ing).k, warn = x.off!==null && Math.abs(x.off) >= 10;
+      return '<div class="psrow"><span>'+esc(x.ing.name)+'</span><b>usual '+niceQty(x.usual*k, x.ing.unit)+(x.last!==null && warn ? ' · <span class="bad">last '+niceQty(x.last*k, x.ing.unit)+' ('+(x.off>0?'+':'−')+Math.abs(Math.round(x.off))+'%)</span>' : '')+'</b></div>'; }).join("");
+  }
+  html += '<div class="dgroup" style="margin-top:8px;">Batches</div>'+a.all.slice(0, 8).map(function(r){
+    return '<div class="psrow"><span>'+esc(fmtD(r.date))+' · '+niceQty(r.qty, u)+(r.lasted!==null ? ' <span class="muted">· lasted '+r.lasted+' d</span>' : '')+'</span><b>'+(r.cost!==null ? rupee(r.cost)+' <span class="muted">('+perPrice(ing, r.perUnit)+')</span>' : '—')+'</b></div>'; }).join("")+
+    (a.all.length>8 ? '<div class="muted" style="font-size:12px;margin-top:4px;">and '+(a.all.length-8)+' earlier</div>' : '');
+  return html+'</div>';
+}
+function openBatchAnalysis(){
+  var items = cookedItems(), sheet = document.getElementById("sheet");
+  var html = '<h2 class="serif">🍲 Batch analysis</h2><div class="backupnote">Everything you cook and keep — chutney, sambhar, dosa batter, aloo masala, gravy, bhaji… Last 30 days, from the cooking batches logged. Tap one for its batches and raw material.</div>';
+  if(!items.length) html += '<div class="empty">No prepared items yet. In Stock, add an item (e.g. “Coconut chutney”) and set its type to <b>Cooked / prepared</b>; then use <b>Log cooking batch</b> each time it is made, and put it in the recipes of the dishes that use it.</div>';
+  html += items.map(function(g){ var a = batchAnalysis(g, 30), u = g.unit;
+    var warn = (a.wastePct>10) || a.inputs.some(function(x){ return x.off!==null && Math.abs(x.off)>=10; });
+    return '<div class="entry" data-bai="'+esc(g.id)+'" style="cursor:pointer;"><div style="flex:1;min-width:0;"><div class="who">'+esc(g.name)+(warn?' <span class="pill bad">check</span>':'')+'</div>'+
+      '<div class="meta">'+(a.last ? a.count+' batch'+(a.count!==1?'es':'')+' · '+niceQty(a.made, u)+(a.avgCost!==null?' · '+rupee(a.avgCost)+'/batch':'')+(a.perUnit!==null?' · '+perPrice(g, a.perUnit):'') : 'no batches logged yet')+'</div>'+
+      (a.last ? '<div class="meta">last '+esc(fmtD(a.last.date))+(a.everyDays!==null?' · lasts ~'+fmtQty(a.everyDays)+' d':'')+(a.wasted>0?' · <span class="'+(a.wastePct>10?'bad':'')+'">'+Math.round(a.wastePct)+'% wasted</span>':'')+(a.suggest?' · next batch ~'+niceQty(a.suggest, u):'')+'</div>' : '')+
+      '</div><div class="amt sale">'+niceQty(Math.max(0, a.level), u)+'</div></div>'; }).join("");
+  html += '<div class="sheetbtns"><button class="btn-cancel" id="ba_close">Close</button>'+(canWriteKey(PREP_KEY) && items.length ? '<button class="btn-save" id="ba_log">+ Log cooking batch</button>' : '')+'</div>';
+  sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on"); sheet.scrollTop = 0;
+  document.getElementById("ba_close").addEventListener("click", closeForm);
+  var lg = document.getElementById("ba_log"); if(lg) lg.addEventListener("click", function(){ openPrepForm(); });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-bai]"), function(r){ r.addEventListener("click", function(){ openIngredientForm(r.getAttribute("data-bai")); }); });
 }
 
 // ---------- SMART STOCK ----------
@@ -9498,7 +9591,7 @@ function openPrepForm(){
   html += '<div class="field two"><div><label>Date</label><input type="date" id="pr_date" value="'+fmtDate(new Date())+'"></div>';
   html += '<div><label>Made</label><select id="pr_out">'+cooked.map(function(i){ return '<option value="'+i.id+'">'+esc(i.name)+'</option>'; }).join("")+'</select></div></div>';
   html += '<div class="field"><label>Quantity produced</label><input type="number" inputmode="decimal" id="pr_qty"></div>';
-  html += '<label class="billlabel">Raw material used</label><div id="pr_inputs"></div>';
+  html += '<label class="billlabel">Raw material used</label><div class="backupnote" id="pr_tpl" style="display:none;margin-top:0;"></div><div id="pr_inputs"></div>';
   html += '<button class="btn-additem" id="pr_addin">+ Add raw item</button>';
   html += '<div class="err" id="pr_err"></div>';
   html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="pr_cancel">Cancel</button><button class="btn-save" id="pr_save">Save</button></div>';
@@ -9507,6 +9600,25 @@ function openPrepForm(){
 
   var raws = ingredients.filter(function(i){ return (i.type||"Raw material")!=="Cooked / prepared"; });
   var inputs = [{ ingredientId: raws.length?raws[0].id:"", qty:"" }];
+  // Same as last time: the raw items of the last batch of this item, scaled to the quantity being made.
+  var tpl = null, touched = false;
+  function loadTemplate(){
+    var out = document.getElementById("pr_out").value, qEl = document.getElementById("pr_qty"), note = document.getElementById("pr_tpl");
+    var last = prepBatches.filter(function(b){ return b.outputId===out && (+b.outputQty||0)>0 && (b.inputs||[]).length; }).sort(function(a,b){ return b.date.localeCompare(a.date); })[0];
+    touched = false;
+    if(!last){ tpl = null; note.style.display = "none"; inputs = [{ ingredientId: raws.length?raws[0].id:"", qty:"" }]; drawInputs(); return; }
+    tpl = { qty:+last.outputQty, inputs:last.inputs.map(function(i){ return { ingredientId:i.ingredientId, per:(+i.qty||0)/(+last.outputQty) }; }) };
+    if(!(parseFloat(qEl.value)>0)) qEl.value = last.outputQty;
+    note.innerHTML = 'Filled from the last batch ('+esc(fmtD(last.date))+', '+esc(fmtQty(last.outputQty))+' made) for the quantity above — change anything that was different.';
+    note.style.display = "block";
+    scaleTemplate();
+  }
+  function scaleTemplate(){
+    if(!tpl || touched) return;
+    var q = parseFloat(document.getElementById("pr_qty").value) || tpl.qty;
+    inputs = tpl.inputs.map(function(i){ return { ingredientId:i.ingredientId, qty: String(Math.round(i.per*q*100)/100) }; });
+    drawInputs();
+  }
   function drawInputs(){
     document.getElementById("pr_inputs").innerHTML = inputs.map(function(r,i){
       var ing = ingById(r.ingredientId);
@@ -9519,16 +9631,19 @@ function openPrepForm(){
     Array.prototype.forEach.call(sheet.querySelectorAll(".pri"), function(inp){
       inp.addEventListener("change", function(){
         inputs[+inp.getAttribute("data-i")][inp.getAttribute("data-f")] = inp.value;
-        drawInputs();
+        touched = true; drawInputs();
       });
     });
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-prrm]"), function(b){
-      b.addEventListener("click", function(){ inputs.splice(+b.getAttribute("data-prrm"),1); drawInputs(); });
+      b.addEventListener("click", function(){ touched = true; inputs.splice(+b.getAttribute("data-prrm"),1); drawInputs(); });
     });
   }
   drawInputs();
+  document.getElementById("pr_out").addEventListener("change", function(){ document.getElementById("pr_qty").value = ""; loadTemplate(); });
+  document.getElementById("pr_qty").addEventListener("input", scaleTemplate);
+  loadTemplate();
   document.getElementById("pr_addin").addEventListener("click", function(){
-    inputs.push({ ingredientId: raws.length?raws[0].id:"", qty:"" }); drawInputs();
+    touched = true; inputs.push({ ingredientId: raws.length?raws[0].id:"", qty:"" }); drawInputs();
   });
   document.getElementById("pr_cancel").addEventListener("click", closeForm);
   document.getElementById("pr_save").addEventListener("click", function(){
@@ -9648,7 +9763,8 @@ function openIngredientForm(ingId, presetType){
     html += '<div class="card" style="margin-bottom:12px;"><div class="psrow"><span>Cost per '+esc(g.unit)+'</span><b>'+(c.cost===null?"—":rupeeFine(c.cost))+'</b></div>'+
             '<div class="psrow"><span>Source</span><b style="font-size:12px;">'+esc(c.source)+'</b></div>'+
             '<div class="psrow"><span>Used since '+(g.openingDate?parseDate(g.openingDate).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"start")+'</span><b>'+fmtQty(consumedQty(g.id, g.openingDate, null))+' '+esc(g.unit)+'</b></div></div>';
-    html += purchaseAnalysisCard(g);
+    if((g.type||"")==="Cooked / prepared"){ html += batchAnalysisCard(g); if(purchaseHistory(g).length) html += purchaseAnalysisCard(g); }
+    else html += purchaseAnalysisCard(g);
   }
   html += '<div class="field"><label>Bought in packs? 1 tray / packet / box / bottle = how many '+esc(g?g.unit:"recipe units")+' (optional)</label><input type="number" inputmode="decimal" id="i_pack" placeholder="e.g. egg tray = 30 pcs, oil tin = 15000 ml" value="'+esc(g&&g.packSize||"")+'"></div>';
   html += '<div class="field"><label>Override cost per unit (₹, optional)</label><input type="number" inputmode="decimal" id="i_cost" placeholder="Leave blank to use purchase rates" value="'+(g&&g.costOverride!==null&&g.costOverride!==undefined?g.costOverride:"")+'"></div>';

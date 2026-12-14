@@ -386,6 +386,17 @@ their recipes, cooking batches, cafe use and wastage over the last 14 days.
   lowest and highest (with dates), times bought / total quantity / spend, how often it is bought, vendors by spend
   with their average price and the cheapest one, and the last 8 purchases with ▲ / ▼. Prices include GST; items used
   in g / ml are priced per kg / litre. Purchases are matched to the item by name, as for stock and food cost.
+- **🍲 Batch analysis** (Stock → 🍲 Batch analysis) for everything cooked and kept: chutney, sambhar, dosa batter,
+  aloo masala, gravy, pav bhaji bhaji, roti dough… — set the item's type to **Cooked / prepared**, log each **cooking
+  batch**, and put the item in the recipes of the dishes that use it. Last 30 days per item: batches and amount made
+  (average batch size), **cost of a batch** and per kg / litre at today's raw-material prices, used and wasted (% of
+  what was made), how long a batch lasts, stock now, and a **suggested batch size** (daily use × how long a batch
+  lasts or keeps). **Raw material per kg made** shows the usual amount and flags the last batch when it used ±10% or
+  more (a sign of wastage or measuring). Each batch is listed with its cost and how long it lasted. Items with high
+  waste or an off batch get a **check** mark. The **Log cooking batch** form now fills the raw items from the last
+  batch, scaled to the quantity being made (change anything that was different).
+- Purchases count for a stock item only when **every word** of the item's name is in the purchase name ("Amul Milk
+  1L" is Milk); before, the first word was enough, so buying "Coconut" counted as "Coconut Chutney".
 - **🧠 Set minimums from what we actually use**: one tap sets each item's minimum to its daily use × (delivery
   days + 1).
 - **Use first or throw**: cooked / prepared items past their "Keeps for (days)" since the last cooking batch.
