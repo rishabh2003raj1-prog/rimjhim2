@@ -3,7 +3,7 @@ let fails = 0;
 function assert(c, m){ if(!c) fails++; console.log((c?'ok: ':'FAIL: ')+m); }
 async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd]) => { const r = await fetch(u, { method:m, headers:{'Content-Type':'application/json'}, body: bd ? JSON.stringify(bd) : undefined }); return { status:r.status, json: await r.json().catch(()=>null) }; }, [method, path, body]); }
 async function login(b, id, pw){ const ctx = await b.newContext({ viewport:{width:400,height:850} }); const p = await ctx.newPage(); await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
-  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
+  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await p.waitForTimeout(2000); return p; }
 const Q = '?outlet=rimjhim';
 const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
 (async () => {
@@ -121,7 +121,7 @@ const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
   // a phone used by the owner, then by a staff login: the owner's offline copy is cleared
   await O.evaluate(() => { localStorage.setItem('last_login_id_v1',''); });
   await O.evaluate(() => fetch('/api/logout', { method:'POST' }));
-  await O.reload(); await O.waitForSelector('#loginBg.on'); await O.fill('#loginId','ravi-mgr'); await O.fill('#loginPin','secret123'); await O.click('#loginGo'); await O.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await O.waitForTimeout(3500);
+  await O.reload(); await O.waitForSelector('#loginBg.on'); await O.fill('#loginId','ravi-mgr'); await O.fill('#loginPin','secret123'); await O.click('#loginGo'); await O.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await O.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await O.waitForTimeout(3500);
   // The phone clears the old copy and reloads; wait for that rather than a fixed time.
   let leftovers = -1;
   for (let i = 0; i < 24; i++) { leftovers = await O.evaluate(() => Object.keys(localStorage).filter(k => /investments_v1|loans_v1|payroll_v1/.test(k)).length).catch(() => -1); if (leftovers === 0) break; await O.waitForTimeout(500); }

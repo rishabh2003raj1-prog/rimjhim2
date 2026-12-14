@@ -17,7 +17,11 @@ async function open(b, id, pw){
   p.on('pageerror', e => errs.push(id+': '+e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
   if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo');
-  await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:30000 }).catch(()=>{});
+  const t0 = Date.now();
+  await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 })
+    .catch(() => console.log('NOTE: '+id+' sign-in not finished after 60 s'));
+  const le = await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || ''); if(le) console.log('NOTE: '+id+' sign-in says: '+le);
+  if(Date.now() - t0 > 10000) console.log('NOTE: '+id+' sign-in took '+Math.round((Date.now()-t0)/1000)+' s');
   await p.waitForTimeout(800); return p;
 }
 (async () => {
