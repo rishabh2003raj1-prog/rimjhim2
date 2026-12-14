@@ -46,7 +46,7 @@ async function open(b, errs, id, pw){ const p = await (await b.newContext({ view
   assert(/Geyser/.test(await O.textContent('#sheet')), 'zone lists its things');
   await O.screenshot({ path: process.env.S+'/zones_sheet.png' });
   await E(O, `closeForm(); renderAll();`); await O.screenshot({ path: process.env.S+'/zones.png' });
-  await O.waitForTimeout(2500);  // let it save to the server
+  await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(2500);  // let it save to the server
   // billing staff: sees zones, can check, cannot add or fix
   assert((await call(O, 'POST', '/api/users', { login:'bill-1', outlet:'rimjhim', name:'Sita', access:'billing', password:'secret123' })).status===200, 'billing login made');
   const B = await open(b, errs, 'bill-1', 'secret123');
@@ -54,7 +54,7 @@ async function open(b, errs, id, pw){ const p = await (await b.newContext({ view
   assert((await B.$$('#zonesView .ztile')).length===5 && !(await B.$('#zn_suggest')), 'billing sees zones but cannot add them');
   const kid = await E(B, `cafeZones().find(function(z){ return z.key==='kitchen'; }).id`);
   await B.click(`[data-zone="${kid}"]`); assert(!(await B.$('#zs_edit')), 'billing cannot edit a zone');
-  await B.click('#zs_check'); await B.click('#zc_all'); await B.click('#zc_s'); await B.waitForTimeout(2500);
+  await B.click('#zs_check'); await B.click('#zc_all'); await B.click('#zc_s'); await B.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await B.waitForTimeout(2500);
   const srv = await call(O, 'GET', '/api/data?outlet=rimjhim');
   const zc = (srv.json.items.checks_v1.value||[]).filter(c => c.kind==='zone' && c.zoneId===kid);
   assert(zc.length===1 && zc[0].by==='bill-1' && zc[0].byName==='Sita' && zc[0].ok===true, 'billing check saved on the server with who did it');

@@ -69,7 +69,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   await E(p, `openCustomPosts()`); await p.fill('#cp_new', 'Juice Maker'); await p.click('#cp_add'); await p.click('#cp_s'); await p.waitForTimeout(150);
   assert(await E(p, `allPosts().indexOf('Juice Maker')>=0`), 'own post added');
   // staff phones receive the posts
-  await p.waitForTimeout(2500);
+  await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500);
   await call(p, 'POST', '/api/users', { login:'chef-1', outlet:'rimjhim', name:'Chef', access:'chef', password:'secret123' });
   const c = await (await b.newContext()).newPage(); await c.goto('http://127.0.0.1:8787/');
   await c.evaluate(async () => { await fetch('/api/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:'chef-1', password:'secret123' }) }); });

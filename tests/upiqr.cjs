@@ -10,7 +10,7 @@ async function open(b, id, pw){
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
-  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
+  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
 }
 // A QR (PNG, white border) for some text, made in the page with the app's own QR library.
 async function qrPng(p, text){
@@ -26,7 +26,7 @@ async function upload(p, buf, camera){
   const fc = p.waitForEvent('filechooser');
   await p.click('#dlgBtns button:nth-child('+(camera?1:2)+')');
   await (await fc).setFiles({ name:'qr.png', mimeType:'image/png', buffer:buf });
-  await p.waitForTimeout(2500);
+  await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500);
 }
 (async () => {
   const b = await chromium.launch();
@@ -60,7 +60,8 @@ async function upload(p, buf, camera){
   await O.click('#ct_go'); await O.click('[data-pay="upi"]'); await O.waitForTimeout(400);
   assert(await O.$('#sheet img[alt="Shop UPI QR"]') && /Customer scans and types ₹20/.test(await O.textContent('#sheet')), 'no UPI ID: the shop QR photo is shown with the amount to type');
   await O.click('#pp_back'); await E(O, 'closeForm()');
-  await O.waitForTimeout(3000);
+  // Wait until the owner's settings are saved on the server (not a fixed pause: CI machines are slower).
+  await O.waitForFunction(() => window.__ev && !window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing'), null, { timeout:30000 }); await O.waitForTimeout(300);
   // A billing login gets the photo too
   await O.evaluate(async () => fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:'desk-1', outlet:'rimjhim', name:'Desk', access:'billing', password:'desk12345' }) }));
   const D = await open(b, 'desk-1', 'desk12345');

@@ -21,7 +21,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await A.waitForTimeout(500);
   const before = await A.textContent('#loansView');
   await A.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable:true, get:()=>false }); });
-  await A.click('#refreshBtn'); await A.waitForTimeout(2500);
+  await A.click('#refreshBtn'); await A.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await A.waitForTimeout(2500);
   const after = (await A.textContent('#loansView')).replace(/\s+/g,' ');
   const tot = JSON.parse(await E(A, `JSON.stringify(loanTotals('2026-11-30'))`));
   console.log('   A totals after refresh', JSON.stringify(tot), '| status', await A.textContent('#saveStatus'));

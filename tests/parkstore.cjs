@@ -59,7 +59,7 @@ const dis = (p) => p.click('#dlgBtns button', { timeout:1500 }).catch(()=>{});
   await O.fill('#pk_rate', '30'); await O.fill('#pk_no', 'MP04 CC 1111'); await O.click('#pk_s'); await O.waitForTimeout(150);
   assert(await E(O, `parking.some(function(p){ return p.vno==="MP04 CC 1111" && p.rate===30; })`), 'car parks without ID or signature, at an agreed ₹30/day');
   await E(O, `parking = parking.filter(function(p){ return p.vno!=="MP04 CC 1111"; }); saveParking(); renderAll();`);
-  await O.waitForTimeout(3500);
+  await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(3500);
   const srvp = (await call(O, 'GET', '/api/data?outlet=rimjhim')).json.items.parking_v1.value[0].pics || [];
   assert(srvp.length===3 && srvp.every(x => /^\/api\/photos\//.test(x.src)) && srvp.some(x => x.kind==='doc' && x.label==='RC (registration)') && srvp.some(x => x.kind==='sign'), 'photos uploaded to photo storage (not kept inside the list)');
   // 3.5 days later, driver ate here two days
@@ -129,13 +129,13 @@ const dis = (p) => p.click('#dlgBtns button', { timeout:1500 }).catch(()=>{});
   await E(O, 'closeForm()');
   await E(O, `showView('dashboard'); renderAll();`);
   assert(/Other businesses/.test(await O.textContent('#extraBizBox')) && /Parking/.test(await O.textContent('#extraBizBox')), 'Dashboard shows other businesses');
-  await O.waitForTimeout(2500);
+  await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(2500);
   // billing staff
   await call(O, 'POST', '/api/users', { login:'bill-1', outlet:'rimjhim', name:'Sita', access:'billing', password:'secret123' });
   const B = await open(b, errs, 'bill-1', 'secret123');
   await E(B, `showView('records'); switchRecordsSub('store');`); await B.waitForTimeout(200);
   assert(await B.$eval('#recCtl [data-r="store"]', e => e.style.display!=='none') && !(await B.$('[data-ss="buy"]')), 'billing sees the store but not Buy stock');
-  await B.click(`[data-sadd="${pid}"]`); await B.click('[data-spay="UPI"]'); await B.waitForTimeout(2500); await dis(B);
+  await B.click(`[data-sadd="${pid}"]`); await B.click('[data-spay="UPI"]'); await B.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await B.waitForTimeout(2500); await dis(B);
   const srv = await call(O, 'GET', '/api/data?outlet=rimjhim');
   assert((srv.json.items.storesales_v1.value||[]).filter(x => !x.kind).length===2 && srv.json.items.storesales_v1.value.some(x => x.by==='bill-1' && x.mode==='UPI'), 'billing store bill saved on the server');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();

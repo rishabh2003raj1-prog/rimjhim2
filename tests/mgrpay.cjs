@@ -13,7 +13,7 @@ async function open(b, id, pw){
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
-  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
+  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
 }
 const errs = [];
 // Wait until everything this phone changed is saved on the server (not a fixed pause: CI machines are slower).
@@ -23,7 +23,7 @@ const flushed = (p) => p.waitForFunction(() => window.__ev && window.__ev('!Obje
   const O = await open(b, '', '1234');
   const T = await E(O, 'fmtDate(new Date())');
   await put(O, 'staff_v1', [{id:'s1',name:'Ramu',role:'Cook',salary:15000,joinDate:'2026-01-01',status:'Active'},{id:'s2',name:'Sita',role:'Helper',salary:9000,joinDate:'2026-01-01',status:'Active'}]);
-  await O.reload(); await O.waitForTimeout(2500);
+  await O.reload(); await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(2500);
   // Owner: staff category asks whose pay it is
   await E(O, `showView('records'); switchRecordsSub('expenses'); openForm('expense', null, '${T}');`);
   assert(await O.inputValue('#f_expcat')==='Staff Salary' && await O.isVisible('#f_staff'), 'new expense starts on Staff Salary (first in the list): "Paid to" shows without touching the category');
@@ -110,7 +110,7 @@ const flushed = (p) => p.waitForFunction(() => window.__ev && window.__ev('!Obje
   assert(sv.find(x => x.id===mp.id).amount===3200 && !sv.find(x => x.id===mp.id).okBy, 'manager can correct it until confirmed, can’t confirm it');
 
   // Owner sees it and confirms
-  await O.reload(); await O.waitForTimeout(3000);
+  await O.reload(); await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(3000);
   assert(await E(O, 'mgrPayPending().length')===1, 'owner: one payment to confirm');
   assert(/1 staff payment recorded by a manager to confirm \(₹3,200\)/.test(await E(O, 'JSON.stringify(attentionItems())')), 'shows under Needs attention');
   assert(await E(O, `salaryFor(staff[1], '${mp.forMonth}').paid`)===3200, 'counts as Sita’s salary paid already');

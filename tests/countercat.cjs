@@ -39,7 +39,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(top >= 0 && Math.abs(top - tb) < 3, 'category strip pinned under the top bar while scrolling: '+top+' / '+tb);
   await p.setViewportSize({ width:400, height:850 });
   // Reload / app coming back
-  await p.reload(); await p.waitForTimeout(2500); await E(p, `showView('counter'); renderAll();`); await p.waitForTimeout(150);
+  await p.reload(); await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500); await E(p, `showView('counter'); renderAll();`); await p.waitForTimeout(150);
   assert(await on()==='Paratha' && await chipInView(), 'after a reload: still Paratha');
   // A category that disappears falls back to All items, and comes back when the dishes return
   await E(p, `menuItems.forEach(function(m){ if(m.category==='Paratha') m.active=false; }); renderAll();`); await p.waitForTimeout(100);

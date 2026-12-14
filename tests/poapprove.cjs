@@ -29,7 +29,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   // Editing only the note keeps it approved
   await E(p, `openPoForm(pos[0].id)`); await p.fill('#po_note', 'fresh stock please'); await p.click('#po_save'); await p.waitForTimeout(200);
   assert(await E(p, 'pos[0].status')==='approved', 'changing only the note keeps it approved');
-  await p.waitForTimeout(2500);
+  await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500);
   const srv = (await call(p, 'GET', '/api/data?outlet=rimjhim')).json.items.pos_v1.value[0];
   assert(srv.status==='approved' && srv.approvedBy==='owner', 'server stamped the approval');
   // Setting: approve as soon as I save
@@ -39,7 +39,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   await p.fill('#po_vendor', 'Dairy'); await p.fill('[data-pl="0"][data-f="item"]', 'Milk'); await p.press('[data-pl="0"][data-f="item"]', 'Tab'); await p.waitForTimeout(100); await p.fill('[data-pl="0"][data-f="qty"]', '10'); await p.fill('[data-pl="0"][data-f="rate"]', '60');
   await p.click('#po_save'); await p.waitForTimeout(200);
   assert(await E(p, 'pos[1].status')==='approved', 'approved on save when chosen');
-  await p.waitForTimeout(2500);
+  await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500);
   // Server: a manager can't raise an approved order above the limit
   await call(p, 'POST', '/api/users', { login:'mgr-1', outlet:'rimjhim', name:'Ravi', access:'manager', password:'secret123' });
   const m = await (await b.newContext()).newPage(); await m.goto('http://127.0.0.1:8787/');

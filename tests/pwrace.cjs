@@ -14,7 +14,7 @@ const call = (p, m, path, body) => p.evaluate(async ([m, path, body]) => { const
   const P = await (await b.newContext({ viewport:{width:400,height:850} })).newPage(); P.on('pageerror', e => errs.push(e.message));
   await P.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await P.goto('http://127.0.0.1:8787/'); await P.waitForSelector('#loginBg.on');
-  await P.fill('#loginId','st-mgr'); await P.fill('#loginPin','station123'); await P.click('#loginGo'); await P.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await P.waitForTimeout(2500);
+  await P.fill('#loginId','st-mgr'); await P.fill('#loginPin','station123'); await P.click('#loginGo'); await P.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await P.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await P.waitForTimeout(2500);
   // hold the next sync request until after the password has changed
   let release; const gate = new Promise(r => release = r);
   await P.route('**/api/data?outlet=o-st&since=*', async r => { await gate; r.continue(); });

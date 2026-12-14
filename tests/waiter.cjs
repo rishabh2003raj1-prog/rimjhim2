@@ -15,7 +15,7 @@ const until = async (p, code, ms) => { for (let i = 0; i < (ms||15000)/500; i++)
   const K = await open(b, errs, '', '1234');   // counter / kitchen phone (owner)
   await E(K, `menuItems=[{id:'chai',name:'Masala Chai',category:'Tea',price:20,active:true},{id:'sam',name:'Samosa',category:'Snacks',price:15,active:true}]; liveOrders=[]; settings.tables=['Table 1','Table 2','Outside 1']; saveMenu(); saveLive(); saveSettings(); renderAll();`);
   await call(K, 'POST', '/api/users', { login:'waiter-1', outlet:'rimjhim', name:'Raju', access:'billing', password:'secret123' });
-  await K.waitForTimeout(2500);
+  await K.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await K.waitForTimeout(2500);
   const W = await open(b, errs, 'waiter-1', 'secret123');   // waiter phone
   await E(W, `showView('counter'); renderAll();`);
   await W.click('#ct_waiter'); await W.waitForSelector('#wt_sheet');

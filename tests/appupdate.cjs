@@ -19,7 +19,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   // a new version is deployed
   live = 'v2'; served = HTML.replace('var APP_BUILD = "dev";', 'var APP_BUILD = "v2";');
   await E(p, 'window.__marker = 1');
-  await p.click('#refreshBtn'); await p.waitForTimeout(3000);
+  await p.click('#refreshBtn'); await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(3000);
   const marker = await p.evaluate(() => window.__marker);
   assert(marker === undefined, 'newer version: refresh reloaded the app');
   assert(await p.evaluate(() => typeof window.__ev === 'function') && await E(p, 'APP_BUILD') === 'v2', 'now running the new version');
@@ -40,7 +40,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(await p.evaluate(() => window.__m) === 1, 'no reload while a form is open');
   await E(p, 'closeForm()');
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await p.waitForTimeout(3000);
+  await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(3000);
   assert(await p.evaluate(() => window.__m) === undefined && await E(p, 'APP_BUILD') === 'v2', 'back in the app: new version loaded automatically');
   await b.close();
 })();

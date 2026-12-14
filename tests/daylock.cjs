@@ -64,7 +64,7 @@ function raw(method, path, body, cookie){ return new Promise(res => { const rq =
   assert((await call(P, 'POST', '/api/logout-all')).status === 403, 'store login cannot sign everyone out');
   // owner: sign out all phones
   await E(O, 'openOutletSheet()'); await O.waitForTimeout(300);
-  await O.click('#out_logoutall'); await O.click('#dlgBtns .dlgyes'); await O.waitForTimeout(2500);
+  await O.click('#out_logoutall'); await O.click('#dlgBtns .dlgyes'); await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(2500);
   assert(await loginShown(O), 'owner phone asks after "sign out all"');
   assert((await call(P, 'GET', '/api/data?outlet=o-station')).status === 401, 'store phone signed out by "sign out all"');
   await E(P, 'pollRemote()'); await P.waitForTimeout(800);

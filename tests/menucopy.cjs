@@ -14,7 +14,7 @@ async function open(b, id, pw){
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
-  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
+  if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500); return p;
 }
 (async () => {
   const b = await chromium.launch();
@@ -30,14 +30,14 @@ async function open(b, id, pw){
     {id:'v3',name:'Cold Coffee',category:'Coolers',price:80,veg:'veg',active:true}]);
   await put(O, 'rimjhim', 'ingredients_v1', [{id:'ri1',name:'milk',unit:'L',openingStock:10}]);
   await put(O, 'rimjhim', 'menu_v1', [{id:'r1',name:'masala chai',category:'Tea',price:20,veg:'veg',active:true},{id:'r2',name:'Old Sandwich',category:'Snacks',price:50,veg:'veg',active:true}]);
-  await O.reload(); await O.waitForTimeout(3000);
+  await O.reload(); await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(3000);
   await E(O, `showView('records'); switchRecordsSub('menu'); renderAll();`); await O.waitForTimeout(150);
   assert(await O.isVisible('#menu_copy'), 'owner sees "Copy menu from another outlet"');
   await O.click('#menu_copy');
   assert((await O.$$eval('#mc_from option', a => a.map(x => x.textContent))).join()==='Rimjhim Cafe Vinayak', 'lists the other outlet only');
   await O.click('#mc_go'); await O.waitForTimeout(100);
   assert(/Replace the whole menu of Rimjhim Cafe with Rimjhim Cafe Vinayak/.test(await O.textContent('#dlgMsg').catch(()=>'')) || /Replace the whole menu/.test(await O.textContent('body')), 'asks to confirm');
-  await O.click('#dlgBtns button:last-child'); await O.waitForTimeout(4000);
+  await O.click('#dlgBtns button:last-child'); await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(4000);
   const msg = await O.textContent('body');
   assert(/Copied 3 dishes from Rimjhim Cafe Vinayak with 1 photos/.test(msg) && /1 kept their sales history/.test(msg) && /1 stock items added/.test(msg) && /1 old dishes switched off/.test(msg), 'summary shown');
   const m = (await data(O, 'rimjhim')).menu_v1.value;
@@ -60,7 +60,7 @@ async function open(b, id, pw){
   assert((await call(D, 'POST', '/api/menucopy?outlet=rimjhim', { from:'vin' })).status===403, 'a counter login cannot copy menus');
   // Undo
   await O.click('#dlgBtns button').catch(()=>{}); await O.waitForTimeout(150);
-  await E(O, `openMenuCopy()`); await O.click('#mc_undo'); await O.waitForTimeout(100); await O.click('#dlgBtns button:last-child'); await O.waitForTimeout(4000);
+  await E(O, `openMenuCopy()`); await O.click('#mc_undo'); await O.waitForTimeout(100); await O.click('#dlgBtns button:last-child'); await O.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await O.waitForTimeout(4000);
   const back = (await data(O, 'rimjhim')).menu_v1.value;
   assert(back.length===2 && back[0].name==='masala chai' && back[0].price===20 && back[1].active===true, 'Undo puts the old menu back: '+JSON.stringify(back.map(x=>x.name)));
   assert(/Menu put back \(2 dishes\)/.test(await O.textContent('body')), 'says it was put back');
