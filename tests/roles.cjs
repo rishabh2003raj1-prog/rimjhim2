@@ -56,7 +56,7 @@ const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
   assert(d.menu_v1.value[0].name==='Chai', 'chef: sees the menu');
   d = await data(B);
   assert(d.sales_v1.value.map(x=>x.id).join()==='tod', 'billing: only the last two days of sales');
-  assert(!d.purchases_v1 && !d.expenses_v1 && !d.investments_v1, 'billing: no purchases, expenses or partner money');
+  assert(!d.expenses_v1 && !d.investments_v1 && (!d.purchases_v1 || d.purchases_v1.value.every(p => p.rate===undefined && p.paidBy===undefined)), 'billing: no expenses or partner money; purchases only without prices (for stock levels)');
   d = await data(P);
   assert(d.investments_v1 && d.loans_v1 && d.payroll_v1 && d.staff_v1.value[0].salary===15000, 'partner: everything');
   assert((await call(P, 'GET', '/api/data?outlet=_global')).status===200, 'partner (all stores) can read the store list');

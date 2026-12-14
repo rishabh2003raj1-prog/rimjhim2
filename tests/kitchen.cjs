@@ -73,6 +73,6 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   await B.goto('http://127.0.0.1:8787/'); await B.waitForSelector('#loginBg.on'); await B.fill('#loginId','bill-1'); await B.fill('#loginPin','secret123'); await B.click('#loginGo'); await B.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:20000 }).catch(()=>{}); await B.waitForTimeout(3000);
   await E(B, `showView('kitchen')`);
   const bb = await B.$$eval('#kitchenView .kbig', a => a.map(x => x.getAttribute('data-kv') || x.id));
-  assert(JSON.stringify(bb)==='["k_cook","buy","k_checks"]', 'billing login: only Need to buy and checks: '+JSON.stringify(bb));
+  assert(JSON.stringify(bb)==='["k_cook","buy","recv","k_checks"]', 'billing login: Need to buy, Goods arrived (receives approved orders) and checks: '+JSON.stringify(bb));
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
