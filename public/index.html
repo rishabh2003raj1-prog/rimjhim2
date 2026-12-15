@@ -160,6 +160,7 @@
   .udage span{display:block;font-size:11px;color:var(--ink-soft);} .udage b{display:block;font-size:14px;} .udage i{display:block;font-style:normal;font-size:11px;color:var(--ink-soft);} .udage .bad b{color:var(--bad,#A6402D);}
   .udrow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel);} .udtop{display:flex;gap:10px;align-items:flex-start;}
   .udbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;} .udbtns button{flex:1 1 auto;padding:8px 10px;font-size:13px;}
+  .billby{color:var(--ink-soft);} div.billby{font-size:12.5px;}
   .rolocked{opacity:.55;cursor:not-allowed;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
   .cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:84px;}
@@ -2639,7 +2640,7 @@ function setKeyValue(key, v){
   cloud.values[key] = v;
   var arr = Array.isArray(v) ? v : [];
   switch(key){
-    case SALES_KEY: sales = arr; break;             case PURCH_KEY: purchases = arr; break;
+    case SALES_KEY: sales = arr; markSalesKnown(); break;             case PURCH_KEY: purchases = arr; break;
     case NOTES_KEY: notes = arr; break;             case INVEST_KEY: investments = arr; break;
     case EXPENSE_KEY: expenses = arr; break;        case BILLS_KEY: bills = arr; break;
     case CASH_KEY: cashDays = arr; break;           case CAFEUSE_KEY: cafeUse = arr; break;
@@ -3720,7 +3721,7 @@ function readLists(){
   customers = Array.isArray(cu) ? cu : [];
   custPayments = Array.isArray(cp) ? cp : [];
   offers = Array.isArray(of) ? of : [];
-  sales = Array.isArray(s) ? s : null;
+  sales = Array.isArray(s) ? s : null; if(sales) markSalesKnown();
   purchases = Array.isArray(p) ? p : null;
   notes = Array.isArray(n) ? n : [];
   investments = Array.isArray(v) ? v : null;
@@ -3728,7 +3729,43 @@ function readLists(){
   PARTNERS = (Array.isArray(pt) && pt.length) ? pt : null;
 }
 
-function saveSales(){ return lsSet(SALES_KEY, sales); }
+// Who made each bill: a new bill is stamped with the login that made it (the server stamps staff and manager logins
+// itself, so they can't change it). Bills that were already there are never re-stamped.
+var knownSaleIds = {};
+function markSalesKnown(){ knownSaleIds = {}; (sales||[]).forEach(function(x){ if(x && x.id) knownSaleIds[x.id] = 1; }); }
+function stampNewSales(){
+  var who = myLogin(), nm = myName() || (who==="owner" ? "Owner" : who), now = Date.now(), from = addDays(fmtDate(new Date()), -1);
+  // Only a bill new on this phone and dated today / yesterday: an old, imported or restored bill is never stamped.
+  (sales||[]).forEach(function(x){ if(!x || !x.id || knownSaleIds[x.id]) return; knownSaleIds[x.id] = 1; if(!x.by && x.date >= from){ x.by = who; x.byName = nm; x.byAt = now; } });
+}
+function saveSales(){ stampNewSales(); return lsSet(SALES_KEY, sales); }
+// Name for a bill's maker, for the owner / partners: the staff member linked to that login, the login's name, or the ID.
+var USER_NAMES_KEY = "user_names_v1", userNames = (function(){ try{ return JSON.parse(localStorage.getItem(USER_NAMES_KEY)||"{}") || {}; }catch(e){ return {}; } })(), userNamesAt = 0;
+function loadUserNames(){
+  if(!isOwner() || Date.now() - userNamesAt < 60000) return; userNamesAt = Date.now();
+  api("GET", "/api/users").then(function(r){ if(!r.ok || !r.data || !Array.isArray(r.data.users)) return; var m = {};
+    r.data.users.forEach(function(u){ if(u && u.login) m[u.login] = u.name || u.login; }); userNames = m; try{ localStorage.setItem(USER_NAMES_KEY, JSON.stringify(m)); }catch(e){} }).catch(function(){});
+}
+function billerName(x){
+  if(!x || !x.by) return "";
+  if(x.by==="owner") return "Owner";
+  var st = staff.find(function(s){ return s && s.login && String(s.login).toLowerCase()===String(x.by).toLowerCase(); });
+  return st ? st.name : (userNames[x.by] || x.byName || x.by);
+}
+function canSeeBiller(){ return isFullAccess(); }
+// Bills by staff for a list of sales (owner / partners): bills, amount, udhaar and discounts per person.
+function billsByStaffHtml(list){
+  if(!canSeeBiller() || !list.length) return "";
+  loadUserNames();
+  var by = {};
+  list.forEach(function(x){ var k = billerName(x) || "— not recorded"; var g = by[k] || (by[k] = { n:0, t:0, ud:0, disc:0 });
+    g.n++; g.t += saleTotal(x); if(x.mode==="Credit") g.ud += saleTotal(x); if(x.order && x.order.discount) g.disc += +x.order.discount||0; });
+  var ks = Object.keys(by).sort(function(a,b){ return by[b].t - by[a].t; });
+  if(ks.length===1 && ks[0]==="— not recorded") return "";
+  return '<div class="card" style="margin-bottom:12px;" id="billsByStaff"><h3>🧾 Bills by staff · किसने बिल बनाए</h3>'+ks.map(function(k){ var g = by[k];
+    return '<div class="psrow"><span class="notr">'+esc(k)+' <span class="muted">· '+g.n+' bill'+(g.n!==1?'s':'')+(g.ud ? ' · udhaar '+rupee(g.ud) : '')+(g.disc ? ' · discount '+rupee(g.disc) : '')+'</span></span><b>'+rupee(g.t)+'</b></div>'; }).join("")+
+    (by["— not recorded"] ? '<div class="backupnote" style="margin:4px 0 0;">“Not recorded”: bills made before the app noted who made them, or typed in by hand.</div>' : '')+'</div>';
+}
 function savePurch(){ return lsSet(PURCH_KEY, purchases); }
 function saveNotes(){ return lsSet(NOTES_KEY, notes); }
 function saveInvest(){ return lsSet(INVEST_KEY, investments); }
@@ -5401,7 +5438,8 @@ function renderDayPanel(){
 
 function entryRow(item, type){
   if(type==="sale"){
-    return '<div class="entry" data-type="sale" data-id="'+item.id+'"><div><div class="who">'+esc(item.customer)+'</div><div class="meta">'+esc(item.desc||"")+' · '+item.mode+'</div></div><div class="amt sale">'+rupee(saleTotal(item))+'</div></div>';
+    return '<div class="entry" data-type="sale" data-id="'+item.id+'"><div><div class="who">'+esc(item.customer)+'</div><div class="meta">'+esc(item.desc||"")+' · '+item.mode+
+      (canSeeBiller() && billerName(item) ? ' · <span class="billby">by '+esc(billerName(item))+'</span>' : '')+'</div></div><div class="amt sale">'+rupee(saleTotal(item))+'</div></div>';
   } else if(type==="purchase"){
     var pp = purchasePay(item);
     return '<div class="entry" data-type="purchase" data-id="'+item.id+'"><div><div class="who">'+esc(item.item)+'</div><div class="meta">'+esc(item.vendor)+' · '+item.qty+' '+item.unit+'</div>'+
@@ -5714,6 +5752,7 @@ function renderSalesList(){
       '<div class="pmrows"><div class="barsub" style="margin:0 0 4px;font-weight:600;">By payment mode · '+esc(r.label)+'</div>'+
       mk.map(function(k){ return '<div class="psrow" style="font-size:12px;padding:4px 0;"><span>'+esc(k)+'</span><b>'+rupee(modes[k])+(tot>0?' · '+Math.round(modes[k]/tot*100)+'%':'')+'</b></div>'; }).join("")+'</div></details>';
   html += channelCard(list);
+  html += billsByStaffHtml(list);
   html += recGrouped(collapseCounterSales(list), { word:"sales", one:"sale", date:function(x){ return x.date; }, amt:function(x){ return x.counterDay ? x.t : saleTotal(x); }, cls:function(){ return "sale"; }, row:function(x){ return x.counterDay ? counterDayRow(x) : entryRow(x,"sale"); } });
   var anc = recAnchorTake(el); el.innerHTML = html; recAnchorPut(el, anc);
   var pmd = el.querySelector("details.paymodes"); if(pmd) pmd.addEventListener("toggle", function(){ recPayOpen = pmd.open; });
@@ -6553,7 +6592,7 @@ function applyBackupData(data, errEl, partial){
       });
       return out;
     }
-    sales = take("sales", sales); purchases = take("purchases", purchases);
+    sales = take("sales", sales); markSalesKnown(); purchases = take("purchases", purchases);
     investments = take("investments", investments); expenses = take("expenses", expenses);
     notes = take("notes", notes); bills = take("bills", bills);
     staff = take("staff", staff); roster = take("roster", roster);
@@ -13771,7 +13810,7 @@ function openRangePicker(){
 // Every store that carries a date, so a correction moves all of it together.
 function datedStores(){
   return [
-    { label:"sales",       arr:function(){return sales;},       set:function(a){sales=a;},       save:saveSales },
+    { label:"sales",       arr:function(){return sales;},       set:function(a){sales=a; markSalesKnown();},       save:saveSales },
     { label:"purchases",   arr:function(){return purchases;},   set:function(a){purchases=a;},   save:savePurch },
     { label:"expenses",    arr:function(){return expenses;},    set:function(a){expenses=a;},    save:saveExpense },
     { label:"investments", arr:function(){return investments;}, set:function(a){investments=a;}, save:saveInvest },
@@ -16010,11 +16049,13 @@ function openCounterBills(dateStr){
     (discTot ? '<div class="psrow"><span>'+ico("tag")+'Discounts given ('+discN+' bill'+(discN!==1?'s':'')+')</span><b class="warnamt">− '+rupee(discTot)+'</b></div>' : '')+
     checks.filter(function(c){ return c.kind==="void" && c.date===dateStr; }).map(function(c){ return '<div class="psrow"><span>'+ico("xcircle")+'Bill '+esc(c.billNo)+' cancelled · '+esc(c.time||"")+' · '+esc(c.byName||"")+'<br><span class="muted" style="font-size:12px;">'+esc(c.items||"")+'</span></span><b class="bad">'+rupee(c.amount)+'</b></div>'; }).join("")+
     tokenVoids(dateStr).map(function(v){ return '<div class="psrow tabvoid"><span>'+ico("xcircle")+'Token '+esc(v.token)+(v.label?' · <span class="notr">'+esc(v.label)+'</span>':'')+' cancelled · '+esc(v.time||"")+' · '+esc(v.byName||"")+'<br><span class="muted" style="font-size:12px;">'+esc(v.why||"")+' · '+esc(v.items||"")+'</span></span><b class="bad">'+rupee(v.amount)+'</b></div>'; }).join("")+'</div>';
+  html += billsByStaffHtml(list);
   if(!list.length) html += '<div class="empty">No bills yet.</div>';
   var canCancel = canWriteKey(SALES_KEY);
   html += list.map(function(s){
     return '<div class="entry cbill"><div><div class="who">'+chMark(s.order.type)+'#'+s.order.no+(s.order.table?' · '+esc(s.order.table):'')+(s.order.pid?' · '+esc(CHANNELS[s.order.platform].t)+' #'+esc(s.order.pid):'')+' · '+esc(s.order.time||"")+' · '+(s.mode==="Credit"?"Udhaar ("+esc(s.customer)+")":esc(s.mode))+'</div>'+
       '<div class="meta">'+esc(billText(s))+'</div>'+
+      (canSeeBiller() ? '<div class="meta billby">🧾 Billed by '+esc(billerName(s) || "— (not recorded)")+'</div>' : '')+
       (s.order.discount ? '<div class="meta warnamt">'+ico("tag")+'− '+rupee(s.order.discount)+' · '+esc(s.order.discountLabel||"discount")+(hindiOn() ? ' (बिल '+rupee(s.order.subtotal)+' का था)' : ' (bill was '+rupee(s.order.subtotal)+')')+'</div>' : '')+
       '</div><div class="amt sale">'+rupee(saleTotal(s))+'</div>'+
       // Real 44px buttons; Cancel bill is set apart at the right end, in red.
@@ -20519,6 +20560,7 @@ function openForm(type, item, defaultDate, prefill){
     var smode = item ? item.mode : (lastPay && ["Cash","UPI","Card","Credit"].indexOf(lastPay.mode)>=0 ? lastPay.mode : "");
     html += '<div class="field p2amt"><label>Amount before GST (₹)</label><input type="number" inputmode="decimal" id="f_amount" value="'+(item?item.amount:"")+'"></div>';
     html += '<div class="field"><label>Payment mode</label><select id="f_mode">'+["Cash","UPI","Card","Credit"].map(function(m){return '<option '+(smode===m?"selected":"")+'>'+m+'</option>';}).join("")+'</select></div>';
+    if(item && canSeeBiller()) html += '<div class="backupnote billby" style="margin-top:0;">🧾 Billed by <b class="notr">'+esc(billerName(item) || "— (not recorded)")+'</b>'+(item.byAt ? ' · '+esc(new Date(item.byAt).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})) : (item.order && item.order.time ? ' · '+esc(item.order.time) : ''))+'</div>';
     html += '<div class="field"><label>Customer</label><input type="text" id="f_customer" list="f_custlist" autocomplete="off" placeholder="Walk-in" value="'+esc(item?item.customer:"")+'">'+p2CustList()+'</div>';
     html += '<div class="field"><label>Description</label><input type="text" id="f_desc" placeholder="Counter sales, items sold..." value="'+esc(item?item.desc:"")+'"></div>';
     html += '<div class="field two p2end"><div><label>Date</label><input type="date" id="f_date" value="'+d+'"></div>';

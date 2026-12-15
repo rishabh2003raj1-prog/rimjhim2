@@ -927,6 +927,12 @@ The **Counter** tab (first in the bottom bar; the billing login opens on it) is 
   the app coming back keep it, and the section strip stays scrolled to it (it no longer jumps back to Most sold). The
   strip stays pinned under the top bar while scrolling the dishes. Only if every dish in that section is switched off
   does it show All items, and it returns to the section when they are back.
+- **Who made each bill** (owner / partners only): every new bill is stamped with the login that made it — the server
+  stamps counter and manager logins itself, so it can't be changed from the phone; bills already there are never
+  re-stamped (and only bills dated today / yesterday are stamped). The name shown is the staff member linked to that
+  login (App login), else the login's name. Shown as **🧾 Billed by** on Today's bills, when a bill is opened and in
+  Records → Sales, with a **Bills by staff** summary (bills, amount, udhaar and discounts per person). Counter staff
+  don't see it. Bills from before this show "not recorded".
 - **📒 Udhaar** (Counter → 📒 Udhaar, or Records → Udhaar): one board for udhaar. **To collect**: total, number of
   people, and by age (0–7, 8–30, 31–60, over 60 days). Each person: amount due, **since** when (payments clear the
   oldest bills first, so it is the oldest bill not yet paid), days (amber over 30, red over 60), unpaid bills, last
