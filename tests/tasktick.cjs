@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 let fails = 0;
 function assert(c, m){ if(!c) fails++; console.log((c?'ok: ':'FAIL: ')+m); }
 async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd]) => { const r = await fetch(u, { method:m, headers:{'Content-Type':'application/json'}, body: bd ? JSON.stringify(bd) : undefined }); return { status:r.status, json: await r.json().catch(()=>null) }; }, [method, path, body]); }
-async function login(b, id, pw){ const ctx = await b.newContext({ viewport:{width:400,height:850} }); const p = await ctx.newPage(); await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
+async function login(b, id, pw){ const ctx = await b.newContext({ viewport:{width:400,height:850}, timezoneId:'Asia/Kolkata' /* like the phones: the test's dates are India dates */ }); const p = await ctx.newPage(); await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on');
   if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo'); await p.waitForTimeout(2000); return p; }
 const Q = '?outlet=rimjhim';
 const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
