@@ -27,12 +27,18 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await E(p, 'closeForm()');
   await p.click('[data-ctype="delivery"]'); await p.waitForTimeout(150);
   assert(await on()==='delivery', 'Delivery works too');
+  // Billing a table while a cart is being built asks first; Cancel keeps the cart
+  const cart = JSON.stringify(await E(p, 'counterOrder'));
+  await E(p, `ticketAdvance(liveOrders[0].id);`); await p.waitForTimeout(200);
+  assert(/aren.t billed yet/.test(await p.textContent('#dlgMsg')), 'asks before replacing an unbilled cart');
+  await p.click('#dlgBtns .dlgno'); await p.waitForTimeout(150);
+  assert(JSON.stringify(await E(p, 'counterOrder'))===cart && await E(p, 'counterTicket')===null, 'Cancel keeps the cart being built');
   // Stop button releases
-  await E(p, `ticketAdvance(liveOrders[0].id);`); await p.waitForTimeout(200); await E(p, 'closeForm()');
+  await E(p, `ticketAdvance(liveOrders[0].id);`); await p.waitForTimeout(200); await p.click('#dlgBtns .dlgyes', { timeout:1500 }).catch(()=>{}); await p.waitForTimeout(200); await E(p, 'closeForm()');
   await p.click('#ct_unbill'); await p.waitForTimeout(150);
   assert(await E(p, 'counterTicket')===null && await p.$('[data-table="Table 1"].busy'), '✕ Stop lets go; Table 1 still shows busy');
   // order paid / cancelled on another phone -> Counter is not stuck
-  await E(p, `ticketAdvance(liveOrders[0].id);`); await p.waitForTimeout(200); await E(p, 'closeForm()');
+  await E(p, `ticketAdvance(liveOrders[0].id);`); await p.waitForTimeout(200); await p.click('#dlgBtns .dlgyes', { timeout:1500 }).catch(()=>{}); await p.waitForTimeout(200); await E(p, 'closeForm()');
   await E(p, `liveOrders[0].status='cancelled'; renderCounter();`);
   assert(await E(p, 'counterTicket')===null && !(await p.$('.ctbilling')), 'order cancelled elsewhere: Counter released');
   await p.click('[data-ctype="take"]'); assert(await on()==='take', 'switching still works');

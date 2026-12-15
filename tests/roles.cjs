@@ -112,7 +112,10 @@ const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
   await C.reload(); await C.waitForTimeout(2500);
   const nav = await C.evaluate(() => Array.from(document.querySelectorAll('nav.tabs button')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-v')).join());
   const rec = await C.evaluate(() => Array.from(document.querySelectorAll('#recCtl button')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-r')).join());
-  assert(nav==='kitchen,notes,staff,records' && rec.split(',').sort().join()==='assets,menu,orders,purchases,stock,vendors,zones', 'chef sees only kitchen screens: '+nav+' | '+rec);
+  assert(nav==='home,kitchen,notes,staff,records' && rec.split(',').sort().join()==='assets,menu,orders,purchases,stock,vendors,zones', 'chef sees only kitchen screens: '+nav+' | '+rec);
+  // Staff start on their own Home ("My day") screen, with only their jobs on it
+  assert(await C.isVisible('#view-home.active') && /Your work/.test(await C.textContent('#homeView')) && /Orders to cook/.test(await C.textContent('#homeView')) && !/New bill/.test(await C.textContent('#homeView')), 'chef lands on Home with kitchen jobs only');
+  assert(await C.evaluate(() => document.querySelector('nav.tabs button[data-v="records"] .nl').textContent)==='More', 'staff see "More", not "Records"');
   assert(/Chef/.test(await C.textContent('#roleTag')), 'role shown in the header');
   const Mrec = await M.evaluate(() => Array.from(document.querySelectorAll('#recCtl button')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-r')).join());
   assert(!/investments|loans|bank|partners|review/.test(Mrec) && /sales/.test(Mrec), 'manager has no partner / loans / bank screens: '+Mrec);
@@ -121,7 +124,7 @@ const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
   // a phone used by the owner, then by a staff login: the owner's offline copy is cleared
   await O.evaluate(() => { localStorage.setItem('last_login_id_v1',''); });
   await O.evaluate(() => fetch('/api/logout', { method:'POST' }));
-  await O.reload(); await O.waitForSelector('#loginBg.on'); await O.fill('#loginId','ravi-mgr'); await O.fill('#loginPin','secret123'); await O.click('#loginGo'); await O.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await O.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await O.waitForTimeout(3500);
+  await O.reload(); await O.waitForSelector('#loginBg.on'); await O.fill('#loginId','ravi-mgr'); await O.fill('#loginPin','secret123'); await O.click('#loginGo'); await O.waitForTimeout(3500);
   // The phone clears the old copy and reloads; wait for that rather than a fixed time.
   let leftovers = -1;
   for (let i = 0; i < 24; i++) { leftovers = await O.evaluate(() => Object.keys(localStorage).filter(k => /investments_v1|loans_v1|payroll_v1/.test(k)).length).catch(() => -1); if (leftovers === 0) break; await O.waitForTimeout(500); }

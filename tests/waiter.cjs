@@ -20,7 +20,7 @@ const until = async (p, code, ms) => { for (let i = 0; i < (ms||15000)/500; i++)
   await E(W, `showView('counter'); renderAll();`);
   await W.click('#ct_waiter'); await W.waitForSelector('#wt_sheet');
   await W.click('[data-wm="all"]'); await E(W, 'closeForm()');
-  assert(await E(W, 'waiterMode()')==='all' && /🔔/.test(await W.textContent('#ct_waiter')), 'waiter alerts switched on for this phone');
+  assert(await E(W, 'waiterMode()')==='all' && /(^|\s)on(\s|$)/.test(await W.getAttribute('#ct_waiter', 'class') || '') && !(await W.$('#ct_waiter svg.lic.end')), 'waiter alerts switched on for this phone (the chip is filled; the bell is only for Live orders)');
   // Counter: dine-in order to Table 1, kitchen marks it ready
   await E(K, `showView('counter'); counterType='dine'; renderCounter();`);
   await K.click('[data-table="Table 1"]'); await K.click('.ctile[data-add="chai"]'); await K.click('.ctile[data-add="sam"]'); await K.click('#ct_go'); await K.waitForTimeout(200);
