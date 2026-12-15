@@ -40,7 +40,7 @@ async function open(b, id, pw){
   // ---------- Billing ----------
   const B = await open(b, 'bill-1', 'secret123');
   const tabs = await B.$$eval('nav.tabs button', a => a.filter(x => x.style.display!=='none').map(x => x.getAttribute('data-v')));
-  assert(JSON.stringify(tabs)==='["counter","kitchen","notes","staff","records"]', 'billing: Counter, Kitchen, Notes, Staff, Records only: '+tabs);
+  assert(JSON.stringify(tabs)==='["home","counter","kitchen","notes","staff","records"]', 'billing: Home, Counter, Kitchen, Notes, Staff, Records only: '+tabs);
   const recs = await B.$$eval('#recCtl button', a => a.filter(x => x.style.display!=='none').map(x => x.getAttribute('data-r')));
   assert(recs.indexOf('stock')>=0 && recs.indexOf('orders')>=0 && ['purchases','expenses','investments','vendors','menu'].every(k => recs.indexOf(k)<0), 'billing records: Stock and Orders; no Purchases, Expenses, partner money, Vendors, Menu editing: '+recs);
   const subs = await B.$$eval('#staffCtl button', a => a.filter(x => x.style.display!=='none').map(x => x.getAttribute('data-s')));

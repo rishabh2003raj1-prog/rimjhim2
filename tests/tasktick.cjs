@@ -25,7 +25,7 @@ const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
 
   // Server: a chef's write can only change the done state
   const sess = await call(C, 'GET', '/api/session');
-  assert(JSON.stringify(sess.json).includes('"tasks_v1":"tick"'), 'chef gets the tick rule for tasks');
+  assert(JSON.stringify(sess.json).includes('"tasks_v1":"mytasks"'), 'chef gets the tick rule for tasks (own and unassigned tasks)');
   let r = await put(C, 'tasks_v1', [
     {id:'t1',title:'HACKED',date:'2020-01-01',done:true,doneAt:today},
     {id:'t3',title:'Mop the floor',date:today,done:false},
