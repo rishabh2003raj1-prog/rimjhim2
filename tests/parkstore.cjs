@@ -45,6 +45,8 @@ const dis = (p) => p.click('#dlgBtns button', { timeout:1500 }).catch(()=>{});
   await O.fill('#pk_idn', '3345 5989 7522');
   await O.click('#pk_s');
   assert(/sign in the box/.test(await O.textContent('#pk_err')), 'truck needs the driver to sign');
+  // The app scrolls a new error into view a moment after it appears (revealErrors marks it data-seen): measure the box after that.
+  await O.waitForFunction(() => { const e = document.getElementById('pk_err'); return e && e.getAttribute('data-seen') === e.textContent.trim(); }); await O.waitForTimeout(100);
   const bx = await O.$eval('#pk_sign', e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
   await O.mouse.move(bx[0]+20, bx[1]+bx[3]/2); await O.mouse.down(); for (let i = 1; i <= 10; i++) await O.mouse.move(bx[0]+20+i*25, bx[1]+bx[3]/2 + (i%2 ? -20 : 20)); await O.mouse.up();
   await O.screenshot({ path: process.env.S+'/parking_in.png' });

@@ -21,7 +21,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   // next month syncs every tab and the calendar
   await p.click('#salesList [data-rpshift="1"]');
   t = await p.textContent('#salesList');
-  assert(/August 2026/.test(t) && /₹900/.test(t) && !/Amit/.test(t), 'next month');
+  assert(/Aug(?:ust)? 2026/.test(t) && /₹900/.test(t) && !/Amit/.test(t), 'next month');   // below 480 px the bar says 'Aug 2026' (OWNER-8)
   const st = await E(p, `({cal: appMonth(), fc: fcMonth, ho: hoMonth, ln: lnMonth, bk: bkMonth, cr: crMonth, sel: selectedDate, title: document.getElementById('calTitle').textContent})`);
   assert(st.cal==='2026-08' && st.fc==='2026-08' && st.ho==='2026-08' && st.ln==='2026-08' && st.bk==='2026-08' && st.cr==='2026-08' && st.sel.slice(0,7)==='2026-08' && /August/.test(st.title), 'all tabs + calendar on August: '+JSON.stringify(st));
   await p.click('#recCtl [data-r="purchases"]');

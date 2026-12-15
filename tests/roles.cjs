@@ -112,7 +112,10 @@ const today = new Date(Date.now()+330*60000).toISOString().slice(0,10);
   await C.reload(); await C.waitForTimeout(2500);
   const nav = await C.evaluate(() => Array.from(document.querySelectorAll('nav.tabs button')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-v')).join());
   const rec = await C.evaluate(() => Array.from(document.querySelectorAll('#recCtl button')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-r')).join());
-  assert(nav==='kitchen,notes,staff,records' && rec.split(',').sort().join()==='assets,menu,orders,purchases,stock,vendors,zones', 'chef sees only kitchen screens: '+nav+' | '+rec);
+  assert(nav==='home,kitchen,notes,staff,records' && rec.split(',').sort().join()==='assets,menu,orders,purchases,stock,vendors,zones', 'chef sees only kitchen screens: '+nav+' | '+rec);
+  // Staff start on their own Home ("My day") screen, with only their jobs on it
+  assert(await C.isVisible('#view-home.active') && /Your work/.test(await C.textContent('#homeView')) && /Orders to cook/.test(await C.textContent('#homeView')) && !/New bill/.test(await C.textContent('#homeView')), 'chef lands on Home with kitchen jobs only');
+  assert(await C.evaluate(() => document.querySelector('nav.tabs button[data-v="records"] .nl').textContent)==='More', 'staff see "More", not "Records"');
   assert(/Chef/.test(await C.textContent('#roleTag')), 'role shown in the header');
   const Mrec = await M.evaluate(() => Array.from(document.querySelectorAll('#recCtl button')).filter(x=>x.style.display!=='none').map(x=>x.getAttribute('data-r')).join());
   assert(!/investments|loans|bank|partners|review/.test(Mrec) && /sales/.test(Mrec), 'manager has no partner / loans / bank screens: '+Mrec);

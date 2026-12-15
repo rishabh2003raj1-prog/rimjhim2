@@ -90,7 +90,7 @@ function safeEqual(a, b) {
   return r === 0;
 }
 // A phone signs in once a day: its session lasts until the next 4 AM (India time),
-// and the server refuses it after that. Tokens are signed with APP_PIN, so changing
+// and the server refuses it after that. Tokens are signed with a key that includes APP_PIN, so changing
 // the PIN signs everyone out. They also carry a "generation": the owner's "Sign out
 // all phones" bumps it, which ends every session at once.
 const DAY_START_HOUR = 4, TZ_OFFSET_MIN = 330;
@@ -107,11 +107,33 @@ async function sessionGen(env) {
 // Owner: "o.<expiry>.<gen>.<sig>"; store login: "u.<login>.<ver>.<expiry>.<gen>.<sig>".
 // A store token also names the login's version, so a new password, a move to another
 // store or deleting the login signs that login out everywhere.
+// Tokens are signed with a key made from a long random server secret AND the PIN. Signing with the
+// PIN alone let anyone holding a cookie (a customer, a counter login) try every 6-digit PIN against
+// it offline and recover the owner PIN. The secret is SESSION_SECRET if set, otherwise 32 random
+// bytes made once and kept in the database (never exported). Changing the PIN still signs every
+// phone out, because the PIN is part of the key.
+let signKeyCache = null, signKeyFor = null;
+async function signingKey(env) {
+  if (signKeyCache && signKeyFor === env.APP_PIN) return signKeyCache;
+  let secret = env.SESSION_SECRET ? String(env.SESSION_SECRET) : "";
+  if (!secret) {
+    let r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'session_secret'").first();
+    if (!r) {
+      const fresh = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('session_secret', ?) ON CONFLICT(k) DO NOTHING").bind(fresh).run();
+      r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'session_secret'").first();
+    }
+    secret = String(r.v);
+  }
+  signKeyCache = await hmacHex(secret, "rimjhim-sign-v3|" + env.APP_PIN);
+  signKeyFor = env.APP_PIN;
+  return signKeyCache;
+}
 async function ownerToken(env, exp, gen) {
-  return "o." + exp + "." + gen + "." + await hmacHex(env.APP_PIN, "rimjhim-owner-v2|" + exp + "|" + gen);
+  return "o." + exp + "." + gen + "." + await hmacHex(await signingKey(env), "rimjhim-owner-v2|" + exp + "|" + gen);
 }
 async function storeToken(env, login, ver, exp, gen) {
-  return "u." + login + "." + ver + "." + exp + "." + gen + "." + await hmacHex(env.APP_PIN, "rimjhim-store-v2|" + login + "|" + ver + "|" + exp + "|" + gen);
+  return "u." + login + "." + ver + "." + exp + "." + gen + "." + await hmacHex(await signingKey(env), "rimjhim-store-v2|" + login + "|" + ver + "|" + exp + "|" + gen);
 }
 function sessionCookie(req, token, exp) {
   const secure = new URL(req.url).protocol === "https:" ? "; Secure" : "";
@@ -204,7 +226,7 @@ const POLICY = {
   staff_v1:          { manager: "staff", chef: "staffpub", billing: "staffpub" },
   roster_v1:         { manager: "rw", chef: "r", billing: "r" },
   attendance_v1:     { manager: "rw", chef: "r", billing: "r" },
-  tasks_v1:          { manager: "rw", chef: "r", billing: "r" },
+  tasks_v1:          { manager: "rw", chef: "tick", billing: "tick" },   // staff can mark tasks done, nothing else
   conduct_v1:        { manager: "rw" },
   settings_v1:       { manager: "settings", chef: "settingspub", billing: "settingspub" },
   checks_v1:         { manager: "rw", chef: "append2", billing: "append2" },
@@ -329,7 +351,7 @@ function redactPay(x) { return { id: x.id, date: x.date, category: x.category, d
 function readView(rule, value, who) {
   if (!rule) return undefined;
   switch (rule) {
-    case "rw": case "r": case "append": case "po": return value;
+    case "rw": case "r": case "append": case "po": case "tick": return value;
     case "append2": return arr(value).filter((r) => recentOrOwn(r, who));
     case "own": return arr(value).filter((r) => r && r.by === who.login);
     case "expenses": return arr(value).map((x) => (x && STAFF_PAY_CATS.indexOf(x.category) >= 0 && x.by !== who.login) ? redactPay(x) : x);
@@ -416,12 +438,25 @@ function mergeWrite(rule, cur, sent, who) {
       const old = idMap(cur), seen = new Set(), out = [];
       const sentMap = idMap(sent);
       arr(cur).forEach((r) => {
-        const id = r && String(r.id), mine = r && r.by === who.login, visible = rule === "append" || recentOrOwn(r, who);
+        // append2 (counter logins): only own records from today / yesterday may be changed or removed.
+        // (recentOrOwn is true for every own record, so it never limited the date here.)
+        const id = r && String(r.id), mine = r && r.by === who.login, visible = rule === "append" || !r.date || r.date >= istDay(-1);
         if (mine && visible) { if (sentMap.has(id)) { out.push(Object.assign({}, sentMap.get(id), { by: who.login })); seen.add(id); } }
         else { out.push(r); seen.add(id); }
       });
       arr(sent).forEach((r) => { const id = r && String(r.id); if (r && !seen.has(id) && !old.has(id)) out.push(Object.assign({}, r, { by: who.login })); });
       return { value: out };
+    }
+    case "tick": {
+      // Staff: tick a task done (or undo their own tick). Titles, dates, who it is for, and the list itself stay as stored.
+      const sentMap = idMap(sent);
+      return { value: arr(cur).map((o) => {
+        const r = o && sentMap.get(String(o.id));
+        if (!r || !!r.done === !!o.done) return o;
+        if (r.done) return Object.assign({}, o, { done: true, doneAt: typeof r.doneAt === "string" ? r.doneAt.slice(0, 10) : istDay(0), doneBy: who.login });
+        if (o.doneBy === who.login) { const u = omit(o, ["doneAt", "doneBy"]); u.done = false; return u; }
+        return o;
+      }) };
     }
     case "own": {
       const others = arr(cur).filter((r) => !(r && r.by === who.login));
@@ -522,7 +557,8 @@ async function handleLogin(req, env) {
     ]);
     return json({ error: login ? "Wrong login ID or password." : "Wrong PIN." }, 401);
   }
-  await env.DB.prepare("DELETE FROM login_fails WHERE ip = ?").bind(ip).run();
+  // Failed attempts are not cleared on success (they age out after 15 minutes): otherwise anyone with
+  // one valid login could reset the limit and keep guessing the owner PIN or other customers' codes.
   return json(Object.assign({ ok: true }, who), 200, { "Set-Cookie": sessionCookie(req, token, exp) });
 }
 
@@ -533,11 +569,11 @@ async function handleLogin(req, env) {
 // and offers. They never receive any business list.
 const CUST_COOKIE = "rj_cust";
 const CUST_DAYS = 30;
-const CUST_TIERS = [{ name: "Gold", minVisits: 25, perk: "10% off / free drink every 5 visits" }, { name: "Silver", minVisits: 10, perk: "5% off on bills above Rs 300" }, { name: "Regular", minVisits: 3, perk: "free chai on every 10th visit" }, { name: "New", minVisits: 0, perk: "" }];
+const CUST_TIERS = [{ name: "Gold", minVisits: 25, perk: "10% off / free drink every 5 visits" }, { name: "Silver", minVisits: 10, perk: "5% off on bills above Rs 300" }, { name: "Regular", minVisits: 3, perk: "free chai on your next visit after every 10 visits" }, { name: "New", minVisits: 0, perk: "" }];
 const CUST_REWARD_EVERY = 10;
 function phoneKey(v) { const d = String(v || "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : ""; }
 async function custToken(env, outlet, cid, ver, exp) {
-  return "c." + outlet + "." + cid + "." + ver + "." + exp + "." + await hmacHex(env.APP_PIN, "rimjhim-cust-v1|" + outlet + "|" + cid + "|" + ver + "|" + exp);
+  return "c." + outlet + "." + cid + "." + ver + "." + exp + "." + await hmacHex(await signingKey(env), "rimjhim-cust-v1|" + outlet + "|" + cid + "|" + ver + "|" + exp);
 }
 function custCookie(req, token, exp) {
   const secure = new URL(req.url).protocol === "https:" ? "; Secure" : "";
@@ -570,7 +606,8 @@ async function handleCustLogin(req, env) {
     await env.DB.batch([env.DB.prepare("INSERT INTO login_fails (ip, ts) VALUES (?, ?)").bind(ip, Date.now()), env.DB.prepare("DELETE FROM login_fails WHERE ts < ?").bind(since)]);
     return json({ error: "Wrong phone number or code. Ask the cafe for your code." }, 401);
   }
-  await env.DB.prepare("DELETE FROM login_fails WHERE ip = ?").bind(ip).run();
+  // Failed attempts are not cleared on success (they age out after 15 minutes): otherwise anyone with
+  // one valid login could reset the limit and keep guessing the owner PIN or other customers' codes.
   const exp = Date.now() + CUST_DAYS * 86400000;
   return json({ ok: true }, 200, { "Set-Cookie": custCookie(req, await custToken(env, hit.outlet, hit.customer_id, hit.ver, exp), exp) });
 }
@@ -603,7 +640,7 @@ async function handleCustMe(env, c) {
     rewardIn: CUST_REWARD_EVERY - (visits % CUST_REWARD_EVERY),
     bills: mine.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30).map((s) => ({
       date: s.date, amount: Math.round(saleAmt(s) * 100) / 100, mode: s.mode === "Credit" ? "Udhaar" : s.mode,
-      items: s.order && Array.isArray(s.order.items) ? s.order.items.map((i) => ({ name: i.name, qty: i.qty })) : [],
+      items: s.order && Array.isArray(s.order.items) ? s.order.items.map((i) => ({ name: String(i.name || ""), qty: +i.qty || 0 })) : [],
       discount: s.order && s.order.discount ? +s.order.discount : 0
     })),
     payments: pays.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30).map((p) => ({ date: p.date, amount: +p.amount || 0, mode: p.mode || "" })),
@@ -715,7 +752,7 @@ async function handleCustCodes(req, env, url, path, who) {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1000000, code = String(n).padStart(6, "0"), salt = newSalt();
   const old = await env.DB.prepare("SELECT ver FROM cust_codes WHERE outlet = ? AND customer_id = ?").bind(outlet, cid).first();
   await env.DB.prepare("INSERT OR REPLACE INTO cust_codes (outlet, customer_id, phone, salt, hash, ver, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(outlet, cid, phone, salt, await hashPassword(code, salt), old ? (+old.ver + 1) : 1, Date.now()).run();
+    .bind(outlet, cid, phone, salt, await hashPassword(code, salt), Math.max(old ? +old.ver + 1 : 1, Date.now()), Date.now()).run();   // never reuse a version: old phones stay signed out
   return json({ ok: true, code, phone });
 }
 // Menu photos (only ones an active dish uses) can be shown to a signed-in customer.
@@ -744,7 +781,8 @@ async function handleUsers(req, env, path) {
     if (password && password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
     if (!cur) {
       const salt = newSalt();
-      await env.DB.prepare("INSERT INTO users (login, outlet, name, salt, hash, ver, created_at, access) VALUES (?, ?, ?, ?, ?, 1, ?, ?)")
+      // ver starts at the current time, not 1: re-creating a deleted login must not revive its old cookies.
+      await env.DB.prepare("INSERT INTO users (login, outlet, name, salt, hash, ver, created_at, access) VALUES (?, ?, ?, ?, ?, " + Date.now() + ", ?, ?)")
         .bind(login, outlet, name, salt, await hashPassword(password, salt), Date.now(), access || "manager").run();
     } else if (password) {
       const salt = newSalt();
@@ -1314,12 +1352,17 @@ export default {
         return json({ ok: true });
       }
       if (path === "/api/clienterrors" && req.method === "GET") {
+        if (!who) return json({ error: "login required" }, 401);
         if (!isFull(who) || accessOf(who) === "full") return json({ error: "Only the owner or a partner can see app errors." }, 403);
         const rows = await env.DB.prepare("SELECT ts, who, msg, src, ver, view, ua FROM client_errors ORDER BY id DESC LIMIT 100").all();
         return json({ errors: rows.results || [] });
       }
-      if (path === "/api/backups" || path.startsWith("/api/backups/")) return await handleBackups(req, env, url, path, who);
+      if (path === "/api/backups" || path.startsWith("/api/backups/")) {
+        if (!who) return json({ error: "login required" }, 401);
+        return await handleBackups(req, env, url, path, who);
+      }
       if (path === "/api/audit" && req.method === "GET") {
+        if (!who) return json({ error: "login required" }, 401);
         if (!isFull(who) || accessOf(who) === "full") return json({ error: "Only the owner or a partner can see the activity log." }, 403);
         const o = outletOf(url);
         if (!o || !canUseOutlet(who, o)) return json({ error: "not allowed" }, 403);

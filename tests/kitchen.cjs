@@ -18,7 +18,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
     purchases.forEach(function(x){ x.date = addDays(T,-20); });
     pos=[]; wastage=[]; stockAudits=[]; dishLog=[]; menuItems=[];
     saveIngredients(); savePurch(); savePos(); saveWastage(); saveAudits(); renderAll(); showView('kitchen'); })()`);
-  assert(await p.isVisible('nav.tabs button[data-v="kitchen"]'), 'Kitchen tab in the bottom bar');
+  assert(await p.isVisible('nav.tabs button[data-v="kitchen"]') || (await p.isVisible('#navMore') && await E(p, `document.querySelector('nav.tabs button[data-v="kitchen"]').classList.contains('inmore')`)), 'Kitchen tab in the bottom bar or in More');
   const kb = await p.$$eval('#kitchenView .kbig', a => a.map(x => x.getAttribute('data-kv') || x.id));
   assert(JSON.stringify(kb)==='["k_cook","buy","recv","waste","count","k_checks"]', 'five big picture buttons: '+JSON.stringify(kb));
   assert(/1/.test(await p.textContent('.kbig.buy em')), 'Need-to-buy shows 1 item low');
@@ -32,7 +32,7 @@ async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd])
   await p.click('[data-kc="2"]'); await p.click('#kq_ok');
   await p.click('[data-kbuy="mk"]'); await p.click('[data-kc="10"]'); await p.click('#kq_ok');
   await p.click('[data-kbuy="on"]'); await p.click('#kq_p'); await p.click('#kq_p'); await p.click('#kq_ok');
-  assert(/🛒 3/.test(await p.textContent('.cbar')), 'basket has 3 items');
+  assert(/^\s*3\s*$/.test(await p.textContent('.cbar .ctot b')) && !!(await p.$('.cbar .ctot b svg.lic')), 'basket has 3 items');
   await p.screenshot({ path: process.env.S+'/kitchen_buy.png' });
   await p.click('#k_send'); await p.click('[data-kn="1"]'); await p.click('#ks_ok'); await p.waitForTimeout(200); await dis();
   let r = await E(p, `pos.map(function(x){ return [x.vendor, x.status, x.needBy===addDays(fmtDate(new Date()),1), x.lines.map(function(l){ return l.item+':'+l.qty+l.unit+'@'+l.rate; }).join(',')]; })`);

@@ -15,6 +15,9 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(/Get your cafe ready · 0 of 12/.test(t), 'setup guide shows 0 of 12: '+t.slice(0,80));
   await E(p, `menuItems=[1,2,3,4,5].map(function(i){ return {id:'m'+i,name:'Dish '+i,price:50,active:true}; }); saveMenu(); settings.upiId='x@ok'; saveSettings(); renderAll();`);
   assert(/2 of 12/.test(await p.textContent('#setupBox')), 'menu and UPI ticked automatically');
+  assert(await p.$$eval('#setupBox .surow', rs => rs.filter(r => getComputedStyle(r).display!=='none').length)===3, 'collapsed guide shows only the next 3 steps');
+  await p.click('#su_all'); await p.waitForTimeout(100);
+  assert(await p.$$eval('#setupBox .surow', rs => rs.filter(r => getComputedStyle(r).display!=='none').length)===12, 'Show all lists every step');
   await p.click('[data-sumark="pin"]'); await p.waitForTimeout(100);
   assert(/3 of 12/.test(await p.textContent('#setupBox')), 'manual step ticked');
   await p.click('[data-sugo="6"]'); await p.waitForTimeout(150); assert(/Tables/.test(await p.textContent('#sheet h2')), 'Go opens the tables editor'); await E(p, 'closeForm()');

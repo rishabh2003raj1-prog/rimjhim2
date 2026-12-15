@@ -40,7 +40,7 @@ const MENU = `menuItems=[{id:'a',name:'Aloo Paratha + Tea',category:'Breakfast C
   await E(p, 'closeForm()');
   // Review sheet: save names
   await E(p, `showView('records'); switchRecordsSub('menu');`); await p.waitForTimeout(200);
-  assert(/3 dishes without one/.test(await p.textContent('#menu_hindi')), 'Menu shows how many dishes lack a Hindi name');
+  assert(/3 डिश में हिंदी नाम नहीं/.test(await p.textContent('#menu_hindi')), 'Menu shows how many dishes lack a Hindi name (in Hindi)');
   await p.click('#menu_hindi'); await p.waitForSelector('[data-hn]');
   const vals = await p.$$eval('[data-hn]', a => a.map(x => x.value));
   assert(vals.includes('आलू पराठा + चाय') && vals.includes('प्याज़'), 'boxes start with automatic names (dishes and stock): '+vals.join(' | '));

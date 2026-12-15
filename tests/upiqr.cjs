@@ -60,7 +60,9 @@ async function upload(p, buf, camera){
   await O.click('#ct_go'); await O.click('[data-pay="upi"]'); await O.waitForTimeout(400);
   assert(await O.$('#sheet img[alt="Shop UPI QR"]') && /Customer scans and types ₹20/.test(await O.textContent('#sheet')), 'no UPI ID: the shop QR photo is shown with the amount to type');
   await O.click('#pp_back'); await E(O, 'closeForm()');
-  await O.waitForTimeout(3000);
+  // wait for the settings save to reach the server (a fixed wait was flaky on a busy machine)
+  await O.waitForFunction(() => window.__ev('!Object.keys(cloud.dirty).length && !cloud.flushing'), null, { timeout:15000 }).catch(()=>{});
+  await O.waitForTimeout(500);
   // A billing login gets the photo too
   await O.evaluate(async () => fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:'desk-1', outlet:'rimjhim', name:'Desk', access:'billing', password:'desk12345' }) }));
   const D = await open(b, 'desk-1', 'desk12345');

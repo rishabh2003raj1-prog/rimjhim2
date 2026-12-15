@@ -1,0 +1,39 @@
+RIMJHIM CAFE APP — SOURCE FILES
+===============================
+
+WHAT IS WHERE
+  public/index.html   The whole app (screens, buttons, calculations) - one file. Most edits happen here.
+  public/c.html       Customer page (customer login, udhaar, tiffin choices).
+  public/sw.js        Offline helper (keeps the app and photos on the phone).
+  public/vendor/      Libraries: charts, QR maker, QR reader (jsQR), face check (face-api).
+  src/worker.js       The server (Cloudflare Worker): logins, who may see / change what, saving data,
+                      photos, backups, menu copy, staff check-in, tiffin, bill details.
+  tests/*.cjs         Automatic checks (one file per feature). Run them after every change.
+  android/            Android app (APK) wrapper; build with android/build.sh.
+  README.md           Full description of every feature and how it works.
+  wrangler.jsonc      Server settings (database, daily backup time).
+
+RUN IT ON YOUR COMPUTER
+  1. Install Node.js 22 (nodejs.org).
+  2. In this folder:   npm install
+  3. Make a file named .dev.vars with one line:   APP_PIN=1234
+     (any PIN you like - only for your computer; never put real passwords in the files)
+  4. Start:            npx wrangler dev
+  5. Open http://127.0.0.1:8787 and sign in with that PIN.
+
+RUN THE CHECKS (after any change)
+  npm install playwright   (once)    npx playwright install chromium   (once)
+  bash tests/run.sh                  - runs every test; each prints ok / FAIL
+
+PUT CHANGES LIVE
+  The live site deploys by itself when changes are pushed to the "main" branch on GitHub
+  (GitHub Actions: .github/workflows/deploy.yml). Its secrets (Cloudflare token, account id, APP_PIN)
+  are set in GitHub -> Settings -> Secrets, not in these files.
+  Check what is live:  https://<your site>/build.json  shows the version.
+
+TIPS
+  - Keep a copy before big edits. The server also keeps a daily backup of every outlet
+    (Backup & restore in the app).
+  - Who may read / change each list is in src/worker.js (POLICY near the top) - change both the
+    app and the server when you add a new kind of data.
+  - The Android APK needs your own signing key (never shared, never put in these files).

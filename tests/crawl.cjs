@@ -31,7 +31,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   const clickAll = async (sel) => { for (const h of await p.$$(sel)) { try { await h.click({ timeout: 2000 }); await p.waitForTimeout(150); } catch(e){} } };
   async function closeAny(){ await E(p, `try{closeForm();}catch(e){} document.getElementById('dlgBg') && document.getElementById('dlgBg').classList.remove('on');`).catch(()=>{}); }
   for (const v of ['dashboard','calendar','notes','staff','records']) {
-    await p.click(`nav.tabs button[data-v="${v}"]`); await p.waitForTimeout(250);
+    if (await p.isVisible(`nav.tabs button[data-v="${v}"]`)) await p.click(`nav.tabs button[data-v="${v}"]`); else { await p.click('#navMore'); await p.waitForTimeout(200); await p.click(`#sheet [data-morev="${v}"]`); } await p.waitForTimeout(250);
     if (v==='dashboard') for (const r of ['1','yesterday','7','15','30','90']) { await p.click(`#rangeCtl button[data-r="${r}"]`).catch(()=>{}); await p.waitForTimeout(150); }
     if (v==='calendar') { await p.click('#calPrev'); await p.click('#calPrev'); await p.click('.daycell[data-date]'); await p.waitForTimeout(150); for (const t of ['sale','purchase','investment','expense']) { await p.click(`[data-add="${t}"]`).catch(()=>{}); await p.waitForTimeout(150); await closeAny(); } }
     if (v==='staff') for (const s of ['team','roster','attendance','tasks','salary','meals']) { await p.click(`#staffCtl button[data-s="${s}"]`); await p.waitForTimeout(200);

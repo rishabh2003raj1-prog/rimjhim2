@@ -16,7 +16,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.check('#up_ts_customer'); await p.check('#up_ts_zomato'); await p.fill('#up_pc_zomato', '20'); await p.click('#up_save'); await p.waitForTimeout(150);
   assert(await E(p, `settings.takeawaySrc.customer===true && settings.takeawaySrc.zomato===true && settings.takeawaySrc.swiggy===false && settings.platforms.zomato.commission===20`), 'switches saved per outlet');
   const src = await p.$$eval('.tsrc button', a => a.map(x => x.textContent.trim()));
-  assert(JSON.stringify(src)==='["🛍️ Counter","🧍 Customer","🔴 Zomato"]', 'Takeaway shows Counter / Customer / Zomato (Swiggy off): '+JSON.stringify(src));
+  assert(JSON.stringify(src)==='["Counter","Customer","🔴 Zomato"]', 'Takeaway shows Counter / Customer / Zomato (Swiggy off): '+JSON.stringify(src));
   const top = await p.$$eval('.ctype button', a => a.map(x => x.getAttribute('data-ctype')));
   assert(JSON.stringify(top)==='["dine","take","delivery"]', 'top row unchanged');
   // Customer
