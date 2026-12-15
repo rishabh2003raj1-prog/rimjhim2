@@ -156,6 +156,10 @@
   .ccats button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:var(--r-pill);padding:8px 12px;font:inherit;font-size:14px;color:var(--ink);white-space:nowrap;}
   .vcmp{display:flex;flex-direction:column;gap:6px;margin-top:4px;} .vcmprow{border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:#fff;}
   .vcmprow.best{border-color:#9FCFB0;background:#F2FAF4;} .vcmprow .vn{font-weight:600;font-size:13.5px;} .vcmprow .vp{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;margin-top:3px;}
+  .udage{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;} .udage>div{border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center;background:var(--panel);}
+  .udage span{display:block;font-size:11px;color:var(--ink-soft);} .udage b{display:block;font-size:14px;} .udage i{display:block;font-style:normal;font-size:11px;color:var(--ink-soft);} .udage .bad b{color:var(--bad,#A6402D);}
+  .udrow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel);} .udtop{display:flex;gap:10px;align-items:flex-start;}
+  .udbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;} .udbtns button{flex:1 1 auto;padding:8px 10px;font-size:13px;}
   .rolocked{opacity:.55;cursor:not-allowed;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
   .cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:84px;}
@@ -1794,6 +1798,7 @@
         <button data-r="vendors">Vendors</button>
         <span class="recgrp">Customers &amp; services</span>
         <button data-r="customers">Customers</button>
+        <button data-r="udhaar">Udhaar</button>
         <button data-r="tiffin">Tiffin</button>
         <button data-r="catering">Catering</button>
         <button data-r="hotels">Hotels</button>
@@ -1813,6 +1818,7 @@
       <div id="expenseList" class="reclist" style="display:none;"></div>
       <div id="fixedView" class="reclist" style="display:none;"></div>
       <div id="customersView" class="reclist" style="display:none;"></div>
+      <div id="udhaarView" class="reclist" style="display:none;"></div>
       <div id="assetsView" class="reclist" style="display:none;"></div>
       <div id="zonesView" class="reclist" style="display:none;"></div>
       <div id="parkingView" class="reclist" style="display:none;"></div>
@@ -2901,11 +2907,11 @@ function canSwitchStores(){ return isOwner() || (cloud.who && cloud.who.outlet==
 var ACCESS_LABEL = { owner:"Owner", partner:"Partner", full:"Full access", manager:"Manager", chef:"Chef / kitchen", billing:"Billing / counter" };
 // Each role's screens. Anything not listed is hidden.
 var ROLE_SCREENS = {
-  manager: { nav:["dashboard","counter","kitchen","calendar","notes","staff","records"], rec:["sales","purchases","orders","expenses","fixed","customers","assets","zones","parking","store","tiffin","catering","hotels","vendors","menu","stock","cash","handover"], staff:["mine","team","roster","attendance","tasks","meals"] },
+  manager: { nav:["dashboard","counter","kitchen","calendar","notes","staff","records"], rec:["sales","purchases","orders","expenses","fixed","customers","udhaar","assets","zones","parking","store","tiffin","catering","hotels","vendors","menu","stock","cash","handover"], staff:["mine","team","roster","attendance","tasks","meals"] },
   // Kitchen and counter staff: Home, their own duty (shifts, tasks, attendance — read-only) and the team roster;
   // marking attendance for others, the team list, salaries and tasks of others are for the manager / owner.
   chef:    { nav:["home","kitchen","notes","staff","records"], rec:["purchases","orders","menu","stock","assets","zones","vendors","tiffin","catering","hotels"], staff:["mine","roster","meals"] },
-  billing: { nav:["home","counter","kitchen","notes","staff","records"], rec:["sales","orders","stock","customers","cash","zones","parking","store","tiffin","catering","hotels"], staff:["mine","roster"] }
+  billing: { nav:["home","counter","kitchen","notes","staff","records"], rec:["sales","orders","stock","customers","udhaar","cash","zones","parking","store","tiffin","catering","hotels"], staff:["mine","roster"] }
 };
 // Owner's feature switches (Logins → What each role can use). The server sends this login's
 // { feature: on/off } as who.features and withholds the lists of features that are off.
@@ -2925,7 +2931,7 @@ var FEATURE_UI = [
   { id:"catering",  i:"🎉", t:"Party catering", hi:"पार्टी कैटरिंग", d:"Party orders, advances, quotations, prep list", rec:["catering"] },
   { id:"hotels",    i:"🏨", t:"Hotel orders", hi:"होटल ऑर्डर", d:"Orders from partner hotels at their rates, statements", rec:["hotels"] },
   { id:"expenses",  i:"💸", t:"Expenses & bills", hi:"खर्च", d:"Expenses, rent, electricity, fixed bills", rec:["expenses","fixed"] },
-  { id:"customers", i:"👥", t:"Customers & udhaar", hi:"ग्राहक और उधार", d:"Customer list, udhaar, customer app codes", rec:["customers"] },
+  { id:"customers", i:"👥", t:"Customers & udhaar", hi:"ग्राहक और उधार", d:"Customer list, udhaar board, customer app codes", rec:["customers","udhaar"] },
   { id:"cash",      i:"💵", t:"Cash count & handover", hi:"कैश", d:"Day's cash count, cash with each person", rec:["cash","handover"] },
   { id:"staff",     i:"🧑‍🍳", t:"Staff: my duty, team, roster, attendance, tasks", hi:"स्टाफ", d:"Own shifts and tasks; for managers: who works when, attendance, tasks", staff:["mine","team","roster","attendance","tasks"] },
   { id:"meals",     i:"🍛", t:"Staff meals", hi:"स्टाफ खाना", d:"Meal plan for staff", staff:["meals"] },
@@ -3874,6 +3880,7 @@ function renderAll(){
   renderExpenseList();
   renderFixedView();
   renderCustomersView();
+  try{ renderUdhaarView(); }catch(e){ console.error(e); }
   renderAssetsView();
   try{ renderZonesView(); }catch(e){}
   try{ renderParkingView(); }catch(e){}
@@ -5508,7 +5515,7 @@ var LI = {
   back:'<path d="M19 5 9 12l10 7z"/><path d="M5 5v14"/>'
 };
 function lineIcon(k){ return LI[k] ? '<svg class="lic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+LI[k]+'</svg>' : ''; }
-var REC_ICONS = (function(){ var m = { sales:"receipt", purchases:"cart", orders:"clipboard", investments:"trend", expenses:"wallet", fixed:"bulb", customers:"users", assets:"chair", zones:"map", parking:"parking", store:"bag", tiffin:"tiffin", catering:"party", hotels:"hotel", vendors:"store",
+var REC_ICONS = (function(){ var m = { sales:"receipt", purchases:"cart", orders:"clipboard", investments:"trend", expenses:"wallet", fixed:"bulb", customers:"users", udhaar:"khata", assets:"chair", zones:"map", parking:"parking", store:"bag", tiffin:"tiffin", catering:"party", hotels:"hotel", vendors:"store",
   menu:"book", stock:"box", cash:"cash", handover:"swap", bank:"bank", review:"search", loans:"coins", partners:"briefcase" }, o = {};
   Object.keys(m).forEach(function(k){ o[k] = lineIcon(m[k]); }); return o; })();
 var REC_FULL = { purchases:"Purchases", expenses:"Expenses" }, REC_GRID_KEY = "rec_grid_v1";
@@ -5547,9 +5554,9 @@ function switchRecordsSub(name){
   var rc = document.getElementById("recCtl"), rb = rc && rc.querySelector('button[data-r="'+name+'"]');
   if(rc && rb && !rc.classList.contains("recgrid") && rb.offsetParent){ var l = rb.offsetLeft - rc.offsetLeft, r = l + rb.offsetWidth;
     if(l < rc.scrollLeft || r > rc.scrollLeft + rc.clientWidth - 24) rc.scrollLeft = Math.max(0, l - 40); }
-  var ids = {sales:"salesList", purchases:"purchList", orders:"ordersView", investments:"investList", expenses:"expenseList", fixed:"fixedView", customers:"customersView", assets:"assetsView", zones:"zonesView", parking:"parkingView", store:"storeView", tiffin:"tiffinView", catering:"cateringView", hotels:"hotelsView", vendors:"vendorsView", menu:"menuView", stock:"stockView", cash:"cashView", handover:"handoverView", bank:"bankView", review:"reviewView", loans:"loansView", partners:"partnersView"};
+  var ids = {sales:"salesList", purchases:"purchList", orders:"ordersView", investments:"investList", expenses:"expenseList", fixed:"fixedView", customers:"customersView", udhaar:"udhaarView", assets:"assetsView", zones:"zonesView", parking:"parkingView", store:"storeView", tiffin:"tiffinView", catering:"cateringView", hotels:"hotelsView", vendors:"vendorsView", menu:"menuView", stock:"stockView", cash:"cashView", handover:"handoverView", bank:"bankView", review:"reviewView", loans:"loansView", partners:"partnersView"};
   Object.keys(ids).forEach(function(k){ document.getElementById(ids[k]).style.display = (k===name) ? "block" : "none"; });
-  var titles = {sales:"Sales", purchases:"Purchases", orders:"Purchase orders", investments:"Investments", expenses:"Expenses", fixed:"Monthly bills", customers:"Customers & loyalty", assets:"Assets & upkeep", zones:"Zones · areas", parking:"Parking", store:"General store", tiffin:"Tiffin service", catering:"Party catering", hotels:"Hotel orders", vendors:"Vendors & rates", menu:"Menu, recipes & SOPs", stock:"Ingredient stock", cash:"Cash & counter", handover:"Cash handover", bank:"Bank / UPI account", review:"Monthly cash review", loans:"Loans", partners:"Partners"};
+  var titles = {sales:"Sales", purchases:"Purchases", orders:"Purchase orders", investments:"Investments", expenses:"Expenses", fixed:"Monthly bills", customers:"Customers & loyalty", udhaar:"Udhaar · उधार", assets:"Assets & upkeep", zones:"Zones · areas", parking:"Parking", store:"General store", tiffin:"Tiffin service", catering:"Party catering", hotels:"Hotel orders", vendors:"Vendors & rates", menu:"Menu, recipes & SOPs", stock:"Ingredient stock", cash:"Cash & counter", handover:"Cash handover", bank:"Bank / UPI account", review:"Monthly cash review", loans:"Loans", partners:"Partners"};
   document.getElementById("recordsTitle").textContent = titles[name];
   updateRecordsTotal();
   try{ markRecJump(); }catch(e){}
@@ -5589,6 +5596,7 @@ function updateRecordsTotal(){
   else if(recSub==="fixed"){ var ft = fixedMonthSummary(fcMonth); lbl.textContent = rupee(ft.paid)+" paid of "+rupee(ft.planned); }
   else if(recSub==="tiffin"){ var tpm = tfPickMap(), tact = tiffinSubs.filter(function(x){ return tfActive(x, tpm); }), tlow = tact.filter(function(x){ return tfLeft(x, tpm)<=3; }).length; lbl.textContent = tact.length+" active"+(tlow?" · "+tlow+" to renew":""); }
   else if(recSub==="catering"){ var cup = caterOrders.filter(function(o){ return ["enquiry","confirmed","ready"].indexOf(o.status)>=0 && o.date>=fmtDate(new Date()); }); lbl.textContent = cup.length+" coming up · "+rupee(cup.reduce(function(a,o){ return a+ctTotals(o).total; },0)); }
+  else if(recSub==="udhaar"){ var ud = udhaarOwedToUs(); lbl.textContent = rupee(ud.reduce(function(a,x){ return a+x.due; },0))+" to collect"; }
   else if(recSub==="hotels"){ lbl.textContent = rupee(hotels.reduce(function(a,h){ return a+hotelDue(h); },0))+" to collect"; }
   else if(recSub==="parking"){ var pin = parking.filter(function(p){ return p.status==="in"; }).length; lbl.textContent = pin+" parked now"; }
   else if(recSub==="store"){ var tdy = fmtDate(new Date()), sst = storeSummary(function(d){ return d===tdy; }); lbl.textContent = "Today "+rupee(sst.sales)+" · profit "+rupee(sst.profit); }
@@ -12191,7 +12199,7 @@ function openCustomerDetail(custId){
   });
 }
 
-function openCreditPayForm(custId){
+function openCreditPayForm(custId, back){
   var c = custById(custId);
   var st = customerStats(c);
   var sheet = document.getElementById("sheet");
@@ -12203,7 +12211,8 @@ function openCreditPayForm(custId){
   html += '<div class="err" id="cp_err"></div>';
   html += '<div class="sheetbtns"><button class="btn-cancel" id="cp_cancel">Back</button><button class="btn-save" id="cp_save">Record</button></div>';
   sheet.innerHTML = html;
-  document.getElementById("cp_cancel").addEventListener("click", function(){ openCustomerDetail(custId); });
+  document.getElementById("sheetBg").classList.add("on");
+  document.getElementById("cp_cancel").addEventListener("click", function(){ if(back) back(); else openCustomerDetail(custId); });
   document.getElementById("cp_save").addEventListener("click", function(){
     var errEl = document.getElementById("cp_err");
     errEl.style.display = "none";
@@ -12212,10 +12221,100 @@ function openCreditPayForm(custId){
     creditPayments.push({ id:uid(), customerId:custId, date:document.getElementById("cp_date").value||fmtDate(new Date()),
                           amount:amt, mode:document.getElementById("cp_mode").value });
     saveCreditPayments();
+    if(back){ back(); return; }
     openCustomerDetail(custId);
     renderAll();
   });
 }
+
+// ---------- UDHAAR BOARD (Records → Udhaar) ----------
+// Who owes the cafe (customers, and names without a customer record such as hotels) and whom the cafe owes (vendor
+// bills bought on credit). Payments clear the oldest bills first, so "since" is the oldest bill not yet paid.
+var udhaarSort = "due";
+function udDays(d){ return d ? Math.round((parseDate(fmtDate(new Date())) - parseDate(d))/86400000) : null; }   // whole calendar days
+function udhaarOwedToUs(){
+  var out = [], known = {};
+  customers.forEach(function(c){
+    var key = String(c.name||"").trim().toLowerCase(); known[key] = 1;
+    var bills = customerSales(c).filter(function(x){ return x.mode==="Credit"; }).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    var credit = bills.reduce(function(a,x){ return a+saleTotal(x); },0);
+    var pays = creditPayments.filter(function(p){ return p.customerId===c.id; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+    var paid = pays.reduce(function(a,p){ return a+(+p.amount||0); },0), due = r2(credit - paid);
+    if(due < 0.5) return;
+    var left = paid, since = null, open = 0;
+    bills.forEach(function(x){ var a = saleTotal(x); if(left >= a - 0.005){ left -= a; } else { left = 0; open++; if(!since) since = x.date; } });
+    out.push({ kind:"cust", id:c.id, name:c.name, phone:c.phone||"", due:due, since:since, age:udDays(since), lastPay:pays[0]||null, open:open });
+  });
+  // Udhaar bills under a name with no customer record (hotel orders, a name typed at the counter)
+  var byName = {};
+  sales.forEach(function(x){
+    if(x.mode!=="Credit") return; var key = String(x.customer||"").trim().toLowerCase(); if(!key || known[key]) return;
+    var g = byName[key] || (byName[key] = { kind:"name", id:key, name:String(x.customer).trim(), phone:"", due:0, since:null, open:0, lastPay:null });
+    g.due = r2(g.due + saleTotal(x)); g.open++; if(!g.since || x.date < g.since) g.since = x.date;
+  });
+  Object.keys(byName).forEach(function(k){ var g = byName[k]; g.age = udDays(g.since); g.hotel = hotels.some(function(h){ return String(h.name||"").trim().toLowerCase()===k; }); if(g.due >= 0.5) out.push(g); });
+  return out;
+}
+function udhaarWeOwe(){
+  var by = {};
+  purchases.forEach(function(p){
+    if(p.mode!=="Credit" || p.isDelivery) return; var k = p.vendor || "—";
+    var g = by[k] || (by[k] = { name:k, due:0, since:null, bills:{} });
+    g.due = r2(g.due + purchTotal(p)); g.bills[p.billId||p.id] = 1; if(!g.since || p.date < g.since) g.since = p.date;
+  });
+  return Object.keys(by).map(function(k){ var g = by[k]; g.n = Object.keys(g.bills).length; g.age = udDays(g.since); return g; }).filter(function(g){ return g.due >= 0.5; })
+    .sort(function(a,b){ return b.due - a.due; });
+}
+function udhaarAgeCls(d){ return d===null ? "" : d > 60 ? "bad" : d > 30 ? "warnamt" : ""; }
+function renderUdhaarView(){
+  var el = document.getElementById("udhaarView"); if(!el) return;
+  var list = udhaarOwedToUs(), total = r2(list.reduce(function(a,x){ return a+x.due; },0));
+  var showOwe = canReadKey(PURCH_KEY) && seesCosts(), owe = showOwe ? udhaarWeOwe() : [], oweT = r2(owe.reduce(function(a,x){ return a+x.due; },0));
+  var canCollect = canWriteKey(CREDPAY_KEY), canAddCust = canWriteKey(CUST_KEY);
+  // Age of the money to collect
+  var bands = [["0–7 days",0,7],["8–30 days",8,30],["31–60 days",31,60],["Over 60 days",61,1e9]].map(function(b){
+    var xs = list.filter(function(x){ var a = x.age||0; return a>=b[1] && a<=b[2]; }); return { t:b[0], n:xs.length, amt:r2(xs.reduce(function(a,x){ return a+x.due; },0)) }; });
+  var html = '<div class="card" style="margin-bottom:12px;"><h3>📒 Udhaar · उधार</h3>'+
+    '<div class="psrow"><span>To collect · लेना है</span><b class="'+(total>0?'bad':'ok')+'">'+rupee(total)+'</b></div>'+
+    '<div class="psrow"><span>People · लोग</span><b>'+list.length+'</b></div>'+
+    (showOwe ? '<div class="psrow"><span>We owe vendors · देना है</span><b class="'+(oweT>0?'warnamt':'')+'">'+rupee(oweT)+'</b></div>' : '')+
+    (total>0 ? '<div class="udage">'+bands.map(function(b){ return '<div class="'+(b.t.indexOf("Over")===0 && b.amt>0 ? 'bad' : '')+'"><span>'+b.t+'</span><b>'+rupee(b.amt)+'</b><i>'+b.n+' '+(b.n===1?'person':'people')+'</i></div>'; }).join("")+'</div>' : '')+'</div>';
+  if(!list.length) html += '<div class="empty">Nobody owes the cafe anything right now. 🎉</div>';
+  else {
+    html += '<div class="segctl" id="udSort" style="margin-bottom:8px;"><button data-us="due" class="'+(udhaarSort==="due"?"on":"")+'">Biggest first</button><button data-us="old" class="'+(udhaarSort==="old"?"on":"")+'">Oldest first</button><button data-us="name" class="'+(udhaarSort==="name"?"on":"")+'">A–Z</button></div>';
+    list.sort(function(a,b){ return udhaarSort==="old" ? ((b.age||0)-(a.age||0) || b.due-a.due) : udhaarSort==="name" ? String(a.name).localeCompare(String(b.name)) : (b.due-a.due); });
+    html += list.map(function(x){
+      return '<div class="udrow"><div class="udtop"><div style="flex:1;min-width:0;"><div class="who notr">'+esc(x.name)+(x.hotel?' <span class="pill">hotel</span>':'')+(x.kind==="name" && !x.hotel?' <span class="pill">not in customers</span>':'')+'</div>'+
+        '<div class="meta">'+(x.since ? 'since '+esc(fmtD(x.since))+' · <span class="'+udhaarAgeCls(x.age)+'">'+x.age+' day'+(x.age!==1?'s':'')+'</span> · ' : '')+x.open+' bill'+(x.open!==1?'s':'')+' unpaid</div>'+
+        '<div class="meta">'+(x.lastPay ? 'last paid '+rupee(+x.lastPay.amount||0)+' on '+esc(fmtD(x.lastPay.date)) : (x.kind==="cust" ? 'no payment yet' : ''))+(x.phone ? (x.lastPay||x.kind==="cust"?' · ':'')+'<span class="notr">'+esc(x.phone)+'</span>' : '')+'</div></div>'+
+        '<div class="amt purch">'+rupee(x.due)+'</div></div><div class="udbtns">'+
+        (x.kind==="cust" && canCollect ? '<button class="sale" data-udpay="'+esc(x.id)+'">💵 Payment received</button>' : '')+
+        (x.kind==="cust" && x.phone ? '<button class="invest" data-udrem="'+esc(x.id)+'">📲 Remind</button>' : '')+
+        (x.kind==="cust" ? '<button class="btn-cancel" data-udopen="'+esc(x.id)+'">Open</button>' : '')+
+        (x.kind==="name" && canAddCust ? '<button class="purch" data-udadd="'+esc(x.name)+'">+ Add to customers (to take payments)</button>' : '')+'</div></div>';
+    }).join("");
+  }
+  if(showOwe && owe.length){
+    html += '<div class="daygroup">We owe · हमें देना है</div>'+owe.map(function(g){
+      return '<div class="entry" data-udven="1"><div><div class="who notr">'+esc(g.name)+'</div><div class="meta">'+g.n+' bill'+(g.n!==1?'s':'')+' on credit · since '+esc(fmtD(g.since))+' · <span class="'+udhaarAgeCls(g.age)+'">'+g.age+' days</span></div></div><div class="amt">'+rupee(g.due)+'</div></div>'; }).join("")+
+      '<div class="backupnote">Pay a vendor: Records → Purchases → open the bill and change the payment from Udhaar.</div>';
+  }
+  el.innerHTML = html;
+  Array.prototype.forEach.call(el.querySelectorAll("[data-us]"), function(b){ b.addEventListener("click", function(){ udhaarSort = b.getAttribute("data-us"); renderUdhaarView(); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-udpay]"), function(b){ b.addEventListener("click", function(){ openCreditPayForm(b.getAttribute("data-udpay"), function(){ closeForm(); renderAll(); }); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-udopen]"), function(b){ b.addEventListener("click", function(){ openCustomerDetail(b.getAttribute("data-udopen")); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-udrem]"), function(b){ b.addEventListener("click", function(){
+    var x = list.find(function(y){ return y.id===b.getAttribute("data-udrem"); }); if(!x) return;
+    var upi = settings.upiId ? " UPI: "+settings.upiId+"." : "";
+    openWhatsApp(x.phone, "Namaste "+x.name+", this is "+OUTLET.name+". A gentle reminder that "+rupee(x.due)+" udhaar is pending"+(x.since ? " (since "+fmtD(x.since)+")" : "")+"."+upi+" Whenever convenient. Thank you! 🙏");
+  }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-udadd]"), function(b){ b.addEventListener("click", function(){
+    var nm = b.getAttribute("data-udadd"); if(!customers.some(function(c){ return String(c.name||"").trim().toLowerCase()===nm.trim().toLowerCase(); })){ customers.push({ id:uid(), name:nm, phone:"" }); saveCustomers(); }
+    renderAll(); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-udven]"), function(b){ b.addEventListener("click", function(){ if(recAllowedSafe("purchases")) switchRecordsSub("purchases"); }); });
+  if(recSub==="udhaar") updateRecordsTotal();
+}
+function recAllowedSafe(k){ try{ return recAllowed(k); }catch(e){ return true; } }
 
 function openReminderSheet(){
   var withDue = customers.filter(function(c){ return customerStats(c).due > 0; })
@@ -15404,6 +15503,7 @@ function renderCounter(){
     '<button id="ct_live" class="'+(lateN?"warn":"")+'">'+ico("bell")+'Live orders ('+activeTickets().length+')'+(lateN ? '<span class="ctlate"> · '+ico("clock")+lateN+' <span>late</span></span>' : '')+'</button>'+
     '<button id="ct_bills">'+ico("files")+'Today’s bills</button>'+
     (canWriteKey(SHIFTCASH_KEY) ? '<button id="ct_shiftcash">'+ico("calc")+'Shift cash count</button>' : '')+
+    (recAllowedSafe("udhaar") && canReadKey(CUST_KEY) ? '<button id="ct_udhaar">'+ico("khata")+'Udhaar</button>' : '')+
     (canWriteKey(CHECKS_KEY) ? '<button id="ct_checks" class="'+(missedN?"warn":"")+'">'+(missedN ? ico("alert")+'<span>Checks</span> · '+missedN+' <span>missed</span>' : ico("check")+'Checks')+'</button>' : '')+
     (parkingOn() && canReadKey(PARK_KEY) ? '<button id="ct_park">'+ico("parking")+'Parking ('+parking.filter(function(p){ return p.status==="in"; }).length+')</button>' : '')+
     (storeOn() && canReadKey(STORE_ITEMS_KEY) ? '<button id="ct_store">'+ico("bag")+'Store bill</button>' : '')+
@@ -15478,6 +15578,7 @@ function wireCounterTools(el){
     if(rushOn()) rjToast("Rush hour ON", { sub:"Tap ⚡ again to switch off" }); });
   var cki = document.getElementById("ct_checkin"); if(cki) cki.addEventListener("click", openFaceCheckin);
   var csc = document.getElementById("ct_shiftcash"); if(csc) csc.addEventListener("click", function(){ openShiftCount(null); });
+  var cud = document.getElementById("ct_udhaar"); if(cud) cud.addEventListener("click", function(){ showView("records"); switchRecordsSub("udhaar"); renderUdhaarView(); window.scrollTo(0,0); });
   [["ct_tiffin","tiffin"],["ct_cater","catering"],["ct_hotel","hotels"]].forEach(function(x){ var b = document.getElementById(x[0]); if(b) b.addEventListener("click", function(){ showView("records"); switchRecordsSub(x[1]); }); });
   var cpk = document.getElementById("ct_park"); if(cpk) cpk.addEventListener("click", function(){ showView("records"); switchRecordsSub("parking"); });
   var cst = document.getElementById("ct_store"); if(cst) cst.addEventListener("click", function(){ storeSub = "bill"; showView("records"); switchRecordsSub("store"); });

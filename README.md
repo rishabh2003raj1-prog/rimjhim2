@@ -927,6 +927,13 @@ The **Counter** tab (first in the bottom bar; the billing login opens on it) is 
   the app coming back keep it, and the section strip stays scrolled to it (it no longer jumps back to Most sold). The
   strip stays pinned under the top bar while scrolling the dishes. Only if every dish in that section is switched off
   does it show All items, and it returns to the section when they are back.
+- **📒 Udhaar** (Counter → 📒 Udhaar, or Records → Udhaar): one board for udhaar. **To collect**: total, number of
+  people, and by age (0–7, 8–30, 31–60, over 60 days). Each person: amount due, **since** when (payments clear the
+  oldest bills first, so it is the oldest bill not yet paid), days (amber over 30, red over 60), unpaid bills, last
+  payment and phone, with **💵 Payment received**, **📲 Remind** (WhatsApp, with the amount, date and the cafe's UPI
+  ID) and **Open**. Udhaar under a name with no customer record (hotel orders, a name typed at the counter) is listed
+  too, with **+ Add to customers** to take payments. Sort: biggest, oldest, A–Z. **We owe** (owner / manager): vendor
+  bills bought on credit, by vendor, since when. Counter logins see the board but not what the cafe owes vendors.
 - **Bill ➜** shows the order with large + / − buttons and the total in big numbers, and can say the total aloud in
   Hindi (🔊 turns the voice on / off on that phone).
 - Pay with pictures: **💵 Cash** (tap the notes the customer gave, it shows the change to give back), **📱 UPI**
