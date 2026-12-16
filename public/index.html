@@ -403,6 +403,17 @@
   .ctables button.tbl.busy{background:var(--warn-bg);border-color:var(--warn);} .tbusy{color:var(--warn) !important;font-weight:600 !important;}
   .tzbtn{width:46px !important;height:42px !important;padding:2px !important;} .tzbtn svg{width:36px;height:32px;} .tzbtn.in{color:var(--ink-soft);background:var(--paper) !important;} .tzbtn.out{color:var(--brand);background:var(--ok-bg) !important;}
   body.simple .ctables button.tbl{min-width:112px;} body.simple .tpic,body.simple .tpic svg{width:62px;height:52px;} body.simple .tzone{font-size:14px;}
+  .tspotbox{text-align:left;margin-top:12px;} .tzlbl{font-size:12px;font-weight:600;color:var(--ink-soft);margin:8px 0 4px;}
+  .tspots{display:flex;flex-wrap:wrap;gap:6px;} .tspots button{min-width:64px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;}
+  .tspots button small{font-size:10px;color:var(--warn);} .tspots button.busy{border-style:dashed;} .tspots button.on{background:var(--brand);border-color:var(--brand);color:#fff;} .tspots button.on small,.tspots button.on b{color:#fff;} .tspots button b{color:var(--ink);}
+  .tzedit{display:inline-block;margin-top:8px;font-size:13px;} .tcmts{display:flex;flex-wrap:wrap;gap:6px;margin-top:-4px;} .tcmts button{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font:inherit;font-size:13px;color:var(--ink);}
+  .psplit{width:100%;margin:0 0 12px;padding:12px;border:1px dashed var(--line);border-radius:14px;background:var(--panel);font:inherit;font-size:15px;font-weight:600;color:var(--ink);}
+  .pquick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;} .pquick button{padding:8px 2px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-size:17px;font-weight:600;color:var(--ink);display:flex;flex-direction:column;align-items:center;} .pquick small{font-size:11px;font-weight:400;color:var(--ink-soft);}
+  .pcoins{display:flex;align-items:center;gap:6px;margin-top:8px;} .pcoins span{font-size:12px;color:var(--ink-soft);flex:1;} .pcoins button{width:50px;height:50px;border-radius:50%;border:none;font:inherit;font-weight:700;font-size:15px;color:var(--ink);background:radial-gradient(circle at 35% 30%,#F4F1E8,#C9C2B0);box-shadow:inset 0 0 0 3px rgba(0,0,0,.10);}
+  .prest{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;} .prest button{padding:10px 4px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-weight:600;color:var(--ink);}
+  .psrow2{display:flex;align-items:center;gap:8px;margin-bottom:8px;} .psrow2 label{flex:1;font-weight:600;} .psrow2 input{width:110px;font-size:18px;padding:8px;text-align:right;}
+  .pleft{padding:10px 12px;border-radius:12px;font-weight:600;margin:4px 0 10px;} .pleft.ok{background:var(--ok-bg);color:var(--ok);} .pleft.short{background:var(--bad-bg);color:var(--bad);}
+  .pnames button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -2196,6 +2207,18 @@ function rupeeFine(n){
 function rupeeSigned(n){ n = Math.round(n||0); return (n<0?"-":"") + "₹" + fmtINR(Math.abs(n), 0); }
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function saleTotal(s){ return (s.amount||0) * (1 + (s.gst||0)/100); }
+// A bill paid in parts (cash + UPI + udhaar) keeps one record: mode "Split", split {Cash, UPI, Credit} in ₹.
+// saleParts gives what each mode got (scaled to the bill, so an edited amount or GST stays right).
+function saleParts(s){
+  var t = saleTotal(s);
+  if(s.mode==="Split" && s.split){ var ks = Object.keys(s.split).filter(function(k){ return +s.split[k] > 0; }), sum = ks.reduce(function(a,k){ return a + +s.split[k]; }, 0);
+    if(sum > 0) return ks.map(function(k){ return { mode:k, amt: t * (+s.split[k]) / sum }; }); }
+  return [{ mode:s.mode, amt:t }];
+}
+function modeAmt(s, m){ var ms = Array.isArray(m) ? m : [m]; return saleParts(s).reduce(function(a,p){ return a + (ms.indexOf(p.mode)>=0 ? p.amt : 0); }, 0); }
+function hasCredit(s){ return s.mode==="Credit" || (s.mode==="Split" && modeAmt(s, "Credit") > 0); }
+function modeLabel(m){ return m==="Credit" ? "Udhaar" : m; }
+function saleModeText(s){ return s.mode==="Split" ? saleParts(s).map(function(p){ return modeLabel(p.mode)+" "+rupee(p.amt); }).join(" + ") : modeLabel(s.mode||""); }
 function purchTotal(p){ return (p.qty||0) * (p.rate||0) * (1 + (p.gst||0)/100); }
 // Partner money, kept apart from the cafe's own earnings:
 //  capital  - money put into the business for good (shop purchase, renovation...)
@@ -3760,7 +3783,7 @@ function billsByStaffHtml(list){
   loadUserNames();
   var by = {};
   list.forEach(function(x){ var k = billerName(x) || "— not recorded"; var g = by[k] || (by[k] = { n:0, t:0, ud:0, disc:0 });
-    g.n++; g.t += saleTotal(x); if(x.mode==="Credit") g.ud += saleTotal(x); if(x.order && x.order.discount) g.disc += +x.order.discount||0; });
+    g.n++; g.t += saleTotal(x); g.ud += modeAmt(x, "Credit"); if(x.order && x.order.discount) g.disc += +x.order.discount||0; });
   var ks = Object.keys(by).sort(function(a,b){ return by[b].t - by[a].t; });
   if(ks.length===1 && ks[0]==="— not recorded") return "";
   return '<div class="card" style="margin-bottom:12px;" id="billsByStaff"><h3>🧾 Bills by staff · किसने बिल बनाए</h3>'+ks.map(function(k){ var g = by[k];
@@ -4040,7 +4063,7 @@ function renderTodayHero(){
   var stats = [];
   try{ stats.push({ l:"Cash in hand", v:rupee(cashInHand()) }); }catch(e){}
   try{
-    var credOut = sales.filter(function(x){ return x.mode==="Credit"; }).reduce(function(a,x){ return a+saleTotal(x); },0)
+    var credOut = sales.reduce(function(a,x){ return a+modeAmt(x, "Credit"); },0)
                 - creditPayments.reduce(function(a,p){ return a+(+p.amount||0); },0);
     stats.push({ l:"Udhaar to collect", v:rupee(Math.max(0, credOut)) });
   }catch(e){}
@@ -4256,7 +4279,7 @@ function renderDashboard(){
 
   // --- payment mode (colours shared with the Counter: PAY_UI) ---
   var modeTotals = {};
-  sales.forEach(function(x){ if(dateSet[x.date]){ var m=x.mode||"Other"; modeTotals[m]=(modeTotals[m]||0)+saleTotal(x); } });
+  sales.forEach(function(x){ if(dateSet[x.date]) saleParts(x).forEach(function(p){ var m=p.mode||"Other"; modeTotals[m]=(modeTotals[m]||0)+p.amt; }); });
   var mKeys = Object.keys(modeTotals).sort(function(a,b){ return modeTotals[b]-modeTotals[a]; });
   var mTotal = mKeys.reduce(function(a,k){return a+modeTotals[k];},0);
   document.getElementById("modeLegend").innerHTML = mKeys.length===0 ? '<span class="muted">No sales in this range yet.</span>' :
@@ -4320,7 +4343,7 @@ function renderDashboard(){
     }).join("");
 
   // --- money position ---
-  var creditOut = sales.filter(function(x){ return x.mode==="Credit"; }).reduce(function(a,x){return a+saleTotal(x);},0)
+  var creditOut = sales.reduce(function(a,x){ return a+modeAmt(x, "Credit"); },0)
                   - creditPayments.reduce(function(a,p){ return a+(+p.amount||0); },0);
   creditOut = Math.max(0, creditOut);
   var vendorDue = purchases.filter(function(p){ return p.mode==="Credit"; }).reduce(function(a,p){return a+purchTotal(p);},0);
@@ -5741,7 +5764,7 @@ function renderSalesList(){
   var r = recRange(), tot = list.reduce(function(a,x){ return a+saleTotal(x); },0);
   var html = recPeriodBar("sale", "sale");
   var modes = {};
-  list.forEach(function(x){ var m = x.mode==="Credit" ? "Udhaar" : (x.mode||"Other"); modes[m] = (modes[m]||0) + saleTotal(x); });
+  list.forEach(function(x){ saleParts(x).forEach(function(p){ var m = p.mode==="Credit" ? "Udhaar" : (p.mode||"Other"); modes[m] = (modes[m]||0) + p.amt; }); });
   var daysWithSales = {}; list.forEach(function(x){ daysWithSales[x.date] = true; });
   var nd = Object.keys(daysWithSales).length;
   html += recKpis([["Sales", rupee(tot), "pos", list.length+" entr"+(list.length===1?"y":"ies")],
@@ -10827,7 +10850,7 @@ function dailySummary(d){
   var L = [], when = parseDate(d).toLocaleDateString("en-IN",{ weekday:"long", day:"numeric", month:"short" });
   L.push("*"+(OUTLET.name||"RimJhim Cafe")+" — "+when+"*");
   var ds = sales.filter(function(s){ return s.date===d; }), tot = ds.reduce(function(a,s){ return a+saleTotal(s); },0);
-  var modes = {}; ds.forEach(function(s){ var m = s.mode==="Credit" ? "Udhaar" : s.mode; modes[m] = (modes[m]||0) + saleTotal(s); });
+  var modes = {}; ds.forEach(function(s){ saleParts(s).forEach(function(p){ var m = modeLabel(p.mode); modes[m] = (modes[m]||0) + p.amt; }); });
   var bills = ds.filter(function(s){ return s.order; }), disc = bills.reduce(function(a,s){ return a+(+s.order.discount||0); },0), norm = sameWeekdayAvg(d, salesOn);
   L.push("💰 Sales "+rupee(tot)+(bills.length?" · "+bills.length+" bills":"")+(norm>0 ? " ("+(tot>=norm?"+":"")+Math.round((tot/norm-1)*100)+"% vs usual "+rupee(norm)+")" : ""));
   if(Object.keys(modes).length) L.push("   "+Object.keys(modes).map(function(k){ return k+" "+rupee(modes[k]); }).join(" · ")+(disc?" · discounts "+rupee(disc):""));
@@ -11939,7 +11962,7 @@ function customerStats(c){
   var dates = {};
   rows.forEach(function(s){ dates[s.date] = true; });
   var visitDates = Object.keys(dates).sort();
-  var credit = rows.filter(function(s){ return s.mode==="Credit"; }).reduce(function(a,s){ return a+saleTotal(s); },0);
+  var credit = rows.reduce(function(a,s){ return a+modeAmt(s, "Credit"); },0);
   var paid = creditPayments.filter(function(p){ return p.customerId===c.id; }).reduce(function(a,p){ return a+(+p.amount||0); },0);
   return { visits: visitDates.length, spend: spend, last: visitDates[visitDates.length-1]||null,
            credit: credit, paid: paid, due: Math.max(0, credit-paid), bills: rows.length };
@@ -12212,7 +12235,7 @@ function openCustomerDetail(custId){
   if(rows.length){
     html += '<div class="daygroup">Recent bills</div>';
     html += rows.map(function(s){
-      return '<div class="psrow"><span>'+parseDate(s.date).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+' · '+esc(s.mode)+'</span><b>'+rupee(saleTotal(s))+'</b></div>';
+      return '<div class="psrow"><span>'+parseDate(s.date).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+' · '+esc(saleModeText(s))+'</span><b>'+rupee(saleTotal(s))+'</b></div>';
     }).join("");
   }
   var pays = creditPayments.filter(function(p){ return p.customerId===c.id; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
@@ -12276,21 +12299,21 @@ function udhaarOwedToUs(){
   var out = [], known = {};
   customers.forEach(function(c){
     var key = String(c.name||"").trim().toLowerCase(); known[key] = 1;
-    var bills = customerSales(c).filter(function(x){ return x.mode==="Credit"; }).sort(function(a,b){ return a.date.localeCompare(b.date); });
-    var credit = bills.reduce(function(a,x){ return a+saleTotal(x); },0);
+    var bills = customerSales(c).filter(hasCredit).sort(function(a,b){ return a.date.localeCompare(b.date); });
+    var credit = bills.reduce(function(a,x){ return a+modeAmt(x, "Credit"); },0);
     var pays = creditPayments.filter(function(p){ return p.customerId===c.id; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
     var paid = pays.reduce(function(a,p){ return a+(+p.amount||0); },0), due = r2(credit - paid);
     if(due < 0.5) return;
     var left = paid, since = null, open = 0;
-    bills.forEach(function(x){ var a = saleTotal(x); if(left >= a - 0.005){ left -= a; } else { left = 0; open++; if(!since) since = x.date; } });
+    bills.forEach(function(x){ var a = modeAmt(x, "Credit"); if(left >= a - 0.005){ left -= a; } else { left = 0; open++; if(!since) since = x.date; } });
     out.push({ kind:"cust", id:c.id, name:c.name, phone:c.phone||"", due:due, since:since, age:udDays(since), lastPay:pays[0]||null, open:open });
   });
   // Udhaar bills under a name with no customer record (hotel orders, a name typed at the counter)
   var byName = {};
   sales.forEach(function(x){
-    if(x.mode!=="Credit") return; var key = String(x.customer||"").trim().toLowerCase(); if(!key || known[key]) return;
+    if(!hasCredit(x)) return; var key = String(x.customer||"").trim().toLowerCase(); if(!key || known[key]) return;
     var g = byName[key] || (byName[key] = { kind:"name", id:key, name:String(x.customer).trim(), phone:"", due:0, since:null, open:0, lastPay:null });
-    g.due = r2(g.due + saleTotal(x)); g.open++; if(!g.since || x.date < g.since) g.since = x.date;
+    g.due = r2(g.due + modeAmt(x, "Credit")); g.open++; if(!g.since || x.date < g.since) g.since = x.date;
   });
   Object.keys(byName).forEach(function(k){ var g = byName[k]; g.age = udDays(g.since); g.hotel = hotels.some(function(h){ return String(h.name||"").trim().toLowerCase()===k; }); if(g.due >= 0.5) out.push(g); });
   return out;
@@ -13233,7 +13256,7 @@ function monthFunding(F, T){
     var rows = [], f = { month:mKey, from:from, to:to, sales:r2(sTot), net:net, loans:0, partner:0, timing:0, directCapital:0 };
     function add(label, amt, group){ amt = r2(amt); if(!amt) return; rows.push({ label:label, amt:amt, group:group }); f[group] = r2(f[group] + amt); }
 
-    add("Customer udhaar given (not collected yet)", -S.filter(function(x){ return x.mode==="Credit"; }).reduce(function(a,x){ return a+saleTotal(x); },0), "timing");
+    add("Customer udhaar given (not collected yet)", -S.reduce(function(a,x){ return a+modeAmt(x, "Credit"); },0), "timing");
     add("Old customer udhaar collected", creditPayments.filter(function(p){ return inR(p.date); }).reduce(function(a,p){ return a+(+p.amount||0); },0), "timing");
     add("Vendor bills left unpaid (udhaar)", P.filter(function(p){ return (p.mode||"Cash")==="Credit"; }).reduce(function(a,p){ return a+purchTotal(p); },0), "timing");
 
@@ -13360,7 +13383,7 @@ function buildReportPdf(rr, chosen, Ctor){
         ["Average sales per day", pdfMoney(sTot / Math.max(1, datesBetween(F,T).length))]
       ]));
       var modes = {};
-      S.forEach(function(x){ modes[x.mode||"Other"] = (modes[x.mode||"Other"]||0) + saleTotal(x); });
+      S.forEach(function(x){ saleParts(x).forEach(function(p){ modes[p.mode||"Other"] = (modes[p.mode||"Other"]||0) + p.amt; }); });
       var mk = Object.keys(modes);
       if(mk.length){ sub("Sales by payment mode");
         table(["Mode","Amount","Share"], mk.sort(function(a,b){return modes[b]-modes[a];}).map(function(k){
@@ -13407,7 +13430,7 @@ function buildReportPdf(rr, chosen, Ctor){
       S.forEach(function(x){
         var d = byDay[x.date] = byDay[x.date] || { Cash:0, UPI:0, Card:0, Credit:0, total:0 };
         var amt = saleTotal(x);
-        if(d[x.mode]!==undefined) d[x.mode] += amt;
+        saleParts(x).forEach(function(p){ if(d[p.mode]!==undefined) d[p.mode] += p.amt; });
         d.total += amt;
       });
       var days = Object.keys(byDay).sort();
@@ -14436,7 +14459,7 @@ function hotelMenu(h){
 }
 function hotelDue(h){
   var name = String(h.name||"").trim().toLowerCase();
-  var credit = sales.filter(function(s){ return s.mode==="Credit" && String(s.customer||"").trim().toLowerCase()===name; }).reduce(function(a,s){ return a+saleTotal(s); },0);
+  var credit = sales.filter(function(s){ return hasCredit(s) && String(s.customer||"").trim().toLowerCase()===name; }).reduce(function(a,s){ return a+modeAmt(s, "Credit"); },0);
   var c = customers.find(function(x){ return String(x.name||"").trim().toLowerCase()===name; });
   var paid = c ? creditPayments.filter(function(p){ return p.customerId===c.id; }).reduce(function(a,p){ return a+(+p.amount||0); },0) : 0;
   return Math.max(0, r2(credit - paid));
@@ -14789,7 +14812,7 @@ function shiftDayHtml(d){
 }
 // Cash counter bills between two times of a day (by the bill's time).
 function cashBillsBetween(d, fromHM, toHM){
-  return r2(sales.filter(function(s){ return s.date===d && s.mode==="Cash" && s.order && s.order.time && s.order.time > fromHM && s.order.time <= toHM; }).reduce(function(a,s){ return a+saleTotal(s); },0));
+  return r2(sales.filter(function(s){ return s.date===d && s.order && s.order.time && s.order.time > fromHM && s.order.time <= toHM; }).reduce(function(a,s){ return a+modeAmt(s, "Cash"); },0));
 }
 // What one shift count should be: the cash at its start (the previous count today, or the day's opening
 // cash) plus cash bills since then. Other cash in / out has no time, so it is shown, not split by shift.
@@ -14967,13 +14990,41 @@ function saveTabFromCounter(){
   if(held){ held.items = items; held.amount = tabTotal(held); held.updated = now.getTime(); t = held; }
   else { t = { id:uid(), type:"tab", status:"tab", eat:rushType(), no:nextRushToken(), date:fmtDate(now), time:nowHM(), at:now.getTime(), items:items, byName:myName() }; t.amount = tabTotal(t); liveOrders.push(t); }
   saveLive(); counterOrder = {}; counterDisc = null; counterTicket = null; clearCounterDraft();
-  var sheet = document.getElementById("sheet");
-  sheet.innerHTML = '<div class="pdone"><div class="tokbig">Token '+t.no+'</div><b>'+(held ? 'Updated' : 'Saved')+' — pay later</b><div>'+rupee(t.amount)+' · '+items.reduce(function(a,i){ return a+i.qty; },0)+' items</div>'+
-    '<div class="field" style="margin-top:12px;text-align:left;"><label>Name / table (optional)</label><input id="tb_lbl" value="'+esc(t.label||"")+'" placeholder="e.g. Table 4, blue shirt"></div>'+
-    '<button class="btn-save" id="tb_ok" style="width:100%;margin-top:12px;">Next customer</button></div>';
-  document.getElementById("sheetBg").classList.add("on"); buzz(15); sayHindi("टोकन "+t.no);
-  document.getElementById("tb_ok").addEventListener("click", function(){ var v = document.getElementById("tb_lbl").value.trim(); if(v!==(t.label||"")){ t.label = v.slice(0,30); saveLive(); } closeForm(); redrawSoon(); });
+  openTokenSpot(t, !!held); buzz(15); sayHindi("टोकन "+t.no);
   redrawSoon();
+}
+// Pay later: where the customer sits — one tap on an indoor / outdoor table (Counter → Settings → Edit tables)
+// plus an optional comment, so staff don't type the details of every token. Saved at once on each tap.
+function tokenComments(){ var seen = {}, out = [];
+  liveOrders.concat([]).sort(function(a,b){ return (b.at||0)-(a.at||0); }).forEach(function(x){ var n = x.type==="tab" && x.note ? String(x.note).trim() : ""; if(n && !seen[n.toLowerCase()] && out.length < 6){ seen[n.toLowerCase()] = 1; out.push(n); } });
+  return out; }
+function tokenLabelOf(spot, note){ return [spot||"", note||""].filter(Boolean).join(" · ").slice(0, 40); }
+function openTokenSpot(t, updated){
+  var sheet = document.getElementById("sheet");
+  if(t.spot===undefined && t.label && !t.note){ if(cafeTables().indexOf(t.label)>=0) t.spot = t.label; else t.note = t.label; }
+  function busyBy(tb){ return liveOrders.filter(function(x){ return x.type==="tab" && x.id!==t.id && x.status==="tab" && !x.paid && x.spot===tb; }).map(function(x){ return x.no; }); }
+  function draw(){
+    var tabs = cafeTables(), zin = tabs.filter(function(x){ return tableZone(x)!=="out"; }), zout = tabs.filter(function(x){ return tableZone(x)==="out"; });
+    function chips(list){ return '<div class="tspots">'+list.map(function(tb){ var b = busyBy(tb);
+      return '<button type="button" data-spot="'+esc(tb)+'" class="'+(t.spot===tb?'on':'')+(b.length?' busy':'')+'"><b class="notr">'+esc(tb)+'</b>'+(b.length ? '<small>Token '+b.join(", ")+'</small>' : '')+'</button>'; }).join("")+'</div>'; }
+    var cm = tokenComments();
+    sheet.innerHTML = '<div class="pdone"><div class="tokbig">Token '+t.no+'</div><b>'+(updated ? 'Updated' : 'Saved')+' — pay later</b><div>'+rupee(t.amount)+' · '+(t.items||[]).reduce(function(a,i){ return a+i.qty; },0)+' items</div>'+
+      '<div class="tspotbox"><div class="dgroup">Where are they sitting? · कहाँ बैठे हैं? <span class="muted">(optional)</span></div>'+
+      (zin.length ? '<div class="tzlbl">🏠 Indoor · अंदर</div>'+chips(zin) : '')+(zout.length ? '<div class="tzlbl">⛱️ Outdoor · बाहर</div>'+chips(zout) : '')+
+      (canWriteKey(SETTINGS_KEY) ? '<a href="#" id="tb_edit" class="tzedit">'+ico("edit")+'Edit tables (indoor / outdoor)</a>' : '')+
+      '<div class="field" style="margin-top:10px;"><label>Comment (optional) · नोट</label><input id="tb_note" value="'+esc(t.note||"")+'" placeholder="e.g. blue shirt, 2 people, no onion" maxlength="30"></div>'+
+      (cm.length ? '<div class="tcmts">'+cm.map(function(c){ return '<button type="button" data-cmt="'+esc(c)+'">'+esc(c)+'</button>'; }).join("")+'</div>' : '')+'</div>'+
+      '<button class="btn-save" id="tb_ok" style="width:100%;margin-top:12px;">Next customer</button></div>';
+    document.getElementById("sheetBg").classList.add("on");
+    function keep(){ var lbl = tokenLabelOf(t.spot, t.note); if(lbl!==(t.label||"")){ t.label = lbl; t.updated = Date.now(); saveLive(); redrawSoon(); } }
+    var note = sheet.querySelector("#tb_note");
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-spot]"), function(b){ b.addEventListener("click", function(){ var v = b.getAttribute("data-spot"); t.note = note.value.trim().slice(0,30); t.spot = t.spot===v ? "" : v; keep(); draw(); }); });
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-cmt]"), function(b){ b.addEventListener("click", function(){ note.value = b.getAttribute("data-cmt"); t.note = note.value; keep(); }); });
+    note.addEventListener("change", function(){ t.note = note.value.trim().slice(0,30); keep(); });
+    var ed = sheet.querySelector("#tb_edit"); if(ed) ed.addEventListener("click", function(ev){ ev.preventDefault(); t.note = note.value.trim().slice(0,30); keep(); openTablesEditor(draw); });
+    sheet.querySelector("#tb_ok").addEventListener("click", function(){ t.note = note.value.trim().slice(0,30); keep(); closeForm(); redrawSoon(); });
+  }
+  draw(); redrawSoon();
 }
 function activeTickets(){ return liveOrders.filter(function(t){ return t.type!=="tab" && t.status!=="done" && t.status!=="cancelled"; }).sort(function(a,b){ return (a.at||0)-(b.at||0); }); }
 function nextTicketNo(){ var d = fmtDate(new Date()); return 1 + liveOrders.filter(function(t){ return t.date===d; }).reduce(function(a,t){ return Math.max(a, +t.no||0); },0); }
@@ -15844,9 +15895,16 @@ function qrSvg(text){
   return q.createSvgTag({ cellSize:6, margin:2, scalable:true });
 }
 // Bill screen: order with big + / −, total, then how they pay.
-var payStep = "order", payGiven = 0;
-function openCounterPay(){ payStep = "order"; payGiven = 0; renderCounterPay(true); }
+var payStep = "order", payGiven = 0, payTaps = [], payParts = null, payCust = "";
+function openCounterPay(){ payStep = "order"; payGiven = 0; payTaps = []; payParts = null; payCust = ""; renderCounterPay(true); }
 var NOTES = [[10,"#C9A66B"],[20,"#E7C55B"],[50,"#62B6C9"],[100,"#9C8ACB"],[200,"#F2A541"],[500,"#9AA59A"]];
+var COINS = [1, 2, 5, 10];
+// Notes a customer is likely to hand over for this total (₹137 → 140, 150, 200, 500).
+function cashSuggest(total){ var out = []; [10, 50, 100, 500, 2000].forEach(function(st){ var v = Math.ceil(total/st)*st; if(v > total && out.indexOf(v) < 0) out.push(v); }); return out.sort(function(a,b){ return a-b; }).slice(0, 4); }
+function splitSum(pp){ return r2((+pp.Cash||0) + (+pp.UPI||0) + (+pp.Credit||0)); }
+function udhaarNames(){ var names = {}; customers.forEach(function(c){ if(c.name) names[normItem(c.name)] = c.name; });
+  sales.forEach(function(x){ if(hasCredit(x) && x.customer && !/^(walk-?in|counter)$/i.test(x.customer)) names[normItem(x.customer)] = names[normItem(x.customer)] || x.customer; });
+  return Object.keys(names).map(function(k){ return names[k]; }).sort(); }
 function renderCounterPay(speak){
   var charge = counterType==="delivery" ? (+counterMeta.charge||0) : 0;
   var lines = orderLines(), sub = orderTotal(), disc = discountAmt(sub), total = sub - disc + charge;
@@ -15867,7 +15925,8 @@ function renderCounterPay(speak){
       (counterMeta.parkId ? '<small>'+(total >= parkMealMin() ? (function(){ var pv = parking.find(function(x){ return x.id===counterMeta.parkId; }); return pv && !parkFreeLeft(pv) ? 'Free night already given for this stay.' : '✔ One parking night becomes free for this vehicle.'; })() : 'Bill below '+rupee(parkMealMin())+' — parking stays charged.')+'</small>' : '')+'</div>';
     if(charge) html += '<div class="psub"><span>'+ico("scooter")+'Delivery charge</span><b>'+rupee(charge)+'</b></div>';
     html += '<div class="ptotal"><span>Total</span><b>'+rupee(total)+'</b><button class="psay" id="pp_say" aria-label="say the total">'+lineIcon("volume")+'</button></div>';
-    html += '<div class="ppay"><button class="cash pay-cash" data-pay="cash"><span>'+lineIcon("cash")+'</span>Cash</button><button class="upi pay-upi" data-pay="upi"><span>'+lineIcon("qr")+'</span>UPI</button><button class="udh pay-credit" data-pay="udhaar"><span>'+lineIcon("khata")+'</span>Udhaar</button></div>';
+    html += '<div class="ppay"><button class="cash pay-cash" data-pay="cash"><span>'+lineIcon("cash")+'</span>Cash</button><button class="upi pay-upi" data-pay="upi"><span>'+lineIcon("qr")+'</span>UPI</button><button class="udh pay-credit" data-pay="udhaar"><span>'+lineIcon("khata")+'</span>Udhaar</button></div>'+
+      '<button class="psplit" data-pay="split">➗ Split · Part cash, part UPI / udhaar · मिला-जुला</button>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back" style="flex:1;">← Add more</button>'+(heldTab() ? '<button class="btn-cancel danger" id="pp_tabcx" style="flex:1;">'+ico("xcircle")+'Cancel token</button>' : '')+'</div>';
   } else if(payStep==="discount"){
     html += '<h2 class="serif">'+icoT("tag")+'Discount</h2><div class="backupnote">Bill '+rupee(sub)+'.'+(discLimited() ? ' You can give up to '+maxDiscPct()+'% yourself; saved offers have no limit.' : '')+'</div>';
@@ -15884,10 +15943,13 @@ function renderCounterPay(speak){
     var back = payGiven - total;
     html += '<h2 class="serif">'+icoT("cash")+'Cash · '+rupee(total)+'</h2>';
     html += '<div class="backupnote" style="margin-bottom:8px;">Tap the notes the customer gave you.</div>';
+    html += '<div class="pquick">'+cashSuggest(total).map(function(v){ return '<button data-given="'+v+'">₹'+v+'<small>back '+rupee(v-total)+'</small></button>'; }).join("")+'</div>';
     html += '<div class="pnotes">'+NOTES.map(function(n){ return '<button data-note="'+n[0]+'" style="background:'+n[1]+';">₹'+n[0]+'</button>'; }).join("")+'</div>';
-    html += '<div class="pgot">Got <b>'+rupee(payGiven)+'</b>'+(payGiven?' <button class="pbtn small" id="pp_reset">Reset</button>':'')+'</div>';
+    html += '<div class="pcoins"><span>Coins · सिक्के</span>'+COINS.map(function(c){ return '<button data-note="'+c+'" data-coin="1">₹'+c+'</button>'; }).join("")+'</div>';
+    html += '<div class="pgot">Got <b>'+rupee(payGiven)+'</b>'+(payGiven?' <button class="pbtn small" id="pp_undo">↶ Undo</button><button class="pbtn small" id="pp_reset">Reset</button>':'')+'</div>';
     if(payGiven && back>=0) html += '<div class="pchange">Give back<b>'+rupee(back)+'</b></div>';
-    else if(payGiven) html += '<div class="pchange short">'+rupee(-back)+' more needed</div>';
+    else if(payGiven) html += '<div class="pchange short">'+rupee(-back)+' more needed</div>'+
+      '<div class="prest"><button data-rest="UPI">Rest '+rupee(-back)+' by UPI</button><button data-rest="Credit">Rest '+rupee(-back)+' on udhaar</button></div>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button>'+
       '<button class="btn-save" id="pp_done" '+(payGiven && back<0 ? "disabled":"")+'>'+(payGiven ? "✔ Done" : "✔ Exact money")+'</button></div>';
   } else if(payStep==="upi"){
@@ -15897,11 +15959,19 @@ function renderCounterPay(speak){
     else html += '<div class="backupnote">No UPI ID set yet. The customer can pay on the shop QR. (Owner or manager: Counter → Settings → upload the shop’s UPI QR photo or type the UPI ID.)</div>';
     html += '<div class="backupnote" style="text-align:center;">Wait until the customer’s phone shows <b>Paid</b>.</div>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button><button class="btn-save" id="pp_done">✔ Money received</button></div>';
+  } else if(payStep==="split"){
+    payParts = payParts || { Cash:"", UPI:"", Credit:"" };
+    html += '<h2 class="serif">➗ Split · '+rupee(total)+'</h2><div class="backupnote">Type what came in each way. <b>Rest</b> fills what is left.</div>';
+    html += [["Cash","💵 Cash · नकद"],["UPI","📱 UPI"],["Credit","📒 Udhaar · उधार"]].map(function(m){
+      return '<div class="psrow2"><label>'+m[1]+'</label><input type="number" inputmode="decimal" data-part="'+m[0]+'" value="'+(payParts[m[0]]||"")+'" placeholder="0"><button type="button" class="pbtn small" data-fill="'+m[0]+'">Rest</button></div>'; }).join("");
+    html += '<div class="pleft" id="pp_left"></div>';
+    html += '<div id="pp_custwrap"><div class="dgroup">Udhaar on whose name? · किसके नाम?</div><div class="pnames">'+udhaarNames().map(function(n){ return '<button data-scust="'+esc(n)+'" class="'+(payCust===n?'on':'')+'">'+esc(n)+'</button>'; }).join("")+'</div>'+
+      '<div class="field"><input id="pp_scust" placeholder="Or a new name" value="'+esc(payCust)+'"></div></div>';
+    if(settings.upiId) html += '<div id="pp_sqrwrap" style="display:none;"><div class="pqr" id="pp_sqr"></div></div>';
+    html += '<div class="err" id="pp_err"></div><div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button><button class="btn-save" id="pp_split">✔ Save bill</button></div>';
   } else if(payStep==="udhaar"){
     html += '<h2 class="serif">'+icoT("khata")+'Udhaar · '+rupee(total)+'</h2><div class="backupnote">Who is taking it on credit?</div>';
-    var names = {}; customers.forEach(function(c){ if(c.name) names[normItem(c.name)] = c.name; });
-    sales.forEach(function(x){ if(x.mode==="Credit" && x.customer && !/^(walk-?in|counter)$/i.test(x.customer)) names[normItem(x.customer)] = names[normItem(x.customer)] || x.customer; });
-    var nl = Object.keys(names).map(function(k){ return names[k]; }).sort();
+    var nl = udhaarNames();
     html += '<div class="pnames">'+nl.map(function(n){ return '<button data-cust="'+esc(n)+'">'+esc(n)+'</button>'; }).join("")+'</div>';
     html += '<div class="field"><label>Or a new name</label><input id="pp_newcust" placeholder="Name"></div><div class="err" id="pp_err"></div>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button><button class="btn-save" id="pp_udh">✔ Save udhaar</button></div>';
@@ -15912,8 +15982,11 @@ function renderCounterPay(speak){
   function on(sel, fn){ Array.prototype.forEach.call(sheet.querySelectorAll(sel), function(b){ b.addEventListener("click", function(){ fn(b); }); }); }
   on("[data-less]", function(b){ var id = b.getAttribute("data-less"); counterOrder[id] = Math.max(0,(counterOrder[id]||0)-1); renderCounter(); renderCounterPay(); });
   on("[data-more]", function(b){ var id = b.getAttribute("data-more"); counterOrder[id] = (counterOrder[id]||0)+1; renderCounter(); renderCounterPay(); });
-  on("[data-pay]", function(b){ payStep = b.getAttribute("data-pay"); payGiven = 0; renderCounterPay(); });
-  on("[data-note]", function(b){ payGiven += +b.getAttribute("data-note"); renderCounterPay(); var bk = payGiven - total; if(bk>=0) sayHindi(bk>0 ? Math.round(bk)+" रुपये वापस दें" : "पूरे पैसे मिल गए"); });
+  on("[data-pay]", function(b){ payStep = b.getAttribute("data-pay"); payGiven = 0; payTaps = []; if(payStep==="split") payParts = null; renderCounterPay(); });
+  on("[data-given]", function(b){ payGiven = +b.getAttribute("data-given"); payTaps = [payGiven]; renderCounterPay(); sayHindi(Math.round(payGiven-total)+" रुपये वापस दें"); });
+  on("#pp_undo", function(){ payGiven = r2(payGiven - (payTaps.pop()||0)); if(payGiven < 0) payGiven = 0; renderCounterPay(); });
+  on("[data-rest]", function(b){ var m = b.getAttribute("data-rest"); payParts = { Cash:r2(payGiven), UPI:"", Credit:"" }; payParts[m] = r2(total - payGiven); payStep = "split"; renderCounterPay(); });
+  on("[data-note]", function(b){ payTaps.push(+b.getAttribute("data-note")); payGiven += +b.getAttribute("data-note"); renderCounterPay(); var bk = payGiven - total; if(bk>=0) sayHindi(bk>0 ? Math.round(bk)+" रुपये वापस दें" : "पूरे पैसे मिल गए"); });
   on("[data-cust]", function(b){ finishCounterBill("Credit", b.getAttribute("data-cust")); });
   on("#pp_disc", function(){ payStep = "discount"; renderCounterPay(); });
   var ppk = document.getElementById("pp_park"); if(ppk) ppk.addEventListener("change", function(){ counterMeta.parkId = ppk.value || null; renderCounterPay(); });
@@ -15935,7 +16008,36 @@ function renderCounterPay(speak){
   on("#pp_say", function(){ sayHindi("कुल "+Math.round(total)+" रुपये"); });
   on("#pp_tabcx", function(){ cancelTab(heldTab()); });
   on("#pp_back", function(){ if(payStep==="order"){ closeForm(); } else { payStep = "order"; renderCounterPay(); } });
-  on("#pp_reset", function(){ payGiven = 0; renderCounterPay(); });
+  on("#pp_reset", function(){ payGiven = 0; payTaps = []; renderCounterPay(); });
+  if(payStep==="split"){
+    var qrFor = -1;
+    var syncSplit = function(){
+      Array.prototype.forEach.call(sheet.querySelectorAll("[data-part]"), function(i){ var v = i.value.trim(); payParts[i.getAttribute("data-part")] = v==="" ? "" : Math.max(0, +v||0); });
+      var left = r2(total - splitSum(payParts)), el = document.getElementById("pp_left");
+      el.className = "pleft"+(Math.abs(left) < 0.01 ? " ok" : " short");
+      el.textContent = Math.abs(left) < 0.01 ? "✔ Adds up to "+rupee(total) : left > 0 ? rupee(left)+" still to cover" : rupee(-left)+" more than the bill";
+      document.getElementById("pp_custwrap").style.display = +payParts.Credit > 0 ? "" : "none";
+      var qw = document.getElementById("pp_sqrwrap"), upi = +payParts.UPI||0;
+      if(qw){ qw.style.display = upi > 0 ? "" : "none"; if(upi > 0 && upi!==qrFor){ qrFor = upi; ensureQrLib().then(function(){ var bx = document.getElementById("pp_sqr"); if(bx) bx.innerHTML = qrSvg(upiLink(upi, "Bill "+nextBillNo(fmtDate(new Date()))))+'<div class="pupiid">UPI '+rupee(upi)+'</div>'; }).catch(function(){}); } }
+    };
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-part]"), function(i){ i.addEventListener("input", syncSplit); });
+    on("[data-fill]", function(b){ var m = b.getAttribute("data-fill"), others = splitSum(Object.assign({}, payParts, (function(){ var o = {}; o[m] = 0; return o; })()));
+      payParts[m] = Math.max(0, r2(total - others)); sheet.querySelector('[data-part="'+m+'"]').value = payParts[m] || ""; syncSplit(); });
+    on("[data-scust]", function(b){ payCust = b.getAttribute("data-scust"); sheet.querySelector("#pp_scust").value = payCust;
+      Array.prototype.forEach.call(sheet.querySelectorAll("[data-scust]"), function(x){ x.classList.toggle("on", x===b); }); });
+    sheet.querySelector("#pp_scust").addEventListener("input", function(){ payCust = this.value.trim(); });
+    on("#pp_split", function(){
+      syncSplit(); var e = document.getElementById("pp_err"); function bad(m){ e.textContent = m; e.style.display = "block"; }
+      var left = r2(total - splitSum(payParts));
+      if(Math.abs(left) >= 0.01) return bad(left > 0 ? rupee(left)+" is not covered yet. Tap Rest on one of them." : "The parts add up to "+rupee(-left)+" more than the bill.");
+      var parts = {}; ["Cash","UPI","Credit"].forEach(function(k){ if(+payParts[k] > 0) parts[k] = r2(+payParts[k]); });
+      var ks = Object.keys(parts);
+      if(parts.Credit && !payCust) return bad("Udhaar part: tap a name or type one.");
+      if(ks.length===1) return finishCounterBill(ks[0], ks[0]==="Credit" ? payCust : null, 0);
+      finishCounterBill("Split", parts.Credit ? payCust : null, 0, null, parts);
+    });
+    syncSplit();
+  }
   on("#pp_done", function(){ finishCounterBill(payStep==="upi" ? "UPI" : "Cash", null, payStep==="cash" ? payGiven : 0); });
   on("#pp_udh", function(){
     var n = document.getElementById("pp_newcust").value.trim();
@@ -15950,7 +16052,7 @@ function renderCounterPay(speak){
 }
 function nextBillNo(day){ return 1 + counterBills(day).reduce(function(a,s){ return Math.max(a, +s.order.no||0); },0); }
 function billText(s){ return (s.order.items||[]).map(function(i){ return i.qty+"× "+i.name; }).join(", "); }
-function finishCounterBill(mode, customer, given, plat){
+function finishCounterBill(mode, customer, given, plat, split){
   var lines = orderLines(); if(!lines.length) return;
   var day = fmtDate(new Date()), now = new Date(), id = uid(), no = nextBillNo(day);
   var items = lines.map(function(l){ return { menuId:l.m.id, name:l.m.name, qty:l.qty, price:l.unit }; });
@@ -15959,6 +16061,7 @@ function finishCounterBill(mode, customer, given, plat){
   var tk = counterTicket ? liveOrders.find(function(x){ return x.id===counterTicket; }) : null;
   var rec = { id:id, date:day, customer: customer || (plat ? CHANNELS[plat.platform].t+" #"+plat.pid : (counterType==="delivery" || counterType==="take") && counterMeta.cname ? counterMeta.cname : "Counter"), desc:"", amount:total, gst:0, mode:mode,
               order:{ no:no, time:("0"+now.getHours()).slice(-2)+":"+("0"+now.getMinutes()).slice(-2), items:items, given: given||0, type:counterType } };
+  if(mode==="Split" && split) rec.split = split;
   if(counterTable) rec.order.table = counterTable;
   if(charge) rec.order.deliveryCharge = charge;
   if(counterType==="delivery"){ rec.order.address = counterMeta.address||""; rec.order.phone = counterMeta.phone||""; }
@@ -15970,7 +16073,7 @@ function finishCounterBill(mode, customer, given, plat){
   if(counterMeta.parkId){ var pkv = parking.find(function(x){ return x.id===counterMeta.parkId && x.status==="in"; });
     if(pkv){ rec.order.parkId = pkv.id; var wBefore = parkBill(pkv).waived, freeNow = linkMealToParking(pkv, rec); saveParking(); var bAfter = parkBill(pkv);
       parkMsg = !freeNow ? "Meal linked to "+pkv.vno+" (below the minimum, still charged)" : (bAfter.waived > wBefore ? "One night free for "+pkv.vno : "Meal linked to "+pkv.vno+" (free night already given for this stay)"); } }
-  if(mode==="Credit" && customer){ try{ tfLinkCustomer(String(customer), counterMeta.phone||""); }catch(e){} }
+  if((mode==="Credit" || (mode==="Split" && split && split.Credit)) && customer){ try{ tfLinkCustomer(String(customer), counterMeta.phone||""); }catch(e){} }
   sales.push(rec);
   items.forEach(function(i){ dishLog.push({ id:uid(), date:day, menuId:i.menuId, qty:i.qty, orderId:id }); });
   var sentToKitchen = false, newTk = null;
@@ -15988,7 +16091,7 @@ function finishCounterBill(mode, customer, given, plat){
   var sheet = document.getElementById("sheet");
   // The number the customer listens for is the big one: the rush token, or the kitchen order number (the bill number stays below).
   var tokNo = rec.order.token, ordNo = sentToKitchen && newTk && !plat ? newTk.no : 0;
-  sheet.innerHTML = '<div class="pdone">'+(tokNo ? '<div class="tokbig">Token '+tokNo+'</div>' : ordNo ? '<div class="tokbig ord">Order '+ordNo+' · ऑर्डर '+ordNo+'</div>' : '<div class="tick">✔</div>')+'<b'+(ordNo ? ' class="pdbill"' : '')+'><span>Bill</span> '+no+' <span>saved</span></b><div>'+rupee(total)+' · '+(mode==="Credit" ? "Udhaar: "+esc(customer) : mode)+'</div>'+(parkMsg ? '<div class="ok" style="margin-top:8px;">'+ico("parking")+esc(parkMsg)+'</div>' : '')+(sentToKitchen ? '<div class="muted" style="margin-top:8px;">Sent to the kitchen · Live orders</div>' : '')+
+  sheet.innerHTML = '<div class="pdone">'+(tokNo ? '<div class="tokbig">Token '+tokNo+'</div>' : ordNo ? '<div class="tokbig ord">Order '+ordNo+' · ऑर्डर '+ordNo+'</div>' : '<div class="tick">✔</div>')+'<b'+(ordNo ? ' class="pdbill"' : '')+'><span>Bill</span> '+no+' <span>saved</span></b><div>'+rupee(total)+' · '+(mode==="Credit" ? "Udhaar: "+esc(customer) : esc(saleModeText(rec))+(rec.split && rec.split.Credit ? " ("+esc(customer)+")" : ""))+'</div>'+(parkMsg ? '<div class="ok" style="margin-top:8px;">'+ico("parking")+esc(parkMsg)+'</div>' : '')+(sentToKitchen ? '<div class="muted" style="margin-top:8px;">Sent to the kitchen · Live orders</div>' : '')+
     '<button class="btn-additem" id="pd_pdf" style="width:100%;margin-top:16px;">'+ico("pdf")+'Bill PDF for the customer</button>'+
     '<button class="btn-save" id="pd_ok" style="width:100%;margin-top:12px;">Next customer</button></div>';
   document.getElementById("sheetBg").classList.add("on");
@@ -16068,7 +16171,7 @@ function billPdf(s, to, btn){
     if(o.deliveryCharge) row("Delivery charge", pdfMoneyP(o.deliveryCharge));
     if(+s.gst) row("GST "+s.gst+"%", pdfMoneyP(saleTotal(s) - (+s.amount||0)));
     row("TOTAL", pdfMoneyP(o.platform ? (o.gross || saleTotal(s)) : saleTotal(s)), true);
-    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.text("Paid by: "+(s.mode==="Credit" ? "Udhaar (to pay later)" : pdfClean(s.mode||"")), M, y); y += 18;
+    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.text("Paid by: "+(s.mode==="Credit" ? "Udhaar (to pay later)" : pdfClean(saleModeText(s))), M, y); y += 18;
     doc.setLineDashPattern([2,2],0); doc.line(M, y-8, W-M, y-8);
     doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.setTextColor(70,60,50); doc.text(pdfClean(bi.footer), C, y+4, { align:"center" });
     done(); sharePdf(doc, (bi.name+"_Bill_"+s.date+"_"+o.no).replace(/[^A-Za-z0-9_-]+/g,"_")+".pdf");
@@ -16091,7 +16194,7 @@ function voidLinked(s){
 }
 function openCounterBills(dateStr){
   var list = counterBills(dateStr), sheet = document.getElementById("sheet");
-  var modes = {}; list.forEach(function(s){ var m = s.mode==="Credit" ? "Udhaar" : s.mode; modes[m] = (modes[m]||0) + saleTotal(s); });
+  var modes = {}; list.forEach(function(s){ saleParts(s).forEach(function(p){ var m = modeLabel(p.mode); modes[m] = (modes[m]||0) + p.amt; }); });
   var discTot = list.reduce(function(a,s){ return a+(+s.order.discount||0); },0), discN = list.filter(function(s){ return s.order.discount; }).length;
   var html = '<h2 class="serif">Counter bills · '+parseDate(dateStr).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+'</h2>';
   html += '<div class="card" style="margin-bottom:12px;"><div class="psrow"><span>'+list.length+' bill'+(list.length!==1?'s':'')+'</span><b>'+rupee(list.reduce(function(a,s){ return a+saleTotal(s); },0))+'</b></div>'+
@@ -16103,7 +16206,7 @@ function openCounterBills(dateStr){
   if(!list.length) html += '<div class="empty">No bills yet.</div>';
   var canCancel = canWriteKey(SALES_KEY);
   html += list.map(function(s){
-    return '<div class="entry cbill"><div><div class="who">'+chMark(s.order.type)+'#'+s.order.no+(s.order.table?' · '+esc(s.order.table):'')+(s.order.pid?' · '+esc(CHANNELS[s.order.platform].t)+' #'+esc(s.order.pid):'')+' · '+esc(s.order.time||"")+' · '+(s.mode==="Credit"?"Udhaar ("+esc(s.customer)+")":esc(s.mode))+'</div>'+
+    return '<div class="entry cbill"><div><div class="who">'+chMark(s.order.type)+'#'+s.order.no+(s.order.table?' · '+esc(s.order.table):'')+(s.order.pid?' · '+esc(CHANNELS[s.order.platform].t)+' #'+esc(s.order.pid):'')+' · '+esc(s.order.time||"")+' · '+(s.mode==="Credit"?"Udhaar ("+esc(s.customer)+")":esc(saleModeText(s))+(hasCredit(s)?" ("+esc(s.customer)+")":""))+'</div>'+
       '<div class="meta">'+esc(billText(s))+'</div>'+
       (canSeeBiller() ? '<div class="meta billby">🧾 Billed by '+esc(billerName(s) || "— (not recorded)")+'</div>' : '')+
       (s.order.discount ? '<div class="meta warnamt">'+ico("tag")+'− '+rupee(s.order.discount)+' · '+esc(s.order.discountLabel||"discount")+(hindiOn() ? ' (बिल '+rupee(s.order.subtotal)+' का था)' : ' (bill was '+rupee(s.order.subtotal)+')')+'</div>' : '')+
@@ -16119,7 +16222,7 @@ function openCounterBills(dateStr){
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-share]"), function(a){ a.addEventListener("click", function(ev){
     ev.preventDefault(); var s = sales.find(function(x){ return x.id===a.getAttribute("data-share"); }); if(!s) return;
     var txt = (OUTLET.name||"RimJhim Cafe")+"\nBill "+s.order.no+" · "+parseDate(s.date).toLocaleDateString("en-IN")+" "+(s.order.time||"")+"\n"+
-      (s.order.items||[]).map(function(i){ return i.qty+" x "+i.name+"  "+rupee(i.qty*i.price); }).join("\n")+(s.order.discount ? "\nDiscount ("+(s.order.discountLabel||"")+")  -"+rupee(s.order.discount) : "")+"\nTotal "+rupee(saleTotal(s))+" ("+(s.mode==="Credit"?"Udhaar":s.mode)+")\nThank you!";
+      (s.order.items||[]).map(function(i){ return i.qty+" x "+i.name+"  "+rupee(i.qty*i.price); }).join("\n")+(s.order.discount ? "\nDiscount ("+(s.order.discountLabel||"")+")  -"+rupee(s.order.discount) : "")+"\nTotal "+rupee(saleTotal(s))+" ("+saleModeText(s)+")\nThank you!";
     window.open("https://wa.me/?text="+encodeURIComponent(txt), "_blank");
   }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-void]"), function(a){ a.addEventListener("click", function(ev){
@@ -16139,7 +16242,7 @@ function collapseCounterSales(list){
   list.forEach(function(x){
     if(!x.order){ out.push(x); return; }
     var g = byDay[x.date]; if(!g){ g = byDay[x.date] = { counterDay:true, id:"cd_"+x.date, date:x.date, n:0, t:0, modes:{} }; out.push(g); }
-    g.n++; g.t += saleTotal(x); var m = x.mode==="Credit" ? "Udhaar" : x.mode; g.modes[m] = (g.modes[m]||0) + saleTotal(x);
+    g.n++; g.t += saleTotal(x); saleParts(x).forEach(function(p){ var m = modeLabel(p.mode); g.modes[m] = (g.modes[m]||0) + p.amt; });
   });
   return out;
 }
@@ -16347,7 +16450,7 @@ function bankRows(){
   var rows = [];
   function cafePaid(x){ return !payerIsPersonal(x.paidBy) && !payerHeldBy(x.paidBy); }
   var byDay = {};
-  sales.forEach(function(x){ if(x.date && (x.mode==="UPI" || x.mode==="Card")) byDay[x.date] = (byDay[x.date]||0) + saleTotal(x); });
+  sales.forEach(function(x){ var u = x.date ? modeAmt(x, ["UPI","Card"]) : 0; if(u) byDay[x.date] = (byDay[x.date]||0) + u; });
   Object.keys(byDay).forEach(function(d){ rows.push({ date:d, kind:"sales", amt:byDay[d], text:"UPI / card sales", ref:d }); });
   // Parking money by UPI goes to the cafe account (the store has its own account).
   var xd = {}; parking.forEach(function(p){ (p.payments||[]).forEach(function(x){ if(x.date && (x.mode||"Cash")!=="Cash") xd[x.date] = (xd[x.date]||0) + (+x.amount||0); }); });
@@ -17717,8 +17820,8 @@ function invCashTarget(v){
   return null;
 }
 function cashMovement(dateStr){
-  var inflow = sales.filter(function(s){ return s.date===dateStr && s.mode==="Cash"; })
-                    .reduce(function(a,s){ return a+saleTotal(s); },0);
+  var inflow = sales.filter(function(s){ return s.date===dateStr; })
+                    .reduce(function(a,s){ return a+modeAmt(s, "Cash"); },0);
   // Udhaar paid back in cash goes into the counter too.
   var inCredit = creditPayments.filter(function(p){ return p.date===dateStr && (p.mode||"Cash")==="Cash"; })
                     .reduce(function(a,p){ return a+(+p.amount||0); },0);
@@ -18076,7 +18179,7 @@ function openCashDayForm(dateStr){
   function updateSplit(){
     var box = document.getElementById("cd_split"); if(!box) return;
     var day = function(d){ return d===dateStr; }, pc = parkPaymentsIn(day, "Cash"), pu = parkPaymentsIn(day, "UPI");
-    var cu = sales.filter(function(x){ return x.date===dateStr && (x.mode==="UPI" || x.mode==="Card"); }).reduce(function(a,x){ return a+saleTotal(x); },0);
+    var cu = sales.filter(function(x){ return x.date===dateStr; }).reduce(function(a,x){ return a+modeAmt(x, ["UPI","Card"]); },0);
     var cnt = parseFloat(document.getElementById("cd_counted").value);
     box.innerHTML = '<h3>Separate at closing · अलग करें</h3>'+
       '<div class="psrow"><span>'+ico("parking")+'Parking cash — keep aside</span><b>'+rupee(pc)+'</b></div>'+
@@ -18168,7 +18271,7 @@ function openCashDayForm(dateStr){
 // Closing the day ends on a clear summary, not a silent save.
 function dayDoneHtml(dateStr, rec, diff, staffView){
   var ds = sales.filter(function(x){ return x.date===dateStr; }), tot = ds.reduce(function(a,x){ return a+saleTotal(x); },0);
-  var byMode = {}; ds.forEach(function(x){ var m = x.mode||"Cash"; byMode[m] = (byMode[m]||0) + saleTotal(x); });
+  var byMode = {}; ds.forEach(function(x){ saleParts(x).forEach(function(p){ var m = p.mode||"Cash"; byMode[m] = (byMode[m]||0) + p.amt; }); });
   var modes = Object.keys(byMode).sort(function(a,b){ return byMode[b]-byMode[a]; });
   var hand = rec.counted - rec.floatLeft, ok = Math.abs(diff) < 1, isToday = dateStr===fmtDate(new Date());
   var h = '<div class="dd-badge'+(ok?'':' warn')+'" aria-hidden="true">'+(ok?'✓':'!')+'</div>'+
@@ -20609,7 +20712,7 @@ function openForm(type, item, defaultDate, prefill){
   if(type==="sale"){
     var smode = item ? item.mode : (lastPay && ["Cash","UPI","Card","Credit"].indexOf(lastPay.mode)>=0 ? lastPay.mode : "");
     html += '<div class="field p2amt"><label>Amount before GST (₹)</label><input type="number" inputmode="decimal" id="f_amount" value="'+(item?item.amount:"")+'"></div>';
-    html += '<div class="field"><label>Payment mode</label><select id="f_mode">'+["Cash","UPI","Card","Credit"].map(function(m){return '<option '+(smode===m?"selected":"")+'>'+m+'</option>';}).join("")+'</select></div>';
+    html += '<div class="field"><label>Payment mode</label><select id="f_mode">'+["Cash","UPI","Card","Credit"].concat(smode==="Split" ? ["Split"] : []).map(function(m){return '<option '+(smode===m?"selected":"")+'>'+m+'</option>';}).join("")+'</select>'+(smode==="Split" ? '<small class="muted">Paid in parts: '+esc(saleModeText(item))+'</small>' : '')+'</div>';
     if(item && canSeeBiller()) html += '<div class="backupnote billby" style="margin-top:0;">🧾 Billed by <b class="notr">'+esc(billerName(item) || "— (not recorded)")+'</b>'+(item.byAt ? ' · '+esc(new Date(item.byAt).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})) : (item.order && item.order.time ? ' · '+esc(item.order.time) : ''))+'</div>';
     html += '<div class="field"><label>Customer</label><input type="text" id="f_customer" list="f_custlist" autocomplete="off" placeholder="Walk-in" value="'+esc(item?item.customer:"")+'">'+p2CustList()+'</div>';
     html += '<div class="field"><label>Description</label><input type="text" id="f_desc" placeholder="Counter sales, items sold..." value="'+esc(item?item.desc:"")+'"></div>';
@@ -20800,10 +20903,10 @@ function submitForm(type, item){
     var mode = document.getElementById("f_mode").value;
     if(isNaN(amount) || amount<=0) return showFieldErr(errEl, "Enter an amount greater than 0.", "f_amount");
     var rec = {id: item?item.id:uid(), date:date, customer:customer, desc:desc, amount:amount, gst:gst, mode:mode};
-    if(item){ var idx = sales.findIndex(function(x){return x.id===item.id;}); sales[idx]=Object.assign({}, item, rec); }
+    if(item){ var idx = sales.findIndex(function(x){return x.id===item.id;}); sales[idx]=Object.assign({}, item, rec); if(mode!=="Split") delete sales[idx].split; }
     else { sales.push(rec); mem.sale = { mode:mode }; }
     saveSales();
-    done = [item ? "Sale updated" : "Sale saved", rupee(saleTotal(rec))+" · "+(mode==="Credit" ? "Udhaar" : mode)+(customer!=="Walk-in" ? " · "+customer : "")];
+    done = [item ? "Sale updated" : "Sale saved", rupee(saleTotal(rec))+" · "+saleModeText(item ? Object.assign({}, item, rec) : rec)+(customer!=="Walk-in" ? " · "+customer : "")];
   } else if(type==="investment"){
     var partner = document.getElementById("f_partner").value;
     var invType = document.getElementById("f_invtype").value;
@@ -21422,7 +21525,7 @@ function noteMemory(){
   Object.keys(items).forEach(function(k){ var it = items[k]; it.vendor = top(it.vendors); var q = it.qtys.slice(-5).sort(function(a,b){ return a-b; }); it.usualQty = q[Math.floor(q.length/2)] || 1; });
   Object.keys(vendors).forEach(function(k){ var v = vendors[k]; v.mode = top(v.modes); v.paidBy = top(v.payers); });
   var custNames = {}; customers.forEach(function(c){ if(c.name) custNames[normItem(c.name)] = c.name; });
-  sales.forEach(function(x){ if(x.customer && !/^walk-?in$/i.test(x.customer) && x.mode==="Credit") custNames[normItem(x.customer)] = custNames[normItem(x.customer)] || x.customer; });
+  sales.forEach(function(x){ if(x.customer && !/^walk-?in$/i.test(x.customer) && hasCredit(x)) custNames[normItem(x.customer)] = custNames[normItem(x.customer)] || x.customer; });
   var parties = {}; loans.forEach(function(l){ if(l.party) parties[normItem(l.party)] = { name:l.party, type:l.partyType||"Other" }; });
   NOTE_MEM = { items:items, vendors:vendors, customers:custNames, parties:parties };
   return NOTE_MEM;
@@ -23097,7 +23200,7 @@ function p2ChipClick(e){
 function p2Few(sel, n){ if(typeof sel === "string") sel = document.getElementById(sel); if(!sel) return false;
   var c = 0; Array.prototype.forEach.call(sel.options, function(o){ if(o.value!=="") c++; }); return c > 0 && c <= (n || 6); }
 // Chip faces
-var P2_PAY = { "Cash":["💵","Cash"], "UPI":["📱","UPI"], "Card":["💳","Card"], "Bank Transfer":["🏦","Bank"], "Credit":["📒","Udhaar"] };
+var P2_PAY = { "Cash":["💵","Cash"], "UPI":["📱","UPI"], "Card":["💳","Card"], "Bank Transfer":["🏦","Bank"], "Credit":["📒","Udhaar"], "Split":["➗","Split"] };
 function p2PayDeco(creditLabel){ return function(v){ var m = P2_PAY[v]; if(!m) return {};
   return { icon:lineIcon({ "Cash":"cash", "UPI":"qr", "Card":"wallet", "Bank Transfer":"bank", "Credit":"khata" }[v]) || m[0], label: v==="Credit" && creditLabel ? creditLabel : m[1], cls: v==="Bank Transfer" ? "" : "pay-"+payKey(v), title:v }; }; }
 function p2Face(name){ var st = staff.find(function(s){ return s.name===name; }); return avatarHtml(name, st ? st.facePhoto : null, 28); }

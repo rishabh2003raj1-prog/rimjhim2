@@ -653,7 +653,14 @@ async function handleCustMe(env, c) {
   const mine = arr(await val("sales_v1")).filter((s) => s && String(s.customer || "").trim().toLowerCase() === name && name);
   const pays = arr(await val("creditpayments_v1")).filter((p) => p && p.customerId === cust.id);
   const days = [...new Set(mine.map((s) => s.date))].sort();
-  const credit = mine.filter((s) => s.mode === "Credit").reduce((a, s) => a + saleAmt(s), 0);
+  // A split bill (cash + UPI + udhaar) counts only its udhaar part.
+  const creditPart = (s) => {
+    if (s.mode === "Credit") return saleAmt(s);
+    if (s.mode !== "Split" || !s.split) return 0;
+    const sum = Object.keys(s.split).reduce((a, k) => a + (+s.split[k] > 0 ? +s.split[k] : 0), 0);
+    return sum > 0 && +s.split.Credit > 0 ? saleAmt(s) * (+s.split.Credit) / sum : 0;
+  };
+  const credit = mine.reduce((a, s) => a + creditPart(s), 0);
   const paid = pays.reduce((a, p) => a + (+p.amount || 0), 0);
   const visits = days.length, tier = CUST_TIERS.find((t) => visits >= t.minVisits) || CUST_TIERS[CUST_TIERS.length - 1];
   const nextTier = CUST_TIERS.slice().reverse().find((t) => t.minVisits > visits) || null;
@@ -672,7 +679,7 @@ async function handleCustMe(env, c) {
     tier: tier.name, perk: tier.perk, nextTier: nextTier ? { name: nextTier.name, visits: nextTier.minVisits - visits } : null,
     rewardIn: CUST_REWARD_EVERY - (visits % CUST_REWARD_EVERY),
     bills: mine.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30).map((s) => ({
-      date: s.date, amount: Math.round(saleAmt(s) * 100) / 100, mode: s.mode === "Credit" ? "Udhaar" : s.mode,
+      date: s.date, amount: Math.round(saleAmt(s) * 100) / 100, mode: s.mode === "Credit" ? "Udhaar" : s.mode === "Split" ? "Split" : s.mode, udhaar: s.mode === "Split" ? Math.round(creditPart(s) * 100) / 100 : undefined,
       items: s.order && Array.isArray(s.order.items) ? s.order.items.map((i) => ({ name: String(i.name || ""), qty: +i.qty || 0 })) : [],
       discount: s.order && s.order.discount ? +s.order.discount : 0
     })),

@@ -615,6 +615,19 @@ or "🙋 Self service — customers collect at the counter" (`settings.waiterSer
 the 🛎️ Waiter button, banner and alerts on every phone of that outlet, and the Live orders guide says "call order N
 to collect it at the counter" (✔ Collected) instead of serving at the table.
 
+### 💳 Smart payment at the Counter
+- **Cash**: likely notes for the total (₹137 → ₹140 / ₹150 / ₹200 / ₹500 with the change shown), note buttons ₹10–₹500,
+  **coins ₹1, ₹2, ₹5, ₹10**, **↶ Undo** (last note or coin) and Reset. Change to give back is spoken in Hindi.
+- **Short of cash?** "₹37 more needed" offers **Rest ₹37 by UPI** or **Rest ₹37 on udhaar**, which opens Split with
+  both parts filled.
+- **➗ Split** (part cash, part UPI, part udhaar): type each part; **Rest** fills what is left; it shows "₹57 still to
+  cover" until it adds up. An udhaar part asks for the customer's name; a UPI part shows a QR for that amount. It is
+  still **one bill** (`mode:"Split"`, `split:{Cash,UPI,Credit}` in ₹). If everything ends up in one part it saves as a
+  plain Cash / UPI / Udhaar bill.
+- Each part is counted where it belongs: cash count and shift counts get only the cash part, UPI / bank only the UPI
+  part, the Udhaar board and the customer's own page only the udhaar part. Reports by payment mode, Today's bills,
+  the bill PDF ("Paid by: Cash Rs. 100 + UPI Rs. 37") and Records → Sales show the parts.
+
 ### 🧮 Counter cash by notes & coins, shift by shift
 - **Notes & coins**: every cash count can be done note by note and coin by coin — notes ₹500, ₹200, ₹100, ₹50,
   ₹20, ₹10 and coins ₹20, ₹10, ₹5, ₹2, ₹1. Type how many of each; the amounts, number of notes / coins, notes total,
@@ -819,8 +832,11 @@ kitchen tickets or waiter jobs):
   type saved on each rush bill; Pay later tokens keep the choice made when they were opened.
 - Tap the items, then **💳 Pay now ➜**: payment is taken at once and the done screen shows a big **Token N** to call
   out when the food is ready.
-- Or tap **⏸️ Pay later**: the items are saved as an open token (optional name, e.g. "Table 4" or "Blue shirt") for
-  customers who pay after eating. Open tokens show as chips above the menu (Token N · name · ₹ · minutes) on every
+- Or tap **⏸️ Pay later**: the items are saved as an open token for customers who pay after eating. The token
+  screen shows the outlet's tables grouped **🏠 Indoor / ⛱️ Outdoor** (Settings → Edit tables; owner / manager can open
+  it right there): one tap puts the table on the token, and tables that already have an open token show "Token N".
+  An optional **comment** (blue shirt, 2 people, no onion) goes after the table; the last few comments are offered
+  as chips, so usually nothing is typed. The token reads "Garden 1 · blue shirt". Open tokens show as chips above the menu (Token N · name · ₹ · minutes) on every
   phone of the outlet. Tap one to add more items (**Save token**) or to bill it when the customer leaves.
 - **❌ Cancel token** (customer left / wrong or duplicate token): tap the token, then Cancel token on the bill or
   in the token bar. No bill is made. Who cancelled, when, why and the items are kept (`checks` kind `tokenvoid`) and
