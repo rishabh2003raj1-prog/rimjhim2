@@ -223,6 +223,8 @@ const POLICY = {
   custpayments_v1:   { manager: "rw", billing: "append" },
   offers_v1:         { manager: "rw", billing: "r" },
   creditpayments_v1: { manager: "rw", billing: "append" },
+  // Change & refunds: change owed, someone paying change from their own money, extra UPI returned (append only; settled by new records).
+  changebook_v1:     { manager: "rw", billing: "append" },
   assets_v1:         { manager: "rw", chef: "r" },
   cashdays_v1:       { manager: "rw", billing: "append2" },
   shiftcash_v1:      { manager: "rw", billing: "append2" },
@@ -259,7 +261,7 @@ const POLICY = {
 // A feature switched on beyond a role's usual job borrows the rules of the role named in "from".
 // Money, salary and backups are for partners only (never managers or staff).
 const FEATURES = {
-  billing:   { from: "billing", keys: ["sales_v1", "retailsales_v1", "offers_v1", "liveorders_v1", "dishlog_v1", "menu_v1", "ingredients_v1", "retail_v1", "customers_v1", "creditpayments_v1", "custpayments_v1", "cashdays_v1", "checks_v1"] },
+  billing:   { from: "billing", keys: ["sales_v1", "retailsales_v1", "offers_v1", "liveorders_v1", "dishlog_v1", "menu_v1", "ingredients_v1", "retail_v1", "customers_v1", "creditpayments_v1", "custpayments_v1", "cashdays_v1", "checks_v1", "changebook_v1"] },
   kitchen:   { from: "chef", keys: ["liveorders_v1", "dishlog_v1", "prepbatches_v1", "wastage_v1", "menu_v1", "ingredients_v1"] },
   menu:      { from: "chef", keys: ["menu_v1", "ingredients_v1"] },
   stock:     { from: "chef", keys: ["ingredients_v1", "stockaudits_v1", "cafeuse_v1", "retail_v1", "wastage_v1"] },

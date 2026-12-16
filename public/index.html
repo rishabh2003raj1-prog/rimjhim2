@@ -422,6 +422,12 @@
   .dntab{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;} .dntab td,.dntab th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;} .dntab td:first-child,.dntab th:first-child{text-align:left;}
   .dntab tr.sub td{color:var(--ink-soft);} .dntab tr.tot td{font-weight:700;border-bottom:none;} .dnwide{overflow-x:auto;margin-bottom:6px;} .dntab.wide{font-size:12px;white-space:nowrap;} .dntab.wide tbody tr{cursor:pointer;}
   .dncard{margin-bottom:10px;} .dntab .dnface{font-size:13px;padding:1px 8px;min-width:0;}
+  .pnochange{width:100%;margin:0 0 8px;padding:10px;border:1px dashed var(--warn);border-radius:12px;background:var(--warn-bg);color:var(--warn);font:inherit;font-weight:600;}
+  .pupix{margin:8px 0;} .pupix summary{cursor:pointer;color:var(--brand);font-weight:600;}
+  .cgvias{display:grid;gap:6px;margin-bottom:10px;} .cgvias button{display:grid;grid-template-columns:32px 1fr;align-items:center;text-align:left;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;color:var(--ink);}
+  .cgvias button span{grid-row:span 2;font-size:22px;} .cgvias button small{color:var(--ink-soft);font-size:12px;} .cgvias button.on{border-color:var(--brand);box-shadow:inset 0 0 0 2px var(--brand);}
+  .cgnew{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;} .cgnew button{padding:10px 6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-weight:600;color:var(--ink);}
+  .cgrow{padding:8px 0;border-bottom:1px solid var(--line);} .cgrow:last-child{border-bottom:none;} .cgacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;} .cgacts button{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);} .cgacts button.bad{color:var(--bad);}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -2338,7 +2344,7 @@ var parking = [], storeItems = [], storeSales = [], storeBuys = [];
 var SYNC_KEYS = [SALES_KEY, PURCH_KEY, NOTES_KEY, INVEST_KEY, EXPENSE_KEY, PARTNERS_KEY, BILLS_KEY, CASH_KEY, CAFEUSE_KEY,
   PAYROLL_KEY, CASHMOVE_KEY, LOANS_KEY, RETAIL_KEY, RSALE_KEY, WASTE_KEY, PREP_KEY, AUDIT_KEY, CUST_KEY, CUSTPAY_KEY, OFFERS_KEY, CREDPAY_KEY, ASSETS_KEY,
   VENDORS_KEY, MENU_KEY, ING_KEY, DISH_KEY, SETTINGS_KEY, STAFF_KEY, ROSTER_KEY, ATTEND_KEY, TASKS_KEY, CONDUCT_KEY, CHECKS_KEY, POS_KEY, LIVE_KEY, PARK_KEY, STORE_ITEMS_KEY, STORE_SALES_KEY, STORE_BUYS_KEY,
-  "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1"];
+  "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1", "changebook_v1"];
 var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
 // Every place in a list that can hold a photo: the item's own field, and for menu
 // items each SOP step's photo too.
@@ -2680,7 +2686,7 @@ function setKeyValue(key, v){
     case PARK_KEY: parking = arr; break;            case STORE_ITEMS_KEY: storeItems = arr; break;
     case STORE_SALES_KEY: storeSales = arr; break;  case STORE_BUYS_KEY: storeBuys = arr; break;
     case "tiffinplans_v1": tiffinPlans = arr; break; case "tiffinsubs_v1": tiffinSubs = arr; break; case "tiffinmenu_v1": tiffinMenu = arr; break; case "tiffinpicks_v1": tiffinPicks = arr; break;
-    case "catermenu_v1": caterMenu = arr; break;    case "caterorders_v1": caterOrders = arr; break; case "hotels_v1": hotels = arr; break; case "hotelorders_v1": hotelOrders = arr; break; case "checkins_v1": checkins = arr; break; case "shiftcash_v1": shiftCash = arr; break;
+    case "catermenu_v1": caterMenu = arr; break;    case "caterorders_v1": caterOrders = arr; break; case "hotels_v1": hotels = arr; break; case "hotelorders_v1": hotelOrders = arr; break; case "checkins_v1": checkins = arr; break; case "shiftcash_v1": shiftCash = arr; break; case "changebook_v1": changeBook = arr; break;
     case WASTE_KEY: wastage = arr; break;           case PREP_KEY: prepBatches = arr; break;
     case AUDIT_KEY: stockAudits = arr; break;       case CUST_KEY: customers = arr; break;
     case CUSTPAY_KEY: custPayments = arr; break;    case OFFERS_KEY: offers = arr; break;  case CHECKS_KEY: checks = arr; break;  case POS_KEY: pos = arr; break;  case LIVE_KEY: liveOrders = arr; break;
@@ -3579,7 +3585,7 @@ var AUDIT_KEY_LABEL = { sales_v1:"Sales", purchases_v1:"Purchases", expenses_v1:
   custpayments_v1:"Customer payments", offers_v1:"Offers", conduct_v1:"Conduct", checks_v1:"Daily checks", pos_v1:"Purchase orders", liveorders_v1:"Live orders",
   parking_v1:"Parking", storeitems_v1:"Store items", storesales_v1:"Store sales", storebuys_v1:"Store purchases", tiffinplans_v1:"Tiffin plans",
   tiffinsubs_v1:"Tiffin customers", tiffinmenu_v1:"Tiffin menu", tiffinpicks_v1:"Tiffin picks", catermenu_v1:"Catering menu", caterorders_v1:"Party orders",
-  hotels_v1:"Hotels", hotelorders_v1:"Hotel orders", checkins_v1:"Check-ins", shiftcash_v1:"Shift cash counts" };
+  hotels_v1:"Hotels", hotelorders_v1:"Hotel orders", checkins_v1:"Check-ins", shiftcash_v1:"Shift cash counts", changebook_v1:"Change & refunds" };
 // Any key without a label still reads as words: "newthing_v2" -> "Newthing".
 function auditKeyLabel(k){ if(AUDIT_KEY_LABEL[k]) return AUDIT_KEY_LABEL[k]; var t = String(k||"").replace(/_v\d+$/, "").replace(/_/g, " ").trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : String(k||""); }
 function openActivitySheet(){
@@ -3740,7 +3746,7 @@ function readLists(){
   wastage = Array.isArray(wa) ? wa : [];
   prepBatches = Array.isArray(pb) ? pb : [];
   stockAudits = Array.isArray(au) ? au : [];
-  [[PARK_KEY,"parking"],[STORE_ITEMS_KEY,"storeItems"],[STORE_SALES_KEY,"storeSales"],[STORE_BUYS_KEY,"storeBuys"],["tiffinplans_v1"],["tiffinsubs_v1"],["tiffinmenu_v1"],["tiffinpicks_v1"],["catermenu_v1"],["caterorders_v1"],["hotels_v1"],["hotelorders_v1"],["checkins_v1"],["shiftcash_v1"]].forEach(function(x){ var v = lsGet(x[0]); setKeyValue(x[0], Array.isArray(v) ? v : []); });
+  [[PARK_KEY,"parking"],[STORE_ITEMS_KEY,"storeItems"],[STORE_SALES_KEY,"storeSales"],[STORE_BUYS_KEY,"storeBuys"],["tiffinplans_v1"],["tiffinsubs_v1"],["tiffinmenu_v1"],["tiffinpicks_v1"],["catermenu_v1"],["caterorders_v1"],["hotels_v1"],["hotelorders_v1"],["checkins_v1"],["shiftcash_v1"],["changebook_v1"]].forEach(function(x){ var v = lsGet(x[0]); setKeyValue(x[0], Array.isArray(v) ? v : []); });
   var rt = lsGet(RETAIL_KEY), rs = lsGet(RSALE_KEY);
   retailItems = Array.isArray(rt) ? rt : [];
   retailSales = Array.isArray(rs) ? rs : [];
@@ -10833,6 +10839,12 @@ function patternAlerts(){
     var vz = {};
     checks.filter(function(c){ return (c.kind==="void" || c.kind==="tokenvoid") && c.date>=addDays(today,-7); }).forEach(function(c){ var g = vz[c.byName||"?"] || (vz[c.byName||"?"] = { n:0, amt:0 }); g.n++; g.amt += +c.amount||0; });
     Object.keys(vz).forEach(function(w){ if(vz[w].n>=3) out.push({ t:"❌ "+w+" cancelled "+vz[w].n+" bills/tokens this week ("+rupee(vz[w].amt)+")", go:"sales", kind:"void" }); });
+    // 4b. Change & refunds: extra UPI returned but not checked in the bank; money the cafe owes people.
+    if(canReadKey(CHANGE_KEY)){
+      var cgv = chgEntries().filter(chgToVerify), cgp = chgEntries().filter(function(e){ return e.via==="person" && chgOpen(e); });
+      if(cgv.length) out.push({ t:"🔍 "+cgv.length+" extra UPI refund"+(cgv.length!==1?"s":"")+" to check in the bank ("+rupee(cgv.reduce(function(a,e){ return a+e.amount; },0))+") · Counter → Change & refunds", go:"counter", kind:"refund" });
+      if(cgp.length) out.push({ t:"🙋 Cafe owes "+cgp.map(function(e){ return e.person; }).filter(function(n,i,a){ return a.indexOf(n)===i; }).join(", ")+" "+rupee(cgp.reduce(function(a,e){ return a+e.amount; },0))+" (change paid from own money)", go:"counter", kind:"refund" });
+    }
     // 5. Wastage this week far above normal.
     if(canReadKey(WASTE_KEY) && canReadKey(PURCH_KEY)){
       var wk = wasteValueBetween(addDays(today,-6), today), past = [1,2,3,4].map(function(i){ return wasteValueBetween(addDays(today,-6-7*i), addDays(today,-7*i)); });
@@ -12372,6 +12384,9 @@ function renderUdhaarView(){
       return '<div class="entry" data-udven="1"><div><div class="who notr">'+esc(g.name)+'</div><div class="meta">'+g.n+' bill'+(g.n!==1?'s':'')+' on credit · since '+esc(fmtD(g.since))+' · <span class="'+udhaarAgeCls(g.age)+'">'+g.age+' days</span></div></div><div class="amt">'+rupee(g.due)+'</div></div>'; }).join("")+
       '<div class="backupnote">Pay a vendor: Records → Purchases → open the bill and change the payment from Udhaar.</div>';
   }
+  var advs = customerAdvances();
+  if(advs.length) html += '<div class="daygroup">Advance (jama) · ग्राहक का जमा · '+rupee(advs.reduce(function(a,x){ return a+x.adv; },0))+'</div>'+advs.map(function(x){
+    return '<div class="entry"><div><div class="who notr">'+esc(x.c.name)+'</div><div class="meta">'+(x.c.phone ? esc(x.c.phone)+' · ' : '')+'used up on their next udhaar bills</div></div><div class="amt sale">'+rupee(x.adv)+'</div></div>'; }).join("");
   el.innerHTML = html;
   Array.prototype.forEach.call(el.querySelectorAll("[data-us]"), function(b){ b.addEventListener("click", function(){ udhaarSort = b.getAttribute("data-us"); renderUdhaarView(); }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-udpay]"), function(b){ b.addEventListener("click", function(){ openCreditPayForm(b.getAttribute("data-udpay"), function(){ closeForm(); renderAll(); }); }); });
@@ -15709,6 +15724,7 @@ function renderCounter(){
     '<button id="ct_bills">'+ico("files")+'Today’s bills</button>'+
     (bills.length ? '<button id="ct_lastpdf">'+ico("pdf")+'Last bill PDF · #'+esc(bills[0].order.no)+'</button>' : '')+
     (canWriteKey(SHIFTCASH_KEY) ? '<button id="ct_shiftcash">'+ico("calc")+'Shift cash count</button>' : '')+
+    (canReadKey(CHANGE_KEY) ? '<button id="ct_change">↩️ Change & refunds'+(chgOpenCount() ? ' <span class="ctlate">· '+chgOpenCount()+'</span>' : '')+'</button>' : '')+
     (recAllowedSafe("udhaar") && canReadKey(CUST_KEY) ? '<button id="ct_udhaar">'+ico("khata")+'Udhaar</button>' : '')+
     (canWriteKey(CHECKS_KEY) ? '<button id="ct_checks" class="'+(missedN?"warn":"")+'">'+(missedN ? ico("alert")+'<span>Checks</span> · '+missedN+' <span>missed</span>' : ico("check")+'Checks')+'</button>' : '')+
     (parkingOn() && canReadKey(PARK_KEY) ? '<button id="ct_park">'+ico("parking")+'Parking ('+parking.filter(function(p){ return p.status==="in"; }).length+')</button>' : '')+
@@ -15778,6 +15794,7 @@ function renderCounter(){
 }
 function wireCounterTools(el){
   var b = document.getElementById("ct_bills"); if(b) b.addEventListener("click", function(){ openCounterBills(fmtDate(new Date())); });
+  var cgb = document.getElementById("ct_change"); if(cgb) cgb.addEventListener("click", openChangeBoard);
   var lp = document.getElementById("ct_lastpdf"); if(lp) lp.addEventListener("click", function(){ var lb = counterBills(fmtDate(new Date()))[0]; if(lb) openBillPdf(lb.id); });
   var lv = document.getElementById("ct_live"); if(lv) lv.addEventListener("click", function(){ openLiveOrders(false); });
   var rsh = document.getElementById("ct_rush"); if(rsh) rsh.addEventListener("click", function(){ setRush(!rushOn()); releaseCounterTicket(); counterTable = null; if(rushOn()) counterType = "take"; renderCounter();
@@ -15988,7 +16005,7 @@ var COINS = [1, 2, 5, 10];
 // Notes a customer is likely to hand over for this total (₹137 → 140, 150, 200, 500).
 function cashSuggest(total){ var out = []; [10, 50, 100, 500, 2000].forEach(function(st){ var v = Math.ceil(total/st)*st; if(v > total && out.indexOf(v) < 0) out.push(v); }); return out.sort(function(a,b){ return a-b; }).slice(0, 4); }
 function splitSum(pp){ return r2((+pp.Cash||0) + (+pp.UPI||0) + (+pp.Credit||0)); }
-function udhaarNames(){ var names = {}; customers.forEach(function(c){ if(c.name) names[normItem(c.name)] = c.name; });
+function udhaarNames(){ var names = {}; customers.forEach(function(c){ if(c.name) names[normItem(c.name)] = c.name; });   // customers with an advance are included too
   sales.forEach(function(x){ if(hasCredit(x) && x.customer && !/^(walk-?in|counter)$/i.test(x.customer)) names[normItem(x.customer)] = names[normItem(x.customer)] || x.customer; });
   return Object.keys(names).map(function(k){ return names[k]; }).sort(); }
 function renderCounterPay(speak){
@@ -16033,7 +16050,7 @@ function renderCounterPay(speak){
     html += '<div class="pnotes">'+NOTES.map(function(n){ return '<button data-note="'+n[0]+'" style="background:'+n[1]+';">₹'+n[0]+'</button>'; }).join("")+'</div>';
     html += '<div class="pcoins"><span>Coins · सिक्के</span>'+COINS.map(function(c){ return '<button data-note="'+c+'" data-coin="1">₹'+c+'</button>'; }).join("")+'</div>';
     html += '<div class="pgot">Got <b>'+rupee(payGiven)+'</b>'+(payGiven?' <button class="pbtn small" id="pp_undo">↶ Undo</button><button class="pbtn small" id="pp_reset">Reset</button>':'')+'</div>';
-    if(payGiven && back>=0) html += '<div class="pchange">Give back<b>'+rupee(back)+'</b></div>';
+    if(payGiven && back>=0) html += '<div class="pchange">Give back<b>'+rupee(back)+'</b></div>'+(back>0 && canWriteKey(CHANGE_KEY) ? '<button class="pnochange" id="pp_nochange">No change in the counter? · छुट्टे नहीं? →</button>' : '');
     else if(payGiven) html += '<div class="pchange short">'+rupee(-back)+' more needed</div>'+
       '<div class="prest"><button data-rest="UPI">Rest '+rupee(-back)+' by UPI</button><button data-rest="Credit">Rest '+rupee(-back)+' on udhaar</button></div>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button>'+
@@ -16044,6 +16061,7 @@ function renderCounterPay(speak){
     else if(settings.upiQrPhoto) html += '<div class="pqr"><img src="'+esc(settings.upiQrPhoto)+'" alt="Shop UPI QR" style="width:100%;max-width:260px;background:#fff;border-radius:10px;"></div><div class="backupnote" style="text-align:center;">Customer scans and types <b>'+rupee(total)+'</b>.</div>';
     else html += '<div class="backupnote">No UPI ID set yet. The customer can pay on the shop QR. (Owner or manager: Counter → Settings → upload the shop’s UPI QR photo or type the UPI ID.)</div>';
     html += '<div class="backupnote" style="text-align:center;">Wait until the customer’s phone shows <b>Paid</b>.</div>';
+    if(canWriteKey(CHANGE_KEY)) html += '<details class="pupix"><summary>Customer sent more than '+rupee(total)+'? · ज़्यादा भेज दिए?</summary><div class="field two" style="margin-top:8px;"><div><label>Amount received (₹)</label><input id="pp_upisent" type="number" inputmode="decimal"></div><div><button class="btn-additem" id="pp_upiextra" style="margin:22px 0 0;">Bill + return extra</button></div></div><div class="err" id="pp_uerr"></div></details>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button><button class="btn-save" id="pp_done">✔ Money received</button></div>';
   } else if(payStep==="split"){
     payParts = payParts || { Cash:"", UPI:"", Credit:"" };
@@ -16058,7 +16076,7 @@ function renderCounterPay(speak){
   } else if(payStep==="udhaar"){
     html += '<h2 class="serif">'+icoT("khata")+'Udhaar · '+rupee(total)+'</h2><div class="backupnote">Who is taking it on credit?</div>';
     var nl = udhaarNames();
-    html += '<div class="pnames">'+nl.map(function(n){ return '<button data-cust="'+esc(n)+'">'+esc(n)+'</button>'; }).join("")+'</div>';
+    html += '<div class="pnames">'+nl.map(function(n){ var av = advanceByName(n); return '<button data-cust="'+esc(n)+'">'+esc(n)+(av ? ' <small class="ok">jama '+rupee(av)+'</small>' : '')+'</button>'; }).join("")+'</div>';
     html += '<div class="field"><label>Or a new name</label><input id="pp_newcust" placeholder="Name"></div><div class="err" id="pp_err"></div>';
     html += '<div class="sheetbtns"><button class="btn-cancel" id="pp_back">← Back</button><button class="btn-save" id="pp_udh">✔ Save udhaar</button></div>';
   }
@@ -16095,6 +16113,10 @@ function renderCounterPay(speak){
   on("#pp_tabcx", function(){ cancelTab(heldTab()); });
   on("#pp_back", function(){ if(payStep==="order"){ closeForm(); } else { payStep = "order"; renderCounterPay(); } });
   on("#pp_reset", function(){ payGiven = 0; payTaps = []; renderCounterPay(); });
+  on("#pp_nochange", function(){ pendingChange = { type:"change", amount:r2(payGiven - total) }; finishCounterBill("Cash", null, payGiven); });
+  on("#pp_upiextra", function(){ var sent = parseFloat(document.getElementById("pp_upisent").value), ue = document.getElementById("pp_uerr");
+    if(!(sent > total)){ ue.textContent = "Type the amount received — more than "+rupee(total)+"."; ue.style.display = "block"; return; }
+    pendingChange = { type:"upiextra", amount:r2(sent - total) }; finishCounterBill("UPI", null, 0); });
   if(payStep==="split"){
     var qrFor = -1;
     var syncSplit = function(){
@@ -16174,6 +16196,7 @@ function finishCounterBill(mode, customer, given, plat, split){
   saveSales(); saveDishLog();
   counterOrder = {}; counterDisc = null; counterTicket = null; counterMeta = {}; counterTable = null; counterTableBill = null; counterOneOff = null; clearCounterDraft();
   closeForm();
+  if(pendingChange){ var pcg = Object.assign({}, pendingChange, { saleId:id, billNo:no }); pendingChange = null; openChangeSheet(pcg); buzz(15); redrawSoon(); return; }
   var sheet = document.getElementById("sheet");
   // The number the customer listens for is the big one: the rush token, or the kitchen order number (the bill number stays below).
   var tokNo = rec.order.token, ordNo = sentToKitchen && newTk && !plat ? newTk.no : 0;
@@ -16188,6 +16211,195 @@ function finishCounterBill(mode, customer, given, plat, split){
   sheet.addEventListener("pointerdown", function(){ clearTimeout(t); }, { once:true });   // touched: stays open (e.g. for the Bill PDF)
   document.getElementById("pd_pdf").addEventListener("click", function(){ clearTimeout(t); openBillPdf(rec.id); });
   redrawSoon();   // the screens behind are redrawn after this screen has been painted
+}
+// ---------- ↩️ CHANGE & REFUNDS ----------
+// Money going back to a customer that isn't a plain "change from the counter", kept in changebook_v1
+// (append only: an entry, then a "settle" or "verify" record that refers to it).
+//  type "change"   customer paid more cash than the bill and the counter could not give (all of) the change
+//  type "upiextra" customer sent more by UPI than the bill (by mistake) — always checked by owner / manager
+//  via: counter (cash from the counter, upiextra only) · later (customer comes back for it) · advance (kept as
+//       jama: a customer advance, used on later bills) · person (staff / owner / manager / partner paid it from
+//       their own money, cash or UPI: the cafe owes them) · cafeupi (sent from the cafe's UPI / bank)
+// Counter cash: the extra cash a customer left stays in the counter (change: later / person / cafeupi), cash
+// handed back from the counter goes out (upiextra by counter, settled "from counter").
+var CHANGE_KEY = "changebook_v1", changeBook = [];
+function saveChangeBook(){ return lsSet(CHANGE_KEY, changeBook); }
+var CHG_VIA = {
+  counter:{ i:"💵", t:"Cash back from the counter", hi:"गल्ले से कैश वापस" },
+  later:{ i:"🕒", t:"Give later — customer will come back", hi:"बाद में देंगे" },
+  advance:{ i:"💰", t:"Keep as advance (jama) for next time", hi:"अगली बार में एडजस्ट" },
+  person:{ i:"🙋", t:"Someone paid from own money", hi:"किसी ने अपने पैसे से दिए" },
+  cafeupi:{ i:"📱", t:"Sent from cafe UPI / bank", hi:"कैफ़े के UPI से भेजा" }
+};
+var CHG_SETTLE = { counter:"Paid from counter cash", cafeupi:"Paid by cafe UPI", advance:"Made an advance (jama)", other:"Adjusted otherwise" };
+function chgEntries(){ return changeBook.filter(function(r){ return r && r.kind==="entry"; }); }
+function chgSettle(id){ return changeBook.filter(function(r){ return r && r.kind==="settle" && r.ref===id; })[0] || null; }
+function chgVerify(id){ var v = changeBook.filter(function(r){ return r && r.kind==="verify" && r.ref===id; }); return v[v.length-1] || null; }
+function chgOpen(e){ return (e.via==="later" || e.via==="person") && !chgSettle(e.id); }
+function chgToVerify(e){ return e.type==="upiextra" && !chgVerify(e.id); }
+function chgCanCheck(){ var a = myAccess(); return a!=="billing" && a!=="chef" && canWriteKey(CHANGE_KEY); }
+function chgWhoLabel(e){ return e.via==="person" ? (e.person||"?")+" ("+(e.personMode||"Cash")+")" : ""; }
+// Counter cash in / out on a day from change & refunds.
+function chgTill(d){
+  var tin = 0, tout = 0;
+  chgEntries().forEach(function(e){ if(e.date!==d) return; var a = +e.amount||0;
+    if(e.type==="change" && (e.via==="later" || e.via==="person" || e.via==="cafeupi")) tin += a;
+    if(e.type==="upiextra" && e.via==="counter") tout += a; });
+  changeBook.forEach(function(s){ if(!s || s.kind!=="settle" || s.date!==d || s.how!=="counter") return; var e = chgEntries().find(function(x){ return x.id===s.ref; }); if(e) tout += +e.amount||0; });
+  return { in:r2(tin), out:r2(tout) };
+}
+// Bank (UPI) rows from change & refunds.
+function chgBankRows(){
+  var rows = [];
+  chgEntries().forEach(function(e){ var a = +e.amount||0, v = chgVerify(e.id);
+    if(e.type==="upiextra" && e.via!=="advance" && !(v && v.ok===false)) rows.push({ date:e.date, kind:"sales", amt:a, text:"Extra UPI from customer"+(e.billNo?" · bill "+e.billNo:"")+" ("+(CHG_VIA[e.via]||{}).t+")", ref:e.id });
+    if(e.via==="cafeupi") rows.push({ date:e.date, kind:"bills", amt:-a, text:(e.type==="change" ? "Change sent by cafe UPI" : "Extra UPI returned by cafe UPI")+(e.billNo?" · bill "+e.billNo:""), ref:e.id+"o", cat:"Refunds" }); });
+  changeBook.forEach(function(s){ if(!s || s.kind!=="settle" || s.how!=="cafeupi") return; var e = chgEntries().find(function(x){ return x.id===s.ref; });
+    if(e) rows.push({ date:s.date, kind:"bills", amt:-(+e.amount||0), text:(e.via==="person" ? "Repaid "+(e.person||"")+" (change paid from own money)" : "Change given later to "+(e.customer||"customer"))+" by cafe UPI", ref:s.id, cat:"Refunds" }); });
+  return rows;
+}
+// Customer advances (jama): payments beyond their udhaar.
+function custAdvanceOf(c){
+  var n = String(c.name||"").trim().toLowerCase();
+  var credit = sales.filter(function(s){ return hasCredit(s) && String(s.customer||"").trim().toLowerCase()===n; }).reduce(function(a,s){ return a+modeAmt(s, "Credit"); }, 0);
+  var paid = creditPayments.filter(function(p){ return p.customerId===c.id; }).reduce(function(a,p){ return a+(+p.amount||0); }, 0);
+  return r2(paid - credit);
+}
+function customerAdvances(){ return customers.map(function(c){ return { c:c, adv:custAdvanceOf(c) }; }).filter(function(x){ return x.adv >= 0.5; }).sort(function(a,b){ return b.adv-a.adv; }); }
+function advanceByName(name){ var n = String(name||"").trim().toLowerCase(), c = customers.find(function(x){ return String(x.name||"").trim().toLowerCase()===n; }); return c ? Math.max(0, custAdvanceOf(c)) : 0; }
+function findOrAddCustomer(name, phone){
+  var n = String(name||"").trim(), c = customers.find(function(x){ return String(x.name||"").trim().toLowerCase()===n.toLowerCase(); });
+  if(!c){ c = { id:uid(), name:n, phone:phone||"" }; customers.push(c); saveCustomers(); }
+  else if(phone && !c.phone && canEditKey(CUST_KEY)){ c.phone = phone; saveCustomers(); }
+  return c;
+}
+// mode: Cash / UPI (money came in now) or Adjust (already counted elsewhere, e.g. change owed turned into jama).
+function addAdvance(name, phone, amount, mode, note){
+  var c = findOrAddCustomer(name, phone);
+  creditPayments.push({ id:uid(), customerId:c.id, date:fmtDate(new Date()), amount:r2(amount), mode:mode, advance:true, note:note||"", byName:myName()||"Owner" });
+  saveCreditPayments(); return c;
+}
+function chgPeople(){ return activeStaff().map(function(s){ return s.name; }).concat(PARTNERS, ["Owner"]).filter(function(n, i, a){ return n && a.indexOf(n)===i; }); }
+var pendingChange = null;   // set on the pay screen; finishCounterBill opens the change screen for the saved bill
+// o: { type, amount (₹, or null = ask), saleId, billNo, back }
+function openChangeSheet(o){
+  var sheet = document.getElementById("sheet"), st = { via: o.type==="upiextra" ? "counter" : "later", mode:"Cash", now:"", amt: o.amount ? r2(o.amount) : "" };
+  var vias = o.type==="upiextra" ? ["counter","person","cafeupi","later","advance"] : ["later","advance","person","cafeupi"];
+  var names = udhaarNames().concat(customers.map(function(c){ return c.name; })).filter(function(n, i, a){ return n && a.indexOf(n)===i; });
+  function draw(){
+    var html = '<h2 class="serif">'+(o.type==="upiextra" ? '📱 Extra UPI to return' : '↩️ Change to give back')+(o.billNo ? ' · Bill '+esc(o.billNo) : '')+'</h2>';
+    html += o.type==="upiextra" ? '<div class="backupnote">The customer sent more by UPI than the bill. The owner / manager will be asked to check it in the bank.</div>'
+      : '<div class="backupnote">No change in the counter? Choose how the change is given. · छुट्टे नहीं हैं?</div>';
+    html += o.amount ? '<div class="ptotal"><span>'+(o.type==="upiextra" ? 'Extra received' : 'Change due')+'</span><b>'+rupee(o.amount)+'</b></div>'
+      : '<div class="field"><label>'+(o.type==="upiextra" ? 'Extra amount the customer sent (₹)' : 'Change to give (₹)')+'</label><input type="number" inputmode="decimal" id="cg_amt" value="'+esc(st.amt)+'"></div>';
+    if(o.type==="change") html += '<div class="field"><label>Given from the counter now (₹, if some change was there)</label><input type="number" inputmode="decimal" id="cg_now" value="'+esc(st.now)+'" placeholder="0"></div><div class="muted" id="cg_rest" style="margin:-6px 0 8px;"></div>';
+    html += '<div class="dgroup">How is '+(o.type==="change" ? 'the rest' : 'it')+' returned?</div><div class="cgvias">'+vias.map(function(v){ var x = CHG_VIA[v]; return '<button type="button" data-cvia="'+v+'" class="'+(st.via===v?'on':'')+'"><span>'+x.i+'</span><b>'+x.t+'</b><small>'+x.hi+'</small></button>'; }).join("")+'</div>';
+    if(st.via==="later" || st.via==="advance") html += '<div class="field two"><div><label>Customer name'+(st.via==="later" ? ' (optional)' : '')+'</label><input id="cg_cust" list="cg_custl" value="'+esc(st.cust||"")+'"><datalist id="cg_custl">'+names.map(function(n){ return '<option value="'+esc(n)+'">'; }).join("")+'</datalist></div><div><label>Phone (optional)</label><input id="cg_phone" inputmode="tel" value="'+esc(st.phone||"")+'"></div></div>';
+    if(st.via==="person") html += '<div class="field two"><div><label>Who paid?</label><select id="cg_person">'+chgPeople().map(function(n){ return '<option'+((st.person||myName()||"Owner")===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div><div><label>How?</label><select id="cg_pmode"><option'+(st.mode==="Cash"?' selected':'')+'>Cash</option><option'+(st.mode==="UPI"?' selected':'')+'>UPI</option></select></div></div>'+
+      '<div class="backupnote" style="margin-top:0;">The cafe owes this person until they are paid back (Change & refunds).</div>';
+    html += '<div class="field"><label>Note (optional)</label><input id="cg_note" value="'+esc(st.note||"")+'" placeholder="e.g. ₹500 note, no change"></div>';
+    html += '<div class="err" id="cg_err"></div><div class="sheetbtns"><button class="btn-cancel" id="cg_back">'+(o.back ? '← Back' : 'Skip')+'</button><button class="btn-save" id="cg_save">Save</button></div>';
+    sheet.innerHTML = '<div class="paysheet">'+html+'</div>'; document.getElementById("sheetBg").classList.add("on");
+    function read(){ var g = function(id){ var e = sheet.querySelector(id); return e ? e.value.trim() : undefined; };
+      if(g("#cg_amt")!==undefined) st.amt = g("#cg_amt"); if(g("#cg_now")!==undefined) st.now = g("#cg_now"); if(g("#cg_cust")!==undefined) st.cust = g("#cg_cust"); if(g("#cg_phone")!==undefined) st.phone = g("#cg_phone");
+      if(g("#cg_person")!==undefined) st.person = g("#cg_person"); if(g("#cg_pmode")!==undefined) st.mode = g("#cg_pmode"); st.note = g("#cg_note"); }
+    function rest(){ var tot = o.amount || (+st.amt||0); return r2(tot - (o.type==="change" ? Math.max(0, +st.now||0) : 0)); }
+    function showRest(){ read(); var r = sheet.querySelector("#cg_rest"); if(r) r.textContent = (+st.now>0) ? "Rest to return another way: "+rupee(rest()) : ""; }
+    var nw = sheet.querySelector("#cg_now"); if(nw) nw.addEventListener("input", showRest); showRest();
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-cvia]"), function(b){ b.addEventListener("click", function(){ read(); st.via = b.getAttribute("data-cvia"); draw(); }); });
+    sheet.querySelector("#cg_back").addEventListener("click", function(){ if(o.back) o.back(); else { closeForm(); redrawSoon(); } });
+    sheet.querySelector("#cg_save").addEventListener("click", function(){
+      read(); var e = sheet.querySelector("#cg_err"); function bad(m){ e.textContent = m; e.style.display = "block"; }
+      var tot = o.amount || (+st.amt||0); if(!(tot > 0)) return bad("Type the amount.");
+      var amt = rest(); if(amt < 0) return bad("More than the change was given from the counter.");
+      if(amt < 0.01){ closeForm(); redrawSoon(); return; }
+      if(st.via==="advance" && !st.cust) return bad("Type the customer's name for the advance.");
+      var now = new Date(), rec = { id:uid(), kind:"entry", type:o.type, amount:amt, total:r2(tot), givenNow: o.type==="change" ? r2(Math.max(0, +st.now||0)) : 0, via:st.via,
+        date:fmtDate(now), time:nowHM(), at:now.getTime(), byName:myName()||"Owner", note:(st.note||"").slice(0,80) };
+      if(o.saleId){ rec.saleId = o.saleId; rec.billNo = o.billNo; }
+      if(st.via==="later" || st.via==="advance"){ rec.customer = st.cust||""; rec.phone = (st.phone||"").replace(/[^\d+]/g,""); }
+      if(st.via==="person"){ rec.person = st.person || myName() || "Owner"; rec.personMode = st.mode; }
+      if(st.via==="advance") addAdvance(rec.customer, rec.phone, amt, o.type==="change" ? "Cash" : "UPI", (o.type==="change" ? "Change kept" : "Extra UPI kept")+(o.billNo ? " · bill "+o.billNo : ""));
+      changeBook.push(rec); saveChangeBook(); renderAll();
+      var msg = st.via==="counter" ? "Give "+rupee(amt)+" cash back from the counter." : st.via==="later" ? rupee(amt)+" to give "+(rec.customer||"the customer")+" later." :
+        st.via==="advance" ? rupee(amt)+" kept as advance for "+rec.customer+"." : st.via==="person" ? rec.person+" paid "+rupee(amt)+" ("+rec.personMode+"). The cafe owes "+rec.person+"." : rupee(amt)+" sent from the cafe UPI.";
+      sheet.innerHTML = '<div class="pdone"><div class="tick">✔</div><b>Saved</b><div>'+esc(msg)+'</div>'+(o.type==="upiextra" ? '<div class="muted" style="margin-top:8px;">Owner / manager will check it in the bank.</div>' : '')+
+        '<button class="btn-save" id="cg_ok" style="width:100%;margin-top:16px;">'+(o.back ? 'Done' : 'Next customer')+'</button></div>';
+      sheet.querySelector("#cg_ok").addEventListener("click", function(){ if(o.back) o.back(); else closeForm(); });
+    });
+  }
+  draw();
+}
+function chgOpenCount(){ return chgEntries().filter(function(e){ return chgOpen(e) || (chgCanCheck() && chgToVerify(e)); }).length; }
+function openChangeBoard(){
+  var sheet = document.getElementById("sheet"), ents = chgEntries().slice().sort(function(a,b){ return (b.at||0)-(a.at||0); });
+  var owedCust = ents.filter(function(e){ return e.via==="later" && chgOpen(e); }), owedPeople = ents.filter(function(e){ return e.via==="person" && chgOpen(e); });
+  var toCheck = ents.filter(chgToVerify), advs = canReadKey(CUST_KEY) ? customerAdvances() : [], canCheck = chgCanCheck(), canPayBack = canCheck;
+  function when(e){ return fmtD(e.date)+' '+esc(e.time||"")+(e.billNo ? ' · bill '+esc(e.billNo) : '')+' · by '+esc(e.byName||""); }
+  var html = '<h2 class="serif">↩️ Change & refunds · छुट्टे और वापसी</h2>';
+  html += '<div class="cgnew"><button id="cgb_upi">📱 Customer sent extra by UPI</button><button id="cgb_chg">↩️ Change not given</button>'+(canWriteKey(CREDPAY_KEY) ? '<button id="cgb_adv">💰 Take an advance</button>' : '')+'</div>';
+  html += '<div class="card"><h3>🕒 To give back to customers'+(owedCust.length ? ' · '+rupee(owedCust.reduce(function(a,e){ return a+e.amount; },0)) : '')+'</h3>'+
+    (owedCust.length ? owedCust.map(function(e){ return '<div class="cgrow"><div><b class="notr">'+esc(e.customer||"Customer")+'</b>'+(e.phone?' · '+esc(e.phone):'')+' · <b>'+rupee(e.amount)+'</b><br><small class="muted">'+when(e)+(e.note?' · '+esc(e.note):'')+'</small></div>'+
+      '<div class="cgacts"><button data-cgs="'+e.id+'" data-how="counter">Given from counter</button><button data-cgs="'+e.id+'" data-how="cafeupi">Sent by cafe UPI</button>'+(canWriteKey(CREDPAY_KEY) ? '<button data-cgs="'+e.id+'" data-how="advance">Make it advance</button>' : '')+'</div></div>'; }).join("") : '<div class="muted">Nothing owed to customers.</div>')+'</div>';
+  html += '<div class="card"><h3>🙋 Cafe owes (paid from own money)'+(owedPeople.length ? ' · '+rupee(owedPeople.reduce(function(a,e){ return a+e.amount; },0)) : '')+'</h3>'+
+    (owedPeople.length ? owedPeople.map(function(e){ return '<div class="cgrow"><div><b class="notr">'+esc(e.person||"")+'</b> · <b>'+rupee(e.amount)+'</b> · '+esc(e.personMode||"Cash")+'<br><small class="muted">'+(e.type==="upiextra" ? 'returned extra UPI' : 'paid change')+' · '+when(e)+(e.note?' · '+esc(e.note):'')+'</small></div>'+
+      (canPayBack ? '<div class="cgacts"><button data-cgs="'+e.id+'" data-how="counter">Paid back from counter</button><button data-cgs="'+e.id+'" data-how="cafeupi">Paid by cafe UPI</button><button data-cgs="'+e.id+'" data-how="other">Adjusted (salary / other)</button></div>' : '<div class="muted" style="font-size:12px;">Owner / manager pays it back.</div>')+'</div>'; }).join("") : '<div class="muted">The cafe owes nobody.</div>')+'</div>';
+  html += '<div class="card"><h3>🔍 Extra UPI to check in the bank'+(toCheck.length ? ' · '+toCheck.length : '')+'</h3>'+
+    (toCheck.length ? toCheck.map(function(e){ return '<div class="cgrow"><div><b>'+rupee(e.amount)+'</b> extra UPI · '+esc((CHG_VIA[e.via]||{}).t||"")+(e.via==="person"?' · '+esc(chgWhoLabel(e)):'')+(e.customer?' · '+esc(e.customer):'')+'<br><small class="muted">'+when(e)+(e.note?' · '+esc(e.note):'')+'</small></div>'+
+      (canCheck ? '<div class="cgacts"><button data-cgv="'+e.id+'" data-ok="1">✓ Found in bank</button><button data-cgv="'+e.id+'" data-ok="0" class="bad">✗ Not received</button></div>' : '<div class="muted" style="font-size:12px;">Waiting for owner / manager to check.</div>')+'</div>'; }).join("") : '<div class="muted">Nothing to check.</div>')+'</div>';
+  if(advs.length || canWriteKey(CREDPAY_KEY)) html += '<div class="card"><h3>💰 Customer advances (jama)'+(advs.length ? ' · '+rupee(advs.reduce(function(a,x){ return a+x.adv; },0)) : '')+'</h3>'+
+    (advs.length ? advs.map(function(x){ return '<div class="psrow"><span class="notr">'+esc(x.c.name)+(x.c.phone?' · '+esc(x.c.phone):'')+'</span><b class="ok">'+rupee(x.adv)+'</b></div>'; }).join("")+'<div class="muted" style="font-size:12px;">Used up when they buy on udhaar (Pay → Udhaar → their name).</div>' : '<div class="muted">No advances.</div>')+'</div>';
+  var hist = ents.filter(function(e){ return !chgOpen(e) && !chgToVerify(e) && e.date >= addDays(fmtDate(new Date()), -30); });
+  if(hist.length) html += '<div class="card"><h3>Last 30 days</h3>'+hist.map(function(e){ var s = chgSettle(e.id), v = chgVerify(e.id);
+    return '<div class="psrow"><span>'+(e.type==="upiextra" ? '📱 Extra UPI' : '↩️ Change')+' · '+esc((CHG_VIA[e.via]||{}).t||"")+(e.customer?' · '+esc(e.customer):'')+(e.person?' · '+esc(chgWhoLabel(e)):'')+'<br><small class="muted">'+when(e)+
+      (s ? ' · '+esc(CHG_SETTLE[s.how]||s.how)+' '+fmtD(s.date)+' by '+esc(s.byName||"")+(s.note?' ('+esc(s.note)+')':'') : '')+
+      (v ? (v.ok ? ' · <span class="ok">✓ found in bank</span>' : ' · <span class="bad">✗ not received in bank</span>')+' ('+esc(v.byName||"")+')' : '')+'</small></span><b>'+rupee(e.amount)+'</b></div>'; }).join("")+'</div>';
+  html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="cgb_close" style="flex:1;">Close</button></div>';
+  sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+  function on(sel, fn){ Array.prototype.forEach.call(sheet.querySelectorAll(sel), function(b){ b.addEventListener("click", function(){ fn(b); }); }); }
+  on("#cgb_close", function(){ closeForm(); });
+  on("#cgb_upi", function(){ openChangeSheet({ type:"upiextra", amount:null, back:openChangeBoard }); });
+  on("#cgb_chg", function(){ openChangeSheet({ type:"change", amount:null, back:openChangeBoard }); });
+  on("#cgb_adv", function(){ openCustAdvanceForm(openChangeBoard); });
+  on("[data-cgs]", function(b){
+    var e = chgEntries().find(function(x){ return x.id===b.getAttribute("data-cgs"); }), how = b.getAttribute("data-how"); if(!e) return;
+    function done(note){
+      if(chgSettle(e.id)) return openChangeBoard();
+      if(how==="advance"){ if(!e.customer) return appAlert("Add the customer's name first (this entry has none)."); addAdvance(e.customer, e.phone, e.amount, "Adjust", "Change owed turned into advance"); }
+      changeBook.push({ id:uid(), kind:"settle", ref:e.id, how:how, date:fmtDate(new Date()), time:nowHM(), at:Date.now(), byName:myName()||"Owner", note:(note||"").slice(0,80) });
+      saveChangeBook(); renderAll(); openChangeBoard();
+    }
+    if(how==="other"){
+      sheet.innerHTML = '<h2 class="serif">Adjusted · '+rupee(e.amount)+' to '+esc(e.person||"")+'</h2><div class="field"><label>How was it adjusted?</label><input id="cgo_note" placeholder="e.g. added to salary, took from tips"></div><div class="err" id="cgo_err"></div>'+
+        '<div class="sheetbtns"><button class="btn-cancel" id="cgo_back">← Back</button><button class="btn-save" id="cgo_save">Save</button></div>';
+      sheet.querySelector("#cgo_back").addEventListener("click", openChangeBoard);
+      sheet.querySelector("#cgo_save").addEventListener("click", function(){ var n = sheet.querySelector("#cgo_note").value.trim(); if(!n){ var er = sheet.querySelector("#cgo_err"); er.textContent = "Write how it was adjusted."; er.style.display = "block"; return; } done(n); });
+      return;
+    }
+    askConfirm(rupee(e.amount)+" — "+CHG_SETTLE[how]+"?", function(){ done(""); }, { yes:"Yes" });
+  });
+  on("[data-cgv]", function(b){
+    var id = b.getAttribute("data-cgv"), ok = b.getAttribute("data-ok")==="1";
+    changeBook.push({ id:uid(), kind:"verify", ref:id, ok:ok, date:fmtDate(new Date()), time:nowHM(), at:Date.now(), byName:myName()||"Owner" });
+    saveChangeBook(); renderAll(); openChangeBoard();
+  });
+}
+function openCustAdvanceForm(back){
+  var sheet = document.getElementById("sheet"), names = customers.map(function(c){ return c.name; }).filter(Boolean);
+  sheet.innerHTML = '<h2 class="serif">💰 Advance from a customer · एडवांस</h2><div class="backupnote">Money paid now for later bills. It is used up when they buy on udhaar.</div>'+
+    '<div class="field two"><div><label>Customer name</label><input id="av_name" list="av_l"><datalist id="av_l">'+names.map(function(n){ return '<option value="'+esc(n)+'">'; }).join("")+'</datalist></div><div><label>Phone (optional)</label><input id="av_phone" inputmode="tel"></div></div>'+
+    '<div class="field two"><div><label>Amount (₹)</label><input id="av_amt" type="number" inputmode="decimal"></div><div><label>Paid by</label><select id="av_mode"><option>Cash</option><option>UPI</option></select></div></div>'+
+    '<div class="field"><label>Note (optional)</label><input id="av_note" placeholder="e.g. birthday order on Sunday"></div><div class="err" id="av_err"></div>'+
+    '<div class="sheetbtns"><button class="btn-cancel" id="av_back">'+(back?'← Back':'Cancel')+'</button><button class="btn-save" id="av_save">Save advance</button></div>';
+  document.getElementById("sheetBg").classList.add("on");
+  sheet.querySelector("#av_back").addEventListener("click", function(){ if(back) back(); else closeForm(); });
+  sheet.querySelector("#av_save").addEventListener("click", function(){
+    var n = sheet.querySelector("#av_name").value.trim(), a = parseFloat(sheet.querySelector("#av_amt").value), e = sheet.querySelector("#av_err");
+    function bad(m){ e.textContent = m; e.style.display = "block"; }
+    if(!n) return bad("Type the customer's name."); if(!(a>0)) return bad("Type the amount.");
+    addAdvance(n, sheet.querySelector("#av_phone").value.replace(/[^\d+]/g,""), a, sheet.querySelector("#av_mode").value, sheet.querySelector("#av_note").value.trim());
+    renderAll(); if(back) back(); else closeForm();
+  });
 }
 // ---------- 📄 BILL PDF FOR THE CUSTOMER ----------
 // Cafe name, address, phone and GSTIN come from Counter → Settings → Bill details (per outlet).
@@ -16620,12 +16832,13 @@ function bankRows(){
   var byDay = {};
   sales.forEach(function(x){ var u = x.date ? modeAmt(x, ["UPI","Card"]) : 0; if(u) byDay[x.date] = (byDay[x.date]||0) + u; });
   Object.keys(byDay).forEach(function(d){ rows.push({ date:d, kind:"sales", amt:byDay[d], text:"UPI / card sales", ref:d }); });
+  chgBankRows().forEach(function(r){ rows.push(r); });
   // Parking money by UPI goes to the cafe account (the store has its own account).
   var xd = {}; parking.forEach(function(p){ (p.payments||[]).forEach(function(x){ if(x.date && (x.mode||"Cash")!=="Cash") xd[x.date] = (xd[x.date]||0) + (+x.amount||0); }); });
   Object.keys(xd).forEach(function(d){ rows.push({ date:d, kind:"sales", amt:xd[d], text:"Parking (UPI)", ref:"park"+d }); });
   (settings.platformPayouts||[]).forEach(function(x){ if(x && x.date) rows.push({ date:x.date, kind:"sales", amt:+x.amount||0, text:(CHANNELS[x.platform]?CHANNELS[x.platform].t:"Online")+" payout", ref:x.id }); });
   creditPayments.forEach(function(x){
-    if(x.date && x.mode && x.mode!=="Cash"){ var c = custById ? custById(x.customerId) : null;
+    if(x.date && x.mode && x.mode!=="Cash" && x.mode!=="Adjust"){ var c = custById ? custById(x.customerId) : null;
       rows.push({ date:x.date, kind:"udhaar", amt:+x.amount||0, text:"Udhaar paid back"+(c?" · "+c.name:"")+" ("+x.mode+")", ref:x.customerId||"" }); }
   });
   investments.forEach(function(v){
@@ -18019,7 +18232,8 @@ function cashMovement(dateStr){
     if(loanIsIn(l)) loanIn += (+l.amount||0); else loanOut += (+l.amount||0);
   });
   inflow += loanIn;
-  return { inflow: inflow, inCredit: inCredit, inPark: inPark, backIn: backIn, takenOut: takenOut, repaid: repaid, invIn: invIn, invOut: invOut, loanIn: loanIn, loanOut: loanOut, outflow: outPurch + outExp + takenOut + repaid + invOut + loanOut, outPurch: outPurch, outExp: outExp };
+  var chg = chgTill(dateStr); inflow += chg.in;
+  return { chgIn: chg.in, chgOut: chg.out, inflow: inflow, inCredit: inCredit, inPark: inPark, backIn: backIn, takenOut: takenOut, repaid: repaid, invIn: invIn, invOut: invOut, loanIn: loanIn, loanOut: loanOut, outflow: outPurch + outExp + takenOut + repaid + invOut + loanOut + chg.out, outPurch: outPurch, outExp: outExp };
 }
 
 function openingCashFor(dateStr){
@@ -18124,8 +18338,10 @@ function renderCashView(){
   html += '<div class="card" style="margin-bottom:16px;"><h3>'+(cd===today?'Counter today':'Counter')+' <span class="muted">· '+fmtDay(parseDate(cd), "wdm")+'</span></h3>';
   var m = cashMovement(cd);
   html += '<div class="psrow"><span>Opening cash</span><b>'+rupee(openingCashFor(cd))+'</b></div>';
-  html += '<div class="psrow"><span>+ Cash sales'+(m.inPark?' (cafe)':'')+'</span><b>'+rupee(m.inflow - m.inCredit - m.backIn - m.invIn - m.loanIn - (m.inPark||0))+'</b></div>';
+  html += '<div class="psrow"><span>+ Cash sales'+(m.inPark?' (cafe)':'')+'</span><b>'+rupee(m.inflow - m.inCredit - m.backIn - m.invIn - m.loanIn - (m.inPark||0) - (m.chgIn||0))+'</b></div>';
   if(m.inPark) html += '<div class="psrow"><span>+ '+ico("parking")+'Parking cash</span><b>'+rupee(m.inPark)+'</b></div>';
+  if(m.chgIn) html += '<div class="psrow"><span>+ Extra cash kept (change not given yet)</span><b>'+rupee(m.chgIn)+'</b></div>';
+  if(m.chgOut) html += '<div class="psrow"><span>− Change & refunds paid from counter</span><b>'+rupee(m.chgOut)+'</b></div>';
   if(m.invIn) html += '<div class="psrow"><span>+ Partner investment in cash</span><b>'+rupee(m.invIn)+'</b></div>';
   if(m.invOut) html += '<div class="psrow"><span>− Partner withdrawal in cash</span><b>'+rupee(m.invOut)+'</b></div>';
   if(m.loanIn) html += '<div class="psrow"><span>+ Loan money in (cash)</span><b>'+rupee(m.loanIn)+'</b></div>';
@@ -18298,8 +18514,10 @@ function openCashDayForm(dateStr){
   if(blind) html += '<div class="backupnote">Count all the cash in the counter and enter it below. The manager checks it against the sales.</div>';
   html += '<div class="card" style="margin-bottom:12px;'+(blind?'display:none;':'')+'">';
   html += '<div class="psrow"><span>Opening cash</span><b>'+rupee(openingCashFor(dateStr))+'</b></div>';
-  html += '<div class="psrow"><span>+ Cash sales'+(m.inPark?' (cafe)':'')+'</span><b>'+rupee(m.inflow - m.inCredit - m.backIn - m.invIn - m.loanIn - (m.inPark||0))+'</b></div>';
+  html += '<div class="psrow"><span>+ Cash sales'+(m.inPark?' (cafe)':'')+'</span><b>'+rupee(m.inflow - m.inCredit - m.backIn - m.invIn - m.loanIn - (m.inPark||0) - (m.chgIn||0))+'</b></div>';
   if(m.inPark) html += '<div class="psrow"><span>+ '+ico("parking")+'Parking cash</span><b>'+rupee(m.inPark)+'</b></div>';
+  if(m.chgIn) html += '<div class="psrow"><span>+ Extra cash kept (change not given yet)</span><b>'+rupee(m.chgIn)+'</b></div>';
+  if(m.chgOut) html += '<div class="psrow"><span>− Change & refunds paid from counter</span><b>'+rupee(m.chgOut)+'</b></div>';
   if(m.invIn) html += '<div class="psrow"><span>+ Partner investment in cash</span><b>'+rupee(m.invIn)+'</b></div>';
   if(m.invOut) html += '<div class="psrow"><span>− Partner withdrawal in cash</span><b>'+rupee(m.invOut)+'</b></div>';
   if(m.loanIn) html += '<div class="psrow"><span>+ Loan money in (cash)</span><b>'+rupee(m.loanIn)+'</b></div>';

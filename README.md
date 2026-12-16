@@ -628,6 +628,30 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
   part, the Udhaar board and the customer's own page only the udhaar part. Reports by payment mode, Today's bills,
   the bill PDF ("Paid by: Cash Rs. 100 + UPI Rs. 37") and Records → Sales show the parts.
 
+### ↩️ Change & refunds (Counter → ↩️ Change & refunds)
+Money going back to customers that isn't plain change from the counter. Kept in `changebook_v1` (counter logins can
+only add: an entry, then a separate "settled" / "checked" record, so nothing is overwritten).
+- **No change in the counter** (Cash → "Give back ₹363" → *No change in the counter?*): the bill is saved, then type
+  what the counter could give now (e.g. ₹300) and choose how the rest goes:
+  - **🕒 Give later** — the customer comes back (name / phone optional);
+  - **💰 Keep as advance (jama)** — a known customer; used up on their next udhaar bills;
+  - **🙋 Someone paid from own money** — staff, owner, manager or partner, in cash or UPI. **The cafe owes them**
+    until paid back (owner / manager: *Paid back from counter*, *Paid by cafe UPI* or *Adjusted (salary / other)*);
+  - **📱 Sent from cafe UPI / bank**.
+- **Customer sent extra by UPI by mistake** (UPI → *Customer sent more than ₹…?* → amount received): the bill is saved
+  and the extra is returned — **cash back from the counter** (default, billing staff can do it), someone's own money,
+  cafe UPI, give later or keep as advance. Every extra UPI waits for the **owner / manager to check it in the bank**
+  (✓ Found in bank / ✗ Not received); the owner's alerts show what is waiting, and what the cafe owes people.
+- **💰 Take an advance**: a customer pays now (cash / UPI) for later bills. Advances are udhaar payments beyond what
+  they owe: the Udhaar board lists them as *Advance (jama)*, and the udhaar name buttons at the Counter show
+  "jama ₹63"; billing that customer on udhaar uses the advance first.
+- The board also lets you add one without a bill (*Customer sent extra by UPI*, *Change not given*) and shows the last
+  30 days (who, when, how it was settled, bank check).
+- **Counter cash**: extra cash a customer left (change given later, paid by someone else or by cafe UPI) is expected
+  in the counter ("+ Extra cash kept"); cash handed back for extra UPI and settlements paid from the counter go out
+  ("− Change & refunds paid from counter"). **Bank**: extra UPI received (unless marked not received) and change /
+  repayments sent by cafe UPI.
+
 ### 🧮 Counter cash by notes & coins, shift by shift
 - **Shift times**: each shift count has **Shift started at** (filled from the last handover that day, else the
   shift's start in Settings, e.g. Evening 4pm → 16:00) and **Shift change / counted at** (now by default). Lists show
