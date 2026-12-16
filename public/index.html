@@ -15724,7 +15724,7 @@ function renderCounter(){
     '<button id="ct_bills">'+ico("files")+'Today’s bills</button>'+
     (bills.length ? '<button id="ct_lastpdf">'+ico("pdf")+'Last bill PDF · #'+esc(bills[0].order.no)+'</button>' : '')+
     (canWriteKey(SHIFTCASH_KEY) ? '<button id="ct_shiftcash">'+ico("calc")+'Shift cash count</button>' : '')+
-    (canReadKey(CHANGE_KEY) ? '<button id="ct_change">↩️ Change & refunds'+(chgOpenCount() ? ' <span class="ctlate">· '+chgOpenCount()+'</span>' : '')+'</button>' : '')+
+    (canReadKey(CHANGE_KEY) ? '<button id="ct_change">'+ico("swap")+'Change & refunds'+(chgOpenCount() ? ' <span class="ctlate">· '+chgOpenCount()+'</span>' : '')+'</button>' : '')+
     (recAllowedSafe("udhaar") && canReadKey(CUST_KEY) ? '<button id="ct_udhaar">'+ico("khata")+'Udhaar</button>' : '')+
     (canWriteKey(CHECKS_KEY) ? '<button id="ct_checks" class="'+(missedN?"warn":"")+'">'+(missedN ? ico("alert")+'<span>Checks</span> · '+missedN+' <span>missed</span>' : ico("check")+'Checks')+'</button>' : '')+
     (parkingOn() && canReadKey(PARK_KEY) ? '<button id="ct_park">'+ico("parking")+'Parking ('+parking.filter(function(p){ return p.status==="in"; }).length+')</button>' : '')+
