@@ -629,6 +629,14 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
   the bill PDF ("Paid by: Cash Rs. 100 + UPI Rs. 37") and Records → Sales show the parts.
 
 ### 🧮 Counter cash by notes & coins, shift by shift
+- **Shift times**: each shift count has **Shift started at** (filled from the last handover that day, else the
+  shift's start in Settings, e.g. Evening 4pm → 16:00) and **Shift change / counted at** (now by default). Lists show
+  "Morning · 08:00 → 16:05 · Ravi → Sonu". The day's closing count also keeps its **time counted**.
+- **🪙 Notes & coins report** (owner / partner / manager; Calendar → day → *Notes & coins*, or Records → Cash →
+  *Notes & coins report*): a month calendar (days with counts shaded, with the last count's total), opening on the
+  day chosen in the Calendar. Tap a day for every count that day — each shift (start → change time, who → to whom,
+  note) and the day closing (with what was left in the counter) — note by note and coin by coin (₹500 × 2 = ₹1,000 …,
+  notes total, coins total). Below, the whole month as one table (each count × each denomination) and **Month PDF**.
 - **Notes & coins**: every cash count can be done note by note and coin by coin — notes ₹500, ₹200, ₹100, ₹50,
   ₹20, ₹10 and coins ₹20, ₹10, ₹5, ₹2, ₹1. Type how many of each; the amounts, number of notes / coins, notes total,
   coins total and grand total fill in.

@@ -415,6 +415,13 @@
   .pleft{padding:10px 12px;border-radius:12px;font-weight:600;margin:4px 0 10px;} .pleft.ok{background:var(--ok-bg);color:var(--ok);} .pleft.short{background:var(--bad-bg);color:var(--bad);}
   .pnames button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
   .billedit{background:var(--warn-bg);border-radius:8px;padding:4px 8px;margin-top:4px;} .tcmts button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+  .dnmonth{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px;} .dnmonth button{width:40px;height:40px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:20px;color:var(--ink);}
+  .dncal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:12px;} .dncal i{font-style:normal;text-align:center;font-size:11px;color:var(--ink-soft);}
+  .dncal button{min-height:46px;padding:3px 1px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:1px;overflow:hidden;}
+  .dncal button b{font-size:13px;} .dncal button small{font-size:9px;color:var(--ok);white-space:nowrap;} .dncal button.has{background:var(--ok-bg);} .dncal button.on{outline:2px solid var(--brand);} .dncal button.fut{opacity:.45;}
+  .dntab{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;} .dntab td,.dntab th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;} .dntab td:first-child,.dntab th:first-child{text-align:left;}
+  .dntab tr.sub td{color:var(--ink-soft);} .dntab tr.tot td{font-weight:700;border-bottom:none;} .dnwide{overflow-x:auto;margin-bottom:6px;} .dntab.wide{font-size:12px;white-space:nowrap;} .dntab.wide tbody tr{cursor:pointer;}
+  .dncard{margin-bottom:10px;} .dntab .dnface{font-size:13px;padding:1px 8px;min-width:0;}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -5376,6 +5383,7 @@ function renderDayPanel(){
     html += '<div class="psrow"><span class="warnline nudge">Not counted yet</span><b>—</b></div>';
   }
   if(canReadKey(SHIFTCASH_KEY)) html += shiftDayHtml(selectedDate);
+  if(canSeeDenomReport() && denomCountsOn(selectedDate).length) html += '<button class="btn-additem" id="dp_dnrep" style="margin-top:8px;">'+ico("calc")+'Notes & coins · '+denomCountsOn(selectedDate).length+' count'+(denomCountsOn(selectedDate).length!==1?'s':'')+'</button>';
   html += '<button class="btn-additem" id="dp_cash" style="margin-top:12px;">'+(cRec?'Update counter cash':'Record counter cash')+'</button></div>';
 
   // Bank balance for the day, like the counter count.
@@ -5450,6 +5458,7 @@ function renderDayPanel(){
   wireLoanRows(panel);
   var dpb = document.getElementById("dp_bank");
   if(dpb) dpb.addEventListener("click", function(){ openBankCheckForm(selectedDate); });
+  var dpr = document.getElementById("dp_dnrep"); if(dpr) dpr.addEventListener("click", function(){ openDenomReport(selectedDate); });
   var dpc = document.getElementById("dp_cash");
   if(dpc) dpc.addEventListener("click", function(){ openCashDayForm(selectedDate); });
   var dpd = document.getElementById("dp_dish");
@@ -14805,7 +14814,7 @@ function shiftDayHtml(d){
   html += shiftDayStatus(d).map(function(st){
     if(!st.counts.length) return '<div class="psrow"><span><b>'+esc(st.name)+'</b></span><b class="muted" style="font-weight:400;">'+(d<=today?'not counted':'—')+'</b></div>';
     return st.counts.map(function(x){ var c = x.c;
-      return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(st.name)+'</b> · '+esc(c.time)+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
+      return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(st.name)+'</b> · '+esc(shiftSpan(c))+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
         '<br><small class="muted">'+rupee(c.notes||0)+' notes + '+rupee(c.coins||0)+' coins'+(blind?'':' · cash bills '+rupee(x.e.bills)+' · <span class="'+x.cls+'">'+(x.cls==="ok"?'tallies':rupeeSigned(x.diff)+(x.diff<0?' short':' extra'))+'</span>')+'</small></span><b>'+rupee(c.total)+'</b></div>'; }).join("");
   }).join("");
   if(canWriteKey(SHIFTCASH_KEY) && d<=today) html += '<button class="btn-additem" data-shnew="1" style="margin-top:8px;">+ Count a shift</button>';
@@ -14823,6 +14832,12 @@ function shiftExpected(c){
   var bills = cashBillsBetween(c.date, fromHM, c.time);
   return { start:start, fromPrev:!!prev, prev:prev, bills:bills, expected:r2(start + bills) };
 }
+// When a shift began: the last handover that day, else the shift's own start time (Settings → shifts).
+function shiftStartGuess(d, name){
+  var prev = shiftCountsOn(d).pop(); if(prev && prev.time) return prev.time;
+  var sh = shiftList().find(function(x){ return x.name===name; }), t = shiftTimes(sh); return t ? t[0] : "";
+}
+function shiftSpan(c){ return c.from ? c.from+" → "+c.time : c.time; }
 function shiftAt(d, hm){ var t = String(hm||"00:00").split(":"); return parseDate(d).getTime() + ((+t[0]||0)*60 + (+t[1]||0))*60000; }
 function openShiftCount(id, back, dateStr){
   var rec = id ? shiftCash.find(function(x){ return x.id===id; }) : null, today = fmtDate(new Date()), d = rec ? rec.date : (dateStr && dateStr <= today ? dateStr : today), blind = myAccess()==="billing";
@@ -14832,7 +14847,8 @@ function openShiftCount(id, back, dateStr){
     denomHtml("sc_", rec && rec.denoms)+
     '<div class="field two"><div><label>Shift</label><select id="sc_shift">'+shiftList().map(function(sh){ var n = sh.name; return '<option'+((rec ? rec.shift : currentShiftName())===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div>'+
     '<div><label>Counted by · किसने गिना</label><select id="sc_by">'+(people.indexOf(by)<0 ? '<option>'+esc(by)+'</option>' : '')+people.map(function(n){ return '<option'+(n===by?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div></div>'+
-    '<div class="field two"><div><label>Time counted</label><input type="time" id="sc_time" value="'+esc(rec ? rec.time : (d===today ? nowHM() : ""))+'"></div><div></div></div>'+
+    '<div class="field two"><div><label>Shift started at · शिफ़्ट शुरू</label><input type="time" id="sc_from" value="'+esc(rec ? (rec.from||"") : shiftStartGuess(d, currentShiftName()))+'"></div>'+
+    '<div><label>Shift change / counted at · शिफ़्ट बदली</label><input type="time" id="sc_time" value="'+esc(rec ? rec.time : (d===today ? nowHM() : ""))+'"></div></div>'+
     '<div class="field"><label>Handed over to · किसको दिया</label><select id="sc_to"><option value="">— (counter stays with me)</option>'+people.map(function(n){ return '<option'+(rec && rec.handedTo===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div>'+
     '<div class="field"><label>Note (optional)</label><input id="sc_note" value="'+esc(rec && rec.note || "")+'" placeholder="e.g. ₹50 coin roll kept separately"></div>'+
     (!blind ? '<div class="card" id="sc_exp" style="margin-top:8px;"></div>' : '')+
@@ -14853,6 +14869,7 @@ function openShiftCount(id, back, dateStr){
       (total ? '<div class="psrow"><span>Counted − should be</span><b class="'+(Math.abs(diff)<1?'ok':diff<0?'bad':'warnamt')+'">'+(Math.abs(diff)<1?'Tallies':rupeeSigned(diff))+'</b></div>' : '')+
       '<div class="backupnote" style="margin:4px 0 0;">Cash purchases, expenses, parking and udhaar paid back have no time, so they are not split by shift; the day’s closing count checks everything.</div>';
   });
+  sheet.querySelector("#sc_shift").addEventListener("change", function(){ if(!rec){ var f = shiftStartGuess(d, this.value); if(f) sheet.querySelector("#sc_from").value = f; } });
   sheet.querySelector("#sc_time").addEventListener("change", function(){ var v = this.value; if(/^\d\d:\d\d$/.test(v)){ probe.time = v; probe.at = shiftAt(d, v); dn.update(); } });
   sheet.querySelector("#sc_cancel").addEventListener("click", function(){ if(back) back(); else closeForm(); });
   var del = sheet.querySelector("#sc_del"); if(del) del.addEventListener("click", function(){ askConfirm("Delete this shift count?", function(){ shiftCash = shiftCash.filter(function(x){ return x.id!==rec.id; }); saveShiftCash(); renderAll(); if(back) back(); else closeForm(); }, { yes:"Delete", danger:true }); });
@@ -14861,13 +14878,77 @@ function openShiftCount(id, back, dateStr){
     if(!t.total) return tfErr(sheet, "Type how many of each note and coin are in the counter.");
     var tm = sheet.querySelector("#sc_time").value;
     if(!/^\d\d:\d\d$/.test(tm)) return tfErr(sheet, "Type the time the cash was counted.");
+    var fm = sheet.querySelector("#sc_from").value; if(fm && !/^\d\d:\d\d$/.test(fm)) fm = "";
     var r = rec || { id:uid(), date:d };
-    Object.assign(r, { time:tm, at:shiftAt(d, tm), shift:sheet.querySelector("#sc_shift").value, byName:sheet.querySelector("#sc_by").value, handedTo:sheet.querySelector("#sc_to").value, denoms:den, total:t.total, notes:t.notes, coins:t.coins, note:sheet.querySelector("#sc_note").value.trim() });
+    Object.assign(r, { from:fm, time:tm, at:shiftAt(d, tm), shift:sheet.querySelector("#sc_shift").value, byName:sheet.querySelector("#sc_by").value, handedTo:sheet.querySelector("#sc_to").value, denoms:den, total:t.total, notes:t.notes, coins:t.coins, note:sheet.querySelector("#sc_note").value.trim() });
     if(!rec) shiftCash.push(r);
     var cut = addDays(fmtDate(new Date()), -400); shiftCash = shiftCash.filter(function(x){ return x.date >= cut; });
     saveShiftCash(); renderAll(); if(back) back(); else closeForm();
     if(!rec) appCard(shiftDoneHtml(r, t), "ठीक है · OK");   // the end of a shift gets a proper ending (EMO-5)
   });
+}
+// ---------- 🪙 NOTES & COINS REPORT (follows the Calendar) ----------
+// Every count with notes & coins — shift counts (start → shift change, who, handed to) and the day's closing
+// count (with what was left in the counter) — by day on a month calendar, with a table and a PDF.
+function canSeeDenomReport(){ return canReadKey(SHIFTCASH_KEY) && myAccess()!=="billing"; }
+function denomCountsOn(d){
+  var out = shiftCountsOn(d).filter(function(c){ return c.denoms && denomTotals(c.denoms).total; }).map(function(c){
+    return { kind:"shift", label:c.shift||"Shift", time:c.time||"", span:shiftSpan(c), who:c.byName||"", to:c.handedTo||"", denoms:c.denoms, note:c.note||"", id:c.id }; });
+  var cd = cashDays.find(function(x){ return x.date===d; });
+  if(cd && cd.denoms && denomTotals(cd.denoms).total) out.push({ kind:"close", label:"Day closing", time:cd.time||"", span:cd.time||"", who:cd.incharge||"", to:cd.receivedBy||"", denoms:cd.denoms, floatDenoms:cd.floatDenoms||null, note:cd.note||"" });
+  return out;
+}
+function denomTableHtml(d){
+  var t = denomTotals(d);
+  function rows(list){ return list.filter(function(x){ return +d[x.k]>0; }).map(function(x){ return '<tr><td><span class="dnface '+(x.note?'note':'coin')+'">'+x.t+'</span></td><td>× '+d[x.k]+'</td><td>'+rupee(d[x.k]*x.v)+'</td></tr>'; }).join(""); }
+  return '<table class="dntab"><tbody>'+rows(DENOMS.filter(function(x){ return x.note; }))+'<tr class="sub"><td>Notes ('+t.nNotes+')</td><td></td><td>'+rupee(t.notes)+'</td></tr>'+
+    rows(DENOMS.filter(function(x){ return !x.note; }))+'<tr class="sub"><td>Coins ('+t.nCoins+')</td><td></td><td>'+rupee(t.coins)+'</td></tr>'+
+    '<tr class="tot"><td>Total</td><td></td><td>'+rupee(t.total)+'</td></tr></tbody></table>';
+}
+function openDenomReport(day){
+  day = day || fmtDate(new Date());
+  var sheet = document.getElementById("sheet");
+  function draw(){
+    var ym = day.slice(0,7), y = +ym.slice(0,4), m = +ym.slice(5,7)-1, first = new Date(y, m, 1).getDay(), dim = new Date(y, m+1, 0).getDate(), today = fmtDate(new Date());
+    var days = []; for(var i=1;i<=dim;i++) days.push(ym+"-"+("0"+i).slice(-2));
+    var html = '<h2 class="serif">'+icoT("calc")+'Notes & coins · नोट-सिक्के</h2>';
+    html += '<div class="dnmonth"><button id="dr_prev" aria-label="Previous month">‹</button><b>'+new Date(y, m, 1).toLocaleDateString("en-IN",{month:"long",year:"numeric"})+'</b><button id="dr_next" aria-label="Next month">›</button></div>';
+    html += '<div class="dncal">'+["S","M","T","W","T","F","S"].map(function(x){ return '<i>'+x+'</i>'; }).join("")+Array(first+1).join('<span></span>')+
+      days.map(function(d){ var cs = denomCountsOn(d), last = cs[cs.length-1];
+        return '<button data-drday="'+d+'" class="'+(d===day?'on ':'')+(cs.length?'has':'')+(d>today?' fut':'')+'"><b>'+(+d.slice(8))+'</b>'+(cs.length ? '<small>'+rupee(denomTotals(last.denoms).total).replace(/\.00$/,"")+'</small>' : '')+'</button>'; }).join("")+'</div>';
+    var list = denomCountsOn(day);
+    html += '<div class="dgroup">'+esc(parseDate(day).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}))+'</div>';
+    if(!list.length) html += '<div class="empty">No notes & coins counted this day.</div>';
+    html += list.map(function(c){
+      return '<div class="card dncard"><div class="psrow"><span><b>'+esc(c.label)+'</b>'+(c.span ? ' · '+esc(c.span) : '')+'<br><small class="muted">'+(c.kind==="close" ? 'Incharge ' : 'Counted by ')+esc(c.who||"—")+(c.to ? ' → '+esc(c.to) : '')+(c.note ? ' · '+esc(c.note) : '')+'</small></span><b>'+rupee(denomTotals(c.denoms).total)+'</b></div>'+
+        denomTableHtml(c.denoms)+(c.floatDenoms ? '<div class="muted" style="font-size:12px;margin-top:6px;">Left in counter: '+esc(denomText(c.floatDenoms))+' = '+rupee(denomTotals(c.floatDenoms).total)+'</div>' : '')+'</div>'; }).join("");
+    var monthRows = []; days.forEach(function(d){ denomCountsOn(d).forEach(function(c){ monthRows.push({ d:d, c:c }); }); });
+    html += '<div class="dgroup">Whole month · '+monthRows.length+' count'+(monthRows.length!==1?'s':'')+'</div>';
+    if(monthRows.length) html += '<div class="dnwide"><table class="dntab wide"><thead><tr><th>Date</th><th>Count</th><th>Time</th>'+DENOMS.map(function(x){ return '<th>'+x.t+(x.note?'':'c')+'</th>'; }).join("")+'<th>Total</th></tr></thead><tbody>'+
+      monthRows.map(function(r){ return '<tr data-drday="'+r.d+'"><td>'+(+r.d.slice(8))+'</td><td>'+esc(r.c.label)+'</td><td>'+esc(r.c.span||"")+'</td>'+DENOMS.map(function(x){ return '<td>'+(+r.c.denoms[x.k]||"")+'</td>'; }).join("")+'<td>'+rupee(denomTotals(r.c.denoms).total)+'</td></tr>'; }).join("")+'</tbody></table></div>'+
+      '<div class="muted" style="font-size:12px;">c = coin. Tap a row or a day to see it.</div>';
+    html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="dr_close">Close</button>'+(monthRows.length ? '<button class="btn-save" id="dr_pdf">'+ico("pdf")+'Month PDF</button>' : '')+'</div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-drday]"), function(b){ b.addEventListener("click", function(){ day = b.getAttribute("data-drday"); draw(); }); });
+    function shiftMonth(k){ var dt = new Date(y, m+k, 1); day = fmtDate(dt); draw(); }
+    sheet.querySelector("#dr_prev").addEventListener("click", function(){ shiftMonth(-1); });
+    sheet.querySelector("#dr_next").addEventListener("click", function(){ shiftMonth(1); });
+    sheet.querySelector("#dr_close").addEventListener("click", closeForm);
+    var pb = sheet.querySelector("#dr_pdf"); if(pb) pb.addEventListener("click", function(){
+      var btn = this, lbl = btn.innerHTML; btn.disabled = true; btn.textContent = "Creating…";
+      ensurePdfLib().then(function(){
+        var doc = new window.jspdf.jsPDF({ unit:"pt", format:"a4", orientation:"landscape" });
+        doc.setFont("helvetica","bold"); doc.setFontSize(14); doc.text(pdfClean((OUTLET.name||"Cafe")+" - Counter notes & coins - "+new Date(y, m, 1).toLocaleDateString("en-IN",{month:"long",year:"numeric"})), 40, 40);
+        doc.autoTable({ startY:56, margin:{ left:40, right:40 }, theme:"grid", styles:{ fontSize:8, cellPadding:3 }, headStyles:{ fillColor:[31,107,92] },
+          head:[["Date","Count","Time","By -> to"].concat(DENOMS.map(function(x){ return pdfClean(x.t)+(x.note?"":" coin"); })).concat(["Notes","Coins","Total"])],
+          body: monthRows.map(function(r){ var t = denomTotals(r.c.denoms); return [pdfDate(r.d), pdfClean(r.c.label), pdfClean(r.c.span||""), pdfClean((r.c.who||"")+(r.c.to?" -> "+r.c.to:""))]
+            .concat(DENOMS.map(function(x){ return +r.c.denoms[x.k] ? String(r.c.denoms[x.k]) : ""; })).concat([pdfMoneyP(t.notes), pdfMoneyP(t.coins), pdfMoneyP(t.total)]); }) });
+        pdfFooter(doc, (OUTLET.name||"")+" - notes & coins");
+        sharePdf(doc, pdfClean((OUTLET.name||"Cafe").replace(/\s+/g,"_"))+"_Notes_Coins_"+ym+".pdf");
+      }).catch(function(){ appAlert("PDF needs internet the first time. Try again when online."); }).then(function(){ btn.disabled = false; btn.innerHTML = lbl; });
+    });
+  }
+  draw();
 }
 // The shift counts of a day, for the Cash screen.
 function shiftCountsCard(d){
@@ -14875,12 +14956,14 @@ function shiftCountsCard(d){
   var html = '<div class="card" style="margin-bottom:16px;"><h3>'+icoT("calc")+'Shift counts <span class="muted">· '+esc(fmtD(d))+'</span></h3>';
   if(!list.length) html += '<div class="backupnote" style="margin:0 0 8px;">No shift counted yet. Count the counter at the end of each shift.</div>';
   html += list.map(function(c){ var e = shiftExpected(c), diff = r2((+c.total||0) - e.expected);
-    return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(c.shift)+'</b> · '+esc(c.time)+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
+    return '<div class="psrow" data-shc="'+esc(c.id)+'" style="cursor:pointer;align-items:flex-start;"><span><b>'+esc(c.shift)+'</b> · '+esc(shiftSpan(c))+' · '+esc(c.byName||"")+(c.handedTo?' → '+esc(c.handedTo):'')+
       '<br><small class="muted">'+rupee(c.notes||0)+' notes + '+rupee(c.coins||0)+' coins'+(blind?'':' · cash bills '+rupee(e.bills)+' · '+(Math.abs(diff)<1?'<span class="ok">tallies</span>':'<span class="'+(diff<0?'bad':'warnamt')+'">'+rupeeSigned(diff)+'</span>'))+'</small></span><b>'+rupee(c.total)+'</b></div>'; }).join("");
+  if(canSeeDenomReport()) html += '<button class="btn-additem" data-dnrep="'+esc(d)+'" style="margin-top:8px;">'+ico("calc")+'Notes & coins report · नोट-सिक्के रिपोर्ट</button>';
   if(canWriteKey(SHIFTCASH_KEY)) html += '<button class="btn-additem" data-shnew="1" data-shdate="'+esc(d)+'" style="margin-top:8px;">+ Count cash for '+(d===fmtDate(new Date())?'this shift':'a shift')+' · गल्ला गिनें</button>';
   return html+'</div>';
 }
 function wireShiftCounts(el, back, dateStr){
+  Array.prototype.forEach.call(el.querySelectorAll("[data-dnrep]"), function(b){ b.addEventListener("click", function(){ openDenomReport(b.getAttribute("data-dnrep")); }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-shc]"), function(b){ b.addEventListener("click", function(){ openShiftCount(b.getAttribute("data-shc"), back); }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-shnew]"), function(b){ b.addEventListener("click", function(){ openShiftCount(null, back, b.getAttribute("data-shdate") || dateStr); }); });
 }
@@ -18243,6 +18326,7 @@ function openCashDayForm(dateStr){
   html += '<div class="field"><label>Handed over to (partner incharge)</label><select id="cd_received"><option value="">Nobody - all left in counter</option>'+
           PARTNERS.map(function(n){ return '<option value="'+esc(n)+'" '+(rec&&rec.receivedBy===n?"selected":"")+'>'+esc(n)+'</option>'; }).join("")+
           activeStaff().map(function(st){ return '<option value="'+esc(st.name)+'" '+(rec&&rec.receivedBy===st.name?"selected":"")+'>'+esc(st.name)+'</option>'; }).join("")+'</select></div>';
+  html += '<div class="field"><label>Time counted · गिनने का समय</label><input type="time" id="cd_time" value="'+esc(rec && rec.time ? rec.time : (dateStr===fmtDate(new Date()) ? nowHM() : ""))+'"></div>';
   html += '<div class="field"><label>Note (optional)</label><input type="text" id="cd_note" placeholder="e.g. ₹200 short, checking with evening staff" value="'+esc(rec?rec.note:"")+'"></div>';
   html += '<div class="field"><label>Override opening cash (optional)</label><input type="number" inputmode="decimal" id="cd_opening" placeholder="Leave blank to carry forward" value="'+(rec&&rec.opening!==null&&rec.opening!==undefined?rec.opening:"")+'"></div>';
 
@@ -18333,6 +18417,7 @@ function openCashDayForm(dateStr){
     var newRec = { id: rec?rec.id:uid(), date:dateStr, counted:counted, floatLeft:floatLeft, incharge:incharge,
                    receivedBy: receivedBy,
                    note: document.getElementById("cd_note").value.trim(),
+                   time: /^\d\d:\d\d$/.test(document.getElementById("cd_time").value) ? document.getElementById("cd_time").value : (rec && rec.time) || "",
                    opening: ov===""?null:parseFloat(ov) };
     if(cdDenTouched){ var dd = cdDen.read(), dt = denomTotals(dd);
       if(dt.total && Math.abs(dt.total - counted) >= 1){ return showFieldErr(errEl, "The notes and coins add up to "+rupee(dt.total)+" but the cash counted says "+rupee(counted)+". Fix one of them.", "cd_counted"); }

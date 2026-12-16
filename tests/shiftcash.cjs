@@ -20,7 +20,11 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(JSON.stringify(await E(p, `[shiftTimes({time:'8am - 4pm'}), shiftTimes({time:'4pm - 12am'}), shiftTimes({time:'7:30am-3:30pm'})]`))==='[["08:00","16:00"],["16:00","24:00"],["07:30","15:30"]]', 'shift times read from "8am - 4pm" etc.');
   // Shift count from the Counter
   await p.click('#ct_shiftcash'); await p.waitForSelector('#sc_save');
-  await p.selectOption('#sc_shift', 'Morning'); await p.selectOption('#sc_by', 'Ravi'); await p.selectOption('#sc_to', 'Sonu');
+  await p.selectOption('#sc_shift', 'Evening'); await p.waitForTimeout(50);
+  assert(await p.inputValue('#sc_from')==='16:00', 'shift start time filled from the shift (Evening 4pm → 16:00)');
+  await p.selectOption('#sc_shift', 'Morning'); await p.waitForTimeout(50);
+  assert(await p.inputValue('#sc_from')==='08:00' && /\d\d:\d\d/.test(await p.inputValue('#sc_time')), 'Morning starts 08:00; shift change time = now');
+  await p.selectOption('#sc_by', 'Ravi'); await p.selectOption('#sc_to', 'Sonu');
   await p.click('#sc_save'); await p.waitForTimeout(100);
   assert(/how many of each note and coin/.test(await p.textContent('.err')), 'an empty count is not saved');
   for (const [k, n] of [['n500','2'],['n100','4'],['c10','8'],['c5','4']]) { await p.fill('[data-dn="sc_'+k+'"]', n); }
@@ -30,6 +34,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/Opening cash\s*₹1,000/.test(box) && /Cash bills since opening\s*₹500/.test(box) && /Should be about\s*₹1,500/.test(box) && /Tallies/.test(box), 'should be: opening ₹1,000 + cash bills ₹500 (UPI not counted) = ₹1,500 → tallies');
   await p.screenshot({ path: process.env.S+'/shiftcash_form.png' });
   await p.click('#sc_save'); await p.waitForTimeout(150); await p.click('#dlgBtns button').catch(()=>{});
+  assert(await E(p, `shiftCash[0].from`)==='08:00', 'shift start time saved');
   const rec = await E(p, `JSON.stringify(shiftCash.map(function(c){ return [c.shift, c.byName, c.handedTo, c.total, c.notes, c.coins, c.denoms.n500, c.denoms.c5]; }))`);
   assert(rec==='[["Morning","Ravi","Sonu",1500,1400,100,2,4]]', 'saved: Morning, Ravi → Sonu, ₹1,500 = ₹1,400 notes + ₹100 coins, each denomination kept: '+rec);
   // Evening: starts from the morning handover; a later cash bill
@@ -42,7 +47,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   // Cash screen lists the shift counts
   await E(p, `showView('records'); switchRecordsSub('cash'); renderAll();`); await p.waitForTimeout(150);
   const cv = (await p.textContent('#cashView')).replace(/\s+/g,' ');
-  assert(/Shift counts/.test(cv) && /Morning · \d\d:\d\d · Ravi → Sonu/.test(cv) && /₹1,400 notes \+ ₹100 coins/.test(cv) && /tallies/.test(cv), 'Cash screen: Morning count by Ravi → Sonu, notes + coins, tallies');
+  assert(/Shift counts/.test(cv) && /Morning · 08:00 → \d\d:\d\d · Ravi → Sonu/.test(cv) && /₹1,400 notes \+ ₹100 coins/.test(cv) && /tallies/.test(cv), 'Cash screen: Morning count by Ravi → Sonu, notes + coins, tallies');
   await p.screenshot({ path: process.env.S+'/shiftcash_view.png' });
   // Day's closing count: fill from the last shift count
   await E(p, `openCashDayForm(fmtDate(new Date()))`); await p.waitForSelector('#cd_fromshift');
@@ -50,6 +55,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(await p.inputValue('#cd_counted')==='1500' && await p.inputValue('[data-dn="cdn_n500"]')==='2', 'closing count filled from the shift count (₹1,500, 2 × ₹500)');
   await p.fill('[data-dn="cdn_c1"]', '3'); await p.waitForTimeout(50);
   assert(await p.inputValue('#cd_counted')==='1503', 'adding 3 × ₹1 coins updates the cash counted to ₹1,503');
+  assert(/^\d\d:\d\d$/.test(await p.inputValue('#cd_time')), 'closing count asks the time (now by default)');
   await p.fill('#cd_counted', '1600'); await p.selectOption('#cd_incharge', 'Ravi'); await p.fill('#cd_float', '1600');
   await p.click('#cd_save'); await p.waitForTimeout(100);
   assert(/add up to ₹1,503 but the cash counted says ₹1,600/.test(await p.textContent('#cd_err')), 'notes & coins must match the cash counted');
@@ -94,5 +100,23 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(ye==='[["23:30",800]]', 'yesterday Evening saved for that date at 23:30 (₹800): '+ye);
   await E(p, `openCalendarOn(addDays(fmtDate(new Date()), -1))`); await p.waitForTimeout(150);
   assert((await p.$$eval('.daycell[data-date="'+Y+'"] .shb i', a => a.map(x => x.textContent))).join('')==='ME', 'both shifts now show on yesterday');
+  assert(/^\d\d:\d\d$/.test(await E(p, `cashDayFor(fmtDate(new Date())).time`)), 'closing count time saved');
+  // Notes & coins report, from the calendar day
+  await E(p, `openCalendarOn(fmtDate(new Date()))`); await p.waitForTimeout(150);
+  assert(/Notes & coins · 2 counts/.test(await p.textContent('#dp_dnrep')), 'calendar day: Notes & coins · 2 counts (shift + closing)');
+  if(await p.$('#dlgBg.on')) await p.click('#dlgBtns button'); await p.waitForTimeout(100);
+  await p.click('#dp_dnrep'); await p.waitForTimeout(150);
+  const T2 = await E(p, 'fmtDate(new Date())');
+  assert(await p.$('.dncal [data-drday="'+T2+'"].on.has'), 'report calendar opens on that day (marked as counted)');
+  const cards = await p.$$eval('.dncard', a => a.map(x => x.textContent.replace(/\s+/g,'')));
+  assert(cards.length===2 && /Morning·08:00→\d\d:\d\d/.test(cards[0]) && /Ravi→Sonu/.test(cards[0]) && /₹500×2₹1,000/.test(cards[0]) && /₹10×8₹80/.test(cards[0]) && /Coins\(12\)₹100/.test(cards[0]), 'shift count with time span, who, and each note / coin: '+cards[0]);
+  assert(/Dayclosing/.test(cards[1]) && /Leftincounter:₹500×1/.test(cards[1]), 'closing count with what was left in the counter');
+  const wantRows = Y.slice(0,7)===T2.slice(0,7) ? 4 : 2;
+  assert(await p.$$eval('.dntab.wide tbody tr', a => a.length)===wantRows, 'whole month table: every count of the month ('+wantRows+')');
+  if(Y.slice(0,7)!==T2.slice(0,7)) await p.click('#dr_prev'), await p.waitForTimeout(100);
+  await p.click('.dncal [data-drday="'+Y+'"]'); await p.waitForTimeout(100);
+  assert((await p.$$eval('.dncard', a => a.length))===2, 'tap yesterday: its 2 shift counts');
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout:20000 }).catch(()=>null), p.click('#dr_pdf')]);
+  assert(dl && /Notes_Coins_\d{4}-\d\d\.pdf$/.test(dl.suggestedFilename()), 'month PDF: '+(dl && dl.suggestedFilename()));
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
