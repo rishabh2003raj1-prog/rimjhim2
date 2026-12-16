@@ -161,6 +161,7 @@
   .udrow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel);} .udtop{display:flex;gap:10px;align-items:flex-start;}
   .udbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;} .udbtns button{flex:1 1 auto;padding:8px 10px;font-size:13px;}
   .billby{color:var(--ink-soft);} div.billby{font-size:12.5px;}
+  .roneoff{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:12.5px;color:var(--ink-soft);} .roneoff button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 10px;font:inherit;font-size:12.5px;color:var(--ink);}
   .rolocked{opacity:.55;cursor:not-allowed;}
   .ccats button.on{background:var(--ink);color:var(--panel);border-color:var(--ink);}
   .cgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:84px;}
@@ -14899,9 +14900,19 @@ function openTicketFor(table){ return liveOrders.find(function(t){ return t.type
 // ⚡ Rush hour (per phone): no order types, tables or kitchen steps — tap items, then Pay now (token)
 // or Pay later (an open token billed when the customer finishes). Open tokens are kept with live
 // orders (type "tab") so every phone sees them, but they never show in the kitchen.
-var RUSH_KEY = "rush_mode_v1";
-function rushOn(){ try{ return localStorage.getItem(RUSH_KEY)==="1"; }catch(e){ return false; } }
-function setRush(on){ try{ localStorage.setItem(RUSH_KEY, on ? "1" : "0"); }catch(e){} }
+// Billing style of the outlet — set once in Counter → ⚙️ Settings → Billing style, never switched while billing:
+//   "cafe"        self service: token billing (rush hour) is how the Counter works — tap items, Pay now or Pay later.
+//   "restaurant"  waiters serve tables (indoor / outdoor); a table can hold several bills at the same time.
+//   ""            not chosen yet: the standard Counter, as before.
+function serviceStyle(){ var st = settings.serviceStyle; return st==="cafe" || st==="restaurant" ? st : ""; }
+var counterOneOff = null;   // cafe: this one bill is a delivery / Zomato / Swiggy order; the Counter goes back to tokens after it
+function rushOn(){ return serviceStyle()==="cafe" && !counterOneOff; }
+function setRush(on){ settings.serviceStyle = on ? "cafe" : ""; saveSettings(); }   // for older code paths; screens set it in Settings only
+function multiBillOn(){ var st = serviceStyle(); return st==="restaurant" ? settings.multiBill!==false : st==="" && settings.multiBill===true; }
+// Open dine-in bills on a table (several when the table holds more than one bill), oldest first.
+function ticketsFor(table){ return liveOrders.filter(function(t){ return t.type==="dine" && t.table===table && !t.paid && t.status!=="cancelled"; }).sort(function(a,b){ return ((+a.bill||1)-(+b.bill||1)) || ((a.at||0)-(b.at||0)); }); }
+function nextBillNoFor(table){ return 1 + ticketsFor(table).reduce(function(m,t){ return Math.max(m, +t.bill||1); }, 0); }
+var counterTableBill = null;   // restaurant: the bill on the chosen table to add to (a live order id), or "new"
 // One token sequence per day for both Pay now and Pay later.
 function nextRushToken(){
   var d = fmtDate(new Date()), m = 0;
@@ -14941,7 +14952,10 @@ function rushBarHtml(){
   var tabs = openTabs(), held = counterTicket ? liveOrders.find(function(x){ return x.id===counterTicket; }) : null;
   // One line once the day's rushing has started; the how-to stays one tap away (OPS-6).
   var html = '<details class="rushbar"'+(rushHelpOpen() ? ' open' : '')+'><summary><b>'+ico("bolt")+'Rush hour · भीड़ का समय</b><small>How it works</small></summary><span>Tap items → Pay now, or Pay later for customers who pay after eating. No tables or kitchen steps.</span></details>'+
-    '<div class="rtype"><button data-rtype="dine" class="'+(rushType()==="dine"?'on':'')+'">'+ico("dine")+'Dine-in · यहीं खाना</button><button data-rtype="take" class="'+(rushType()==="take"?'on':'')+'">'+ico("cup")+'Takeaway · पैक</button></div>';
+    '<div class="rtype"><button data-rtype="dine" class="'+(rushType()==="dine"?'on':'')+'">'+ico("dine")+'Dine-in · यहीं खाना</button><button data-rtype="take" class="'+(rushType()==="take"?'on':'')+'">'+ico("cup")+'Takeaway · पैक</button></div>'+
+    // Not a token? This one bill as a delivery or a Zomato / Swiggy order; the Counter comes back to tokens after it.
+    '<div class="roneoff"><span>Other order:</span><button data-oneoff="delivery">'+ico("scooter")+'Delivery</button>'+
+      ["zomato","swiggy"].filter(function(k){ return platformCfg(k).enabled; }).map(function(k){ return '<button data-oneoff="'+k+'" class="'+k+'">'+CHANNELS[k].i+' '+CHANNELS[k].t+'</button>'; }).join("")+'</div>';
   if(tabs.length) html += '<div class="tabchips">'+tabs.map(function(t){ var m = ticketMins(t);
     return '<button data-tab="'+esc(t.id)+'" class="'+(held && held.id===t.id?'on':'')+(m>=45?' old':'')+'"><b>Token '+t.no+'</b>'+(t.label?'<small class="notr">'+esc(t.label)+'</small>':'')+'<span>'+rupee(tabTotal(t))+'</span><small>'+m+' min</small></button>'; }).join("")+'</div>';
   return html;
@@ -14966,7 +14980,7 @@ function nextTicketNo(){ var d = fmtDate(new Date()); return 1 + liveOrders.filt
 function ticketLabel(t){
   if(t.type==="tab") return "🎫 Token "+t.no+(t.label?" · "+t.label:"");
   var c = CHANNELS[t.type] || { t:t.type, i:"" };
-  return c.i+" "+(t.type==="dine" ? t.table : isPlatform(t.type) ? c.t+" #"+t.pid : t.type==="delivery" ? "Delivery · "+(t.cname||"") : "Takeaway"+(t.cname?" · "+t.cname:""));
+  return c.i+" "+(t.type==="dine" ? t.table+((t.bill && (+t.bill>1 || ticketsFor(t.table).length>1)) ? " · Bill "+t.bill : "") : isPlatform(t.type) ? c.t+" #"+t.pid : t.type==="delivery" ? "Delivery · "+(t.cname||"") : "Takeaway"+(t.cname?" · "+t.cname:""));
 }
 function ticketTarget(t){ var m = 0; (t.items||[]).forEach(function(i){ var mm = menuById(i.menuId); if(mm && +mm.prepTime>m) m = +mm.prepTime; }); if(isPlatform(t.type)) m = Math.max(m, platformCfg(t.type).prep); return m || 15; }
 function ticketMins(t){ return Math.max(0, Math.round((Date.now() - (t.at||Date.now()))/60000)); }
@@ -15041,7 +15055,12 @@ function openTablesEditor(back){
 function counterBarLabel(){
   if(rushOn()) return "Pay now";   // short, so it fits next to Pay later on one line
   if(counterTicket) return "Bill ➜";
-  if(counterType==="dine") return counterTable ? (openTicketFor(counterTable) ? "Add to "+counterTable+" ➜" : "Send to kitchen ➜") : "Pick a table ↑";
+  if(counterType==="dine"){
+    if(!counterTable) return "Pick a table ↑";
+    if(multiBillOn()){ var cb = counterTableBill && counterTableBill!=="new" ? liveOrders.find(function(x){ return x.id===counterTableBill && !x.paid && x.status!=="cancelled"; }) : null;
+      return cb ? "Add to "+tkPlain(cb)+" ➜" : (ticketsFor(counterTable).length ? "New bill · "+counterTable+" ➜" : "Send to kitchen ➜"); }
+    return openTicketFor(counterTable) ? "Add to "+counterTable+" ➜" : "Send to kitchen ➜";
+  }
   if(counterType==="delivery") return "Details ➜";
   if(isPlatform(counterType)) return "Enter "+CHANNELS[counterType].t+" order ➜";
   return "Bill ➜";
@@ -15053,10 +15072,11 @@ function counterTypeHtml(){
     if(counterTicket){ var tk0 = liveOrders.find(function(x){ return x.id===counterTicket; }); if(tk0) rb += '<div class="ctbilling"><span>'+ico("receipt")+esc(tkPlain(tk0))+'<small>Add items, then Pay now — or save the token again.</small></span><button id="ct_tabcx">'+ico("xcircle")+'Cancel token</button><button id="ct_unbill">✕ Stop</button></div>'; }
     return rb;
   }
+  var oneoffBar = (serviceStyle()==="cafe" && counterOneOff) ? '<div class="ctbilling"><span>'+ico("receipt")+'This bill: <b>'+esc((CHANNELS[counterOneOff]||{}).t||counterOneOff)+'</b><small>Then the Counter goes back to tokens.</small></span><a href="#" id="ct_backtok">← Back to tokens</a></div>' : '';
   // An order billed, paid or cancelled on another phone must not keep this Counter stuck.
   if(counterTicket){ var held = liveOrders.find(function(x){ return x.id===counterTicket; }); if(!held || held.paid || held.status==="done" || held.status==="cancelled") releaseCounterTicket(); }
   if(isPlatform(counterType) && !platformCfg(counterType).enabled && !counterTicket) setCounterType("take");
-  var html = '<div class="ctype">'+Object.keys(CHANNELS).filter(function(k){ return !CHANNELS[k].platform; }).map(function(k){
+  var html = oneoffBar + '<div class="ctype">'+Object.keys(CHANNELS).filter(function(k){ return !CHANNELS[k].platform; }).map(function(k){
     var c = CHANNELS[k]; return '<button data-ctype="'+k+'" class="'+k+(counterType===k || (k==="take" && isPlatform(counterType))?" on":"")+'"><span>'+(c.li ? lineIcon(c.li) : c.i)+'</span>'+c.t+'</button>'; }).join("")+'</div>';
   var plats = ["zomato","swiggy"].filter(function(k){ return platformCfg(k).enabled; });
   if(counterSrc==="customer" && !takeSrcOn("customer")) counterSrc = "walk";
@@ -15070,13 +15090,13 @@ function counterTypeHtml(){
       html += '<div class="field two tcust"><div><input id="ct_cname" placeholder="Customer name · नाम" value="'+esc(counterMeta.cname||"")+'" autocomplete="off"></div><div><input id="ct_cphone" inputmode="tel" placeholder="Phone (optional)" value="'+esc(counterMeta.phone||"")+'" autocomplete="off"></div></div>';
   }
   if(counterType==="dine" && !counterTicket){
-    html += '<div class="ctables">'+cafeTables().map(function(tb){ var o = openTicketFor(tb);
+    html += '<div class="ctables">'+cafeTables().map(function(tb){ var o = openTicketFor(tb), all = ticketsFor(tb);
       var z = tableZone(tb);
       return '<button data-table="'+esc(tb)+'" class="tbl '+z+(counterTable===tb?" on":"")+(o?" busy":"")+'" title="'+esc(tb)+'">'+
         '<span class="tpic">'+TABLE_SVG[z]+'<b>'+esc(tableNo(tb))+'</b></span>'+
         '<span class="tzone">'+(z==="out"?"बाहर · Outdoor":"अंदर · Indoor")+'</span>'+
         '<span class="tbname">'+esc(tb)+'</span>'+
-        (o?'<i class="tbusy">'+rupee((o.items||[]).reduce(function(a,i){ return a+i.qty*i.price; },0))+'</i>':'<i>खाली · free</i>')+'</button>'; }).join("")+
+        (o?'<i class="tbusy">'+(all.length>1 ? all.length+' bills · ' : '')+rupee(all.reduce(function(a,t){ return a+(t.items||[]).reduce(function(x,i){ return x+i.qty*i.price; },0); },0))+'</i>':'<i>खाली · free</i>')+'</button>'; }).join("")+
       (canEditTables() ? '<button id="ct_tables" class="tbedit">'+lineIcon("edit")+'<i>Edit</i></button>' : '')+'</div>';
   }
   if(counterTicket){ var tk = liveOrders.find(function(x){ return x.id===counterTicket; }); if(tk) html += '<div class="ctbilling"><span>'+ico("receipt")+'Billing <b>'+esc(tkPlain(tk))+'</b><small>The order stays in Live orders.</small></span><button id="ct_unbill">✕ Stop</button></div>'; }
@@ -15089,11 +15109,17 @@ function wireCounterType(el){
   var cn = el.querySelector("#ct_cname"); if(cn) cn.addEventListener("input", function(){ counterMeta.cname = cn.value.trim(); saveCounterDraft(); });
   var cp = el.querySelector("#ct_cphone"); if(cp) cp.addEventListener("input", function(){ counterMeta.phone = cp.value.replace(/[^\d+]/g,""); saveCounterDraft(); });
   wirePhoneFill(cp, cn, null);
-  Array.prototype.forEach.call(el.querySelectorAll("[data-table]"), function(b){ b.addEventListener("click", function(){ var tb = b.getAttribute("data-table"); counterTable = counterTable===tb ? null : tb; renderCounter(); }); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-table]"), function(b){ b.addEventListener("click", function(){ var tb = b.getAttribute("data-table");
+    if(counterTable===tb){ counterTable = null; counterTableBill = null; renderCounter(); return; }
+    counterTable = tb; counterTableBill = null;
+    if(multiBillOn() && ticketsFor(tb).length) chooseTableBill(tb); else renderCounter(); }); });
   var te = el.querySelector("#ct_tables"); if(te) te.addEventListener("click", function(){ openTablesEditor(null); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-rtype]"), function(b){ b.addEventListener("click", function(){ setRushType(b.getAttribute("data-rtype")); var hk = heldTab(); if(hk){ hk.eat = rushType(); saveLive(); } renderCounter(); }); });
   var rbs = el.querySelector("details.rushbar summary"); if(rbs) rbs.addEventListener("click", function(){ var d = rbs.parentNode; rushHelp = !d.open; });
   var tcx = el.querySelector("#ct_tabcx"); if(tcx) tcx.addEventListener("click", function(ev){ ev.preventDefault(); cancelTab(heldTab()); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-oneoff]"), function(b){ b.addEventListener("click", function(){ var k = b.getAttribute("data-oneoff");
+    releaseCounterTicket(); counterOneOff = k; setCounterType(k); renderCounter(); }); });
+  var btk = el.querySelector("#ct_backtok"); if(btk) btk.addEventListener("click", function(ev){ ev.preventDefault(); counterOneOff = null; releaseCounterTicket(); setCounterType("take"); renderCounter(); });
   var ub = el.querySelector("#ct_unbill"); if(ub) ub.addEventListener("click", function(ev){ ev.preventDefault(); releaseCounterTicket(); counterTable = null; renderCounter(); });
 }
 // What "Bill / Send" does for the chosen order type.
@@ -15103,12 +15129,17 @@ function counterGo(){
   if(counterType==="dine"){
     if(!counterTable){ openTablePicker(); return; }
     var lines = orderLines(), items = lines.map(function(l){ return { menuId:l.m.id, name:l.m.name, qty:l.qty, price:unitPrice(l.m, "dine") }; });
-    var open = openTicketFor(counterTable);
+    var open = openTicketFor(counterTable), newBill = null;
+    if(multiBillOn()){
+      open = counterTableBill && counterTableBill!=="new" ? liveOrders.find(function(x){ return x.id===counterTableBill && x.table===counterTable && !x.paid && x.status!=="cancelled"; }) : null;
+      if(!open && ticketsFor(counterTable).length && counterTableBill!=="new"){ chooseTableBill(counterTable); return; }
+      if(!open) newBill = nextBillNoFor(counterTable);
+    }
     if(open){ var rnd = 1 + (open.items||[]).reduce(function(a,i){ return Math.max(a, i.round||1); },1);
       // Remember where the table was (e.g. served), so cancelling just this round can put it back.
       open.prevStatus = open.status; items.forEach(function(i){ i.round = rnd; open.items.push(i); }); open.status = "cooking"; open.at = Date.now(); tLog(open, "added"); saveLive(); }
-    else createTicket({ type:"dine", table:counterTable, items:items.map(function(i){ i.round = 1; return i; }) });
-    var tb = counterTable; counterOrder = {}; counterDisc = null; counterTable = null; clearCounterDraft();
+    else createTicket(Object.assign({ type:"dine", table:counterTable, items:items.map(function(i){ i.round = 1; return i; }) }, newBill ? { bill:newBill } : {}));
+    var tb = counterTable + (newBill && newBill>1 ? " · Bill "+newBill : ""); counterOrder = {}; counterDisc = null; counterTable = null; counterTableBill = null; clearCounterDraft();
     sayHindi("ऑर्डर रसोई में भेज दिया"); rjToast("Sent to kitchen", { sub:tb }); redrawSoon(); return;
   }
   if(counterType==="delivery"){ openDeliveryDetails(); return; }
@@ -15134,7 +15165,7 @@ function openDeliveryDetails(){
     var lines = orderLines(), sub = orderTotal(), disc = discountAmt(sub);
     createTicket({ type:"delivery", cod:true, cname:m.cname, phone:m.phone, address:m.address, charge:m.charge, amount: sub - disc + m.charge,
       items: lines.map(function(l){ return { menuId:l.m.id, name:l.m.name, qty:l.qty, price:unitPrice(l.m) }; }), discount:disc, discountLabel: disc ? counterDisc.label : "" });
-    counterOrder = {}; counterDisc = null; counterMeta = {}; clearCounterDraft(); closeForm(); sayHindi("ऑर्डर रसोई में भेज दिया");
+    counterOrder = {}; counterDisc = null; counterMeta = {}; counterOneOff = null; clearCounterDraft(); closeForm(); sayHindi("ऑर्डर रसोई में भेज दिया");
     rjToast("Sent to kitchen · cash on delivery", { sub:rupee(sub - disc + m.charge) }); redrawSoon();
   });
 }
@@ -15354,7 +15385,7 @@ function setVoice(on){ try{ localStorage.setItem(VOICE_KEY, on?"1":"0"); }catch(
 // banner on every screen. Live orders reach other phones within a few seconds.
 var WAITER_KEY = "waiter_mode_v1";
 // Per outlet (Counter → Settings): waiters serve at tables, or self service (customers collect at the counter).
-function waiterOn(){ return settings.waiterService !== false; }
+function waiterOn(){ var st = serviceStyle(); return st ? st==="restaurant" : settings.waiterService !== false; }
 function waiterMode(){ try{ return localStorage.getItem(WAITER_KEY) || ""; }catch(e){ return ""; } }
 function setWaiterMode(m){ try{ if(m) localStorage.setItem(WAITER_KEY, m); else localStorage.removeItem(WAITER_KEY); }catch(e){} waiterUnlockSound(); renderWaiterBar(); }
 function tReadyAt(t){
@@ -15550,7 +15581,6 @@ function renderCounter(){
     (cateringOn() && canReadKey(CATER_ORDERS_KEY) ? '<button id="ct_cater">'+ico("party")+'Party orders</button>' : '')+
     (hotelsOn() && canReadKey(HOTEL_ORDERS_KEY) ? '<button id="ct_hotel">'+ico("hotel")+'Hotel order</button>' : '')+
     (canReadKey(STAFF_KEY) && staff.some(function(x){ return x.faceAt; }) ? '<button id="ct_checkin">'+ico("clock")+'Staff check-in</button>' : '')+
-    '<button id="ct_rush" class="'+(rushOn()?"on":"")+'" aria-pressed="'+(rushOn()?"true":"false")+'">'+ico("bolt")+'Rush hour'+(rushOn()?': ON':'')+'</button>'+
     (canWriteKey(LIVE_KEY) && waiterOn() ? (function(){ var wm = waiterMode(), wn = wm ? waiterTasks(wm!=="all"?wm:"").length : waiterTasks("").length; return '<button id="ct_waiter" class="'+(wm?"on":"")+(wn?" warn":"")+'">'+ico("tray")+'Waiter'+(wn?' ('+wn+')':'')+'</button>'; })() : '')+
     '<button id="ct_simple" class="'+(simple?"on":"")+'" aria-pressed="'+(simple?"true":"false")+'">'+ico("textsize")+(simple?"Big & simple: ON":"Big & simple")+'</button>'+
     '<button id="ct_voice" class="'+(voiceOn()?"on":"")+'" aria-pressed="'+(voiceOn()?"true":"false")+'">'+ico(voiceOn()?"volume":"mute")+'Voice · आवाज़</button>'+
@@ -15666,19 +15696,36 @@ function openUpiSettings(){
         '<select id="'+b[0]+'" class="vhsel" tabindex="-1" aria-hidden="true"><option value="off"'+(!b[4]?' selected':'')+'>Off</option><option value="on"'+(b[4]?' selected':'')+'>'+b[5]+'</option></select>';
     }).join("")+'</div>'+
       '<div class="backupnote" style="margin:-4px 0 8px;">Most outlets keep these off. When on, Records gets a tab and the Counter a button for it.</div>';
+    var stNow = serviceStyle(), tIn = cafeTables().filter(function(t){ return tableZone(t)==="in"; }).length, tOut = cafeTables().length - tIn;
+    html += '<div class="dgroup">Billing style · बिलिंग का तरीका</div>'+
+      '<div class="field"><label>How '+esc(OUTLET.name||"this outlet")+' works — set once, the Counter always follows it</label><select id="up_style">'+
+        '<option value=""'+(stNow===""?' selected':'')+'>🧾 Standard counter — pick dine-in / takeaway / delivery for each order (as before)</option>'+
+        '<option value="cafe"'+(stNow==="cafe"?' selected':'')+'>☕ Cafe — self service: token billing (rush hour) for every order</option>'+
+        '<option value="restaurant"'+(stNow==="restaurant"?' selected':'')+'>🍽️ Restaurant — waiters serve tables (indoor / outdoor)</option></select>'+
+      '<div class="backupnote" id="up_stylenote" style="margin:4px 0 0;"></div></div>'+
+      '<label class="poclose" id="up_multiwrap"><input type="checkbox" id="up_multibill"'+(settings.multiBill===true || (settings.multiBill!==false && stNow!=="") ? ' checked' : '')+'> A table can hold more than one bill at the same time (friends paying separately)</label>'+
+      '<div class="psrow"><span>Tables: '+cafeTables().length+' ('+tIn+' indoor · '+tOut+' outdoor)<br><span class="muted" style="font-size:12px;">'+esc(cafeTables().join(", "))+'</span></span><button class="btn-additem" id="up_tables" style="width:auto;padding:8px 12px;">'+ico("edit")+'Edit tables</button></div>';
     html += '<div class="dgroup">Order types</div>'+
-      '<div class="field"><label>Dine-in service at '+esc(OUTLET.name||"this outlet")+'</label><select id="up_waiter"><option value="on"'+(waiterOn()?' selected':'')+'>🛎️ Waiters serve at the tables (waiter alerts on)</option><option value="off"'+(!waiterOn()?' selected':'')+'>🙋 Self service — customers collect at the counter</option></select>'+
+      '<div class="field" id="up_waiterwrap"><label>Dine-in service at '+esc(OUTLET.name||"this outlet")+'</label><select id="up_waiter"><option value="on"'+(waiterOn()?' selected':'')+'>🛎️ Waiters serve at the tables (waiter alerts on)</option><option value="off"'+(!waiterOn()?' selected':'')+'>🙋 Self service — customers collect at the counter</option></select>'+
       '<div class="backupnote" style="margin:4px 0 0;">Self service hides the Waiter button and its alerts on every phone of this outlet; the kitchen guide says “call the customer to collect” instead.</div></div>'+
-      '<div class="psrow"><span>Tables: '+esc(cafeTables().join(", "))+'</span><button class="btn-additem" id="up_tables" style="width:auto;padding:8px 12px;">'+ico("edit")+'Edit tables</button></div>'+
       '<div class="field"><label>Own delivery charge (₹)</label><input id="up_dcharge" type="number" inputmode="numeric" value="'+esc(deliveryCharge())+'"></div>'+
       '<div class="dgroup">Takeaway details</div><div class="backupnote" style="margin-top:0;">Turn on the ones this outlet uses. They show as choices under Takeaway. All off = plain takeaway.</div>'+
       [["customer","🧍 Customer — name and phone on the bill"],["zomato","🔴 Zomato — order ID, commission, payout"],["swiggy","🟠 Swiggy — order ID, commission, payout"]].map(function(x){
         return '<label class="poclose"><input type="checkbox" id="up_ts_'+x[0]+'"'+(takeSrcOn(x[0])?' checked':'')+'> '+x[1]+'</label>'+
           (x[0]!=="customer" ? '<div class="field two" style="margin:-2px 0 8px 28px;"><div><label>Commission %</label><input id="up_pc_'+x[0]+'" type="number" inputmode="decimal" value="'+esc(platformCfg(x[0]).commission)+'"></div><div><label>Packing ₹</label><input id="up_pp_'+x[0]+'" type="number" inputmode="decimal" value="'+esc(platformCfg(x[0]).packing)+'"></div></div>' : ''); }).join("");
     html += '<div class="err" id="up_err"></div><div class="sheetbtns"><button class="btn-cancel" id="up_cancel">Cancel</button><button class="btn-save" id="up_save">Save</button></div>';
-    var keep = {}; ["up_id","up_name","up_max","of_name","of_val","of_kind","up_dcharge","up_waiter","up_park","up_store","up_tiffin","up_cater","up_hotels","up_bname","up_baddr","up_bphone","up_bgst","up_bfoot","up_pc_zomato","up_pp_zomato","up_pc_swiggy","up_pp_swiggy"].forEach(function(k){ var e = document.getElementById(k); if(e) keep[k] = e.value; });
+    var keep = {}; ["up_id","up_name","up_max","of_name","of_val","of_kind","up_dcharge","up_style","up_waiter","up_park","up_store","up_tiffin","up_cater","up_hotels","up_bname","up_baddr","up_bphone","up_bgst","up_bfoot","up_pc_zomato","up_pp_zomato","up_pc_swiggy","up_pp_swiggy"].forEach(function(k){ var e = document.getElementById(k); if(e) keep[k] = e.value; });
     sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
     Object.keys(keep).forEach(function(k){ var e = document.getElementById(k); if(e) e.value = keep[k]; });
+    var syncStyle = function(){
+      var v = document.getElementById("up_style").value, note = document.getElementById("up_stylenote");
+      note.textContent = v==="cafe" ? "Every phone of this outlet bills with tokens: tap items → Pay now, or Pay later (an open token billed when they finish). No tables or waiter alerts. Delivery and Zomato / Swiggy stay available for a single bill (Other order)." :
+        v==="restaurant" ? "Every phone bills by table: Dine-in → pick an indoor / outdoor table → send to the kitchen; waiter alerts on; takeaway and delivery as usual." :
+        "Each order picks dine-in / takeaway / delivery on the Counter. Choose Cafe or Restaurant to fix how this outlet bills.";
+      document.getElementById("up_multiwrap").style.display = v==="cafe" ? "none" : "";
+      document.getElementById("up_waiterwrap").style.display = v==="" ? "" : "none";
+    };
+    document.getElementById("up_style").addEventListener("change", syncStyle); syncStyle();
     p2Chips("up_waiter", { kind:"p2cards", deco:function(v, t){ var m = /^(\S+)\s+(.+)$/.exec(t); return m ? { icon:lineIcon(v==="on" ? "bell" : "user") || m[1], label:m[2] } : {}; } }); p2SyncChips(sheet);
     function err(m){ var e = document.getElementById("up_err"); e.textContent = m; e.style.display = "block"; }
     document.getElementById("up_cancel").addEventListener("click", closeForm);
@@ -15711,7 +15758,10 @@ function openUpiSettings(){
       if(!(mx>=0 && mx<=100)) return err("The limit must be between 0 and 100%.");
       settings.upiId = id; settings.upiName = nm; settings.maxDiscountPct = mx; settings.upiQrPhoto = qrPhoto || "";
       var dc = parseFloat(document.getElementById("up_dcharge").value); settings.deliveryCharge = dc>=0 ? dc : 0;
-      settings.waiterService = document.getElementById("up_waiter").value !== "off";
+      var stSel = document.getElementById("up_style").value;
+      settings.serviceStyle = stSel;
+      settings.waiterService = stSel==="restaurant" ? true : stSel==="cafe" ? false : document.getElementById("up_waiter").value !== "off";
+      if(stSel!=="cafe") settings.multiBill = !!document.getElementById("up_multibill").checked;
       settings.billInfo = { name: document.getElementById("up_bname").value.trim(), address: document.getElementById("up_baddr").value.trim(), phone: document.getElementById("up_bphone").value.trim(), gstin: document.getElementById("up_bgst").value.trim().toUpperCase(), footer: document.getElementById("up_bfoot").value.trim() };
       var ts = {}; ["customer","zomato","swiggy"].forEach(function(k){ ts[k] = document.getElementById("up_ts_"+k).checked; }); settings.takeawaySrc = ts;
       var pl = Object.assign({}, settings.platforms||{});
@@ -15933,7 +15983,7 @@ function finishCounterBill(mode, customer, given, plat){
   }
   if(rec.order.rush && CHANNELS[rec.order.type]) rec.desc = rec.desc.replace(/^[^·]+ · Bill /, CHANNELS[rec.order.type].t+" · Bill ");
   saveSales(); saveDishLog();
-  counterOrder = {}; counterDisc = null; counterTicket = null; counterMeta = {}; counterTable = null; clearCounterDraft();
+  counterOrder = {}; counterDisc = null; counterTicket = null; counterMeta = {}; counterTable = null; counterTableBill = null; counterOneOff = null; clearCounterDraft();
   closeForm();
   var sheet = document.getElementById("sheet");
   // The number the customer listens for is the big one: the rush token, or the kitchen order number (the bill number stays below).
@@ -23300,6 +23350,17 @@ function tapGuardIfTapped(ms){ if(Date.now() - __lastTapAt < 1000) tapGuard(ms);
   }).observe(bg, { attributes:true, attributeFilter:["class"], attributeOldValue:true });
 })();
 // ---- Dine-in with dishes but no table: pick it from a grid near the thumb (OPS-9). The strip at the top stays. ----
+// A table with open bills: add to one of them, or start a new bill on the same table (friends paying separately).
+function chooseTableBill(tb){
+  var list = ticketsFor(tb);
+  __queueDlg(function(){
+    __showDlg(tb+" · which bill? · कौन सा बिल?", list.map(function(t){
+      var amt = (t.items||[]).reduce(function(a,i){ return a+i.qty*i.price; },0), n = (t.items||[]).reduce(function(a,i){ return a+i.qty; },0);
+      return { label:"Add to Bill "+(t.bill||1)+" · "+rupee(amt)+" · "+n+" item"+(n!==1?"s":""), cls:"dlgyes", fn:function(){ counterTableBill = t.id; renderCounter(); } };
+    }).concat([{ label:"+ New bill on "+tb+" · नया बिल", cls:"dlgyes", fn:function(){ counterTableBill = "new"; renderCounter(); } },
+               { label:"Cancel", cls:"dlgno", fn:function(){ counterTable = null; counterTableBill = null; renderCounter(); } }]));
+  });
+}
 function openTablePicker(){
   __queueDlg(function(){
     var bg = document.getElementById("dlgBg"), msg = document.getElementById("dlgMsg");
@@ -23313,9 +23374,9 @@ function openTablePicker(){
     msg.appendChild(grid);
     grid.addEventListener("click", function(ev){
       var b = ev.target.closest ? ev.target.closest("[data-pickt]") : null; if(!b) return;
-      counterTable = b.getAttribute("data-pickt");
+      counterTable = b.getAttribute("data-pickt"); counterTableBill = null;
       var no = document.querySelector("#dlgBtns .dlgno"); if(no) no.click(); else bg.classList.remove("on");
-      renderCounter();
+      if(multiBillOn() && ticketsFor(counterTable).length) setTimeout(function(){ chooseTableBill(counterTable); }, 0); else renderCounter();
     });
   });
 }

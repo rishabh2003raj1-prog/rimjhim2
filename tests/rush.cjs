@@ -11,8 +11,9 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await p.waitForTimeout(1500);
   const dis = () => p.click('#dlgBtns button', { timeout:1500 }).catch(()=>{});
   await E(p, `menuItems=[{id:'chai',name:'Chai',category:'Tea',price:20,active:true},{id:'thali',name:'Veg Thali',category:'Thali',price:120,active:true}]; liveOrders=[]; sales=[]; saveMenu(); saveLive(); saveSales(); renderAll(); showView('counter');`);
-  await p.click('#ct_rush'); await dis();
-  assert(await E(p, 'rushOn()') && !(await p.$('.ctype')) && await p.$('.rushbar'), 'Rush hour ON: no order types or tables, a rush bar instead');
+  assert(!(await p.$('#ct_rush')), 'no Rush hour switch on the Counter: the outlet’s billing style decides');
+  await E(p, `settings.serviceStyle = 'cafe'; saveSettings(); renderAll();`); await p.waitForTimeout(100);
+  assert(await E(p, 'rushOn()') && !(await p.$('.ctype')) && await p.$('.rushbar'), 'Cafe billing style: token billing — no order types or tables, a rush bar instead');
   // Pay now
   await p.click('.ctile[data-add="chai"]'); await p.click('.ctile[data-add="chai"]');
   assert(/Pay now/.test(await p.textContent('#ct_go')) && /Pay later/.test(await p.textContent('#ct_later')), 'bottom bar: ⏸️ Pay later and 💳 Pay now');
@@ -66,7 +67,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.click('.ctile[data-add="chai"]'); await p.click('#ct_later'); await p.waitForTimeout(100);
   assert(/Token 4/.test(await p.textContent('.pdone')), 'cancelled number is not reused (next is Token 4)'); await p.click('#tb_ok');
   // Off again
-  await p.click('#ct_rush');
-  assert(!(await E(p, 'rushOn()')) && await p.$('.ctype'), 'Rush hour OFF: order types back');
+  await E(p, `settings.serviceStyle = ''; saveSettings(); renderAll();`); await p.waitForTimeout(100);
+  assert(!(await E(p, 'rushOn()')) && await p.$('.ctype'), 'Standard billing style: order types back');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

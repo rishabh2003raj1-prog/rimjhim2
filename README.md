@@ -797,10 +797,24 @@ Settings → Extra businesses → **🏨 Hotel orders: On**. Records → **Hotel
 - **🧾 Statements**: per month, each hotel's orders and total, what is due now, and a **statement PDF** with every
   order and payment. Hotel payments are recorded as usual udhaar payments.
 
+### 🏷️ Billing style per outlet (set once in Settings)
+Counter → **⚙️ Settings** → **Billing style · बिलिंग का तरीका** (owner / partner / manager) fixes how **every phone of
+that outlet** bills (`settings.serviceStyle`). The Counter never switches style by itself and there is no switch on the
+Counter any more.
+- **Standard** (not chosen yet — how outlets worked before): each order picks dine-in / takeaway / delivery; the
+  waiter-alert choice stays as it was.
+- **☕ Cafe — self service**: rush hour token billing below is the normal Counter. No tables or waiter alerts.
+  For a single delivery / Zomato / Swiggy bill tap it under **Other order**; after that bill (or **← Back to tokens**)
+  the Counter is back on tokens.
+- **🍽️ Restaurant — waiters at the tables**: Dine-in → pick a table (indoor / outdoor, Settings → Edit tables) →
+  send to the kitchen; waiter alerts on. **A table can hold more than one bill at the same time** (tick in Settings,
+  on by default for restaurants; `settings.multiBill`): tapping a table that has a bill asks *Add to Bill 1 / + New bill*,
+  the tile shows "2 bills · ₹total" and the bills read "Table 4 · Bill 2" in kitchen tickets and Today's bills.
+  Each bill is paid on its own.
+
 ### ⚡ Rush hour mode (fast billing with tokens)
-For busy hours or a small cafe with 2–3 staff. Counter → **⚡ Rush hour** turns it on or off **for that phone**
-(`rush_mode_v1`). While it is on, the counter skips the order steps (no order type, tables, kitchen tickets or
-waiter jobs):
+The Counter of a **Cafe** outlet (Billing style above). The counter skips the order steps (no order type, tables,
+kitchen tickets or waiter jobs):
 - **🍽️ Dine-in / 🛍️ Takeaway** buttons in the rush bar (remembered on the phone, Dine-in by default) set the order
   type saved on each rush bill; Pay later tokens keep the choice made when they were opened.
 - Tap the items, then **💳 Pay now ➜**: payment is taken at once and the done screen shows a big **Token N** to call
@@ -813,7 +827,7 @@ waiter jobs):
   listed in **Today's bills**; many cancels by one person in a week show in the owner's alerts. The number is not reused.
 - Token numbers run in one series per day for Pay now and Pay later. The token is saved on the bill
   (`order.token`, `order.rush`) so sales and reports work as usual.
-- Kitchen screens never show rush tokens. Turn rush hour off to go back to the normal order flow; open tokens stay
+- Kitchen screens never show rush tokens. If the billing style is changed later, open tokens stay
   until they are billed.
 
 ### 🅿️ Parking and 🛍️ General store (optional, per outlet)
