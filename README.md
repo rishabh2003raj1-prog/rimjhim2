@@ -963,6 +963,15 @@ The **Counter** tab (first in the bottom bar; the billing login opens on it) is 
   login (App login), else the login's name. Shown as **🧾 Billed by** on Today's bills, when a bill is opened and in
   Records → Sales, with a **Bills by staff** summary (bills, amount, udhaar and discounts per person). Counter staff
   don't see it. Bills from before this show "not recorded".
+- **📄 Bill PDF for every login** (counter staff too): **Last bill PDF · #N** on the Counter, **Bill PDF** on each bill
+  in Today's bills, and on the done screen after billing (touching that screen keeps it open instead of closing).
+- **✏️ Edit bill** (owner / partners only, Today's bills → Edit): fix a wrong bill made by mistake — change
+  quantities, remove or add items, change Paid by (Cash / UPI / Card / Udhaar / Split, with the udhaar name). A
+  reason is required (Wrong item, Wrong quantity, Wrong payment mode, Customer changed the order, Wrong price, or
+  typed). The bill number, date, time and **who billed it** stay. Every edit is kept on the bill (`edits`: who edited,
+  when, why, items / amount / payment before and after) and in checks (`kind:"billedit"`). Today's bills shows
+  "✏️ Edited by … · reason · Before: …" on the bill (staff see it too) and "Bill N edited · ₹110 → ₹70" in the day
+  summary. Dish counts follow the edit. Changing a counter bill in Records → Sales is recorded the same way.
 - **📒 Udhaar** (Counter → 📒 Udhaar, or Records → Udhaar): one board for udhaar. **To collect**: total, number of
   people, and by age (0–7, 8–30, 31–60, over 60 days). Each person: amount due, **since** when (payments clear the
   oldest bills first, so it is the oldest bill not yet paid), days (amber over 30, red over 60), unpaid bills, last

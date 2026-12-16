@@ -414,6 +414,7 @@
   .psrow2{display:flex;align-items:center;gap:8px;margin-bottom:8px;} .psrow2 label{flex:1;font-weight:600;} .psrow2 input{width:110px;font-size:18px;padding:8px;text-align:right;}
   .pleft{padding:10px 12px;border-radius:12px;font-weight:600;margin:4px 0 10px;} .pleft.ok{background:var(--ok-bg);color:var(--ok);} .pleft.short{background:var(--bad-bg);color:var(--bad);}
   .pnames button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+  .billedit{background:var(--warn-bg);border-radius:8px;padding:4px 8px;margin-top:4px;} .tcmts button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -15623,6 +15624,7 @@ function renderCounter(){
   html += '<div class="ctools">'+
     '<button id="ct_live" class="'+(lateN?"warn":"")+'">'+ico("bell")+'Live orders ('+activeTickets().length+')'+(lateN ? '<span class="ctlate"> · '+ico("clock")+lateN+' <span>late</span></span>' : '')+'</button>'+
     '<button id="ct_bills">'+ico("files")+'Today’s bills</button>'+
+    (bills.length ? '<button id="ct_lastpdf">'+ico("pdf")+'Last bill PDF · #'+esc(bills[0].order.no)+'</button>' : '')+
     (canWriteKey(SHIFTCASH_KEY) ? '<button id="ct_shiftcash">'+ico("calc")+'Shift cash count</button>' : '')+
     (recAllowedSafe("udhaar") && canReadKey(CUST_KEY) ? '<button id="ct_udhaar">'+ico("khata")+'Udhaar</button>' : '')+
     (canWriteKey(CHECKS_KEY) ? '<button id="ct_checks" class="'+(missedN?"warn":"")+'">'+(missedN ? ico("alert")+'<span>Checks</span> · '+missedN+' <span>missed</span>' : ico("check")+'Checks')+'</button>' : '')+
@@ -15693,6 +15695,7 @@ function renderCounter(){
 }
 function wireCounterTools(el){
   var b = document.getElementById("ct_bills"); if(b) b.addEventListener("click", function(){ openCounterBills(fmtDate(new Date())); });
+  var lp = document.getElementById("ct_lastpdf"); if(lp) lp.addEventListener("click", function(){ var lb = counterBills(fmtDate(new Date()))[0]; if(lb) openBillPdf(lb.id); });
   var lv = document.getElementById("ct_live"); if(lv) lv.addEventListener("click", function(){ openLiveOrders(false); });
   var rsh = document.getElementById("ct_rush"); if(rsh) rsh.addEventListener("click", function(){ setRush(!rushOn()); releaseCounterTicket(); counterTable = null; if(rushOn()) counterType = "take"; renderCounter();
     if(rushOn()) rjToast("Rush hour ON", { sub:"Tap ⚡ again to switch off" }); });
@@ -16099,6 +16102,7 @@ function finishCounterBill(mode, customer, given, plat, split){
   sayHindi("धन्यवाद");
   var t = setTimeout(function(){ if(document.getElementById("pd_ok")) closeForm(); }, ordNo ? 4000 : 2500);
   document.getElementById("pd_ok").addEventListener("click", function(){ clearTimeout(t); closeForm(); });
+  sheet.addEventListener("pointerdown", function(){ clearTimeout(t); }, { once:true });   // touched: stays open (e.g. for the Bill PDF)
   document.getElementById("pd_pdf").addEventListener("click", function(){ clearTimeout(t); openBillPdf(rec.id); });
   redrawSoon();   // the screens behind are redrawn after this screen has been painted
 }
@@ -16201,6 +16205,7 @@ function openCounterBills(dateStr){
     Object.keys(modes).map(function(k){ return '<div class="psrow"><span>'+({Cash:ico("cash"),UPI:ico("qr"),Udhaar:ico("khata")}[k]||"")+esc(k)+'</span><b>'+rupee(modes[k])+'</b></div>'; }).join("")+
     (discTot ? '<div class="psrow"><span>'+ico("tag")+'Discounts given ('+discN+' bill'+(discN!==1?'s':'')+')</span><b class="warnamt">− '+rupee(discTot)+'</b></div>' : '')+
     checks.filter(function(c){ return c.kind==="void" && c.date===dateStr; }).map(function(c){ return '<div class="psrow"><span>'+ico("xcircle")+'Bill '+esc(c.billNo)+' cancelled · '+esc(c.time||"")+' · '+esc(c.byName||"")+'<br><span class="muted" style="font-size:12px;">'+esc(c.items||"")+'</span></span><b class="bad">'+rupee(c.amount)+'</b></div>'; }).join("")+
+    checks.filter(function(c){ return c.kind==="billedit" && c.billDate===dateStr; }).map(function(c){ return '<div class="psrow"><span>'+ico("edit")+'Bill '+esc(c.billNo)+' edited · '+esc(c.date!==dateStr ? fmtD(c.date)+' ' : '')+esc(c.time||"")+' · '+esc(c.byName||"")+'<br><span class="muted" style="font-size:12px;">'+esc(c.reason||"")+' · was '+esc(c.before||"")+'</span></span><b>'+rupee(c.from)+' → '+rupee(c.to)+'</b></div>'; }).join("")+
     tokenVoids(dateStr).map(function(v){ return '<div class="psrow tabvoid"><span>'+ico("xcircle")+'Token '+esc(v.token)+(v.label?' · <span class="notr">'+esc(v.label)+'</span>':'')+' cancelled · '+esc(v.time||"")+' · '+esc(v.byName||"")+'<br><span class="muted" style="font-size:12px;">'+esc(v.why||"")+' · '+esc(v.items||"")+'</span></span><b class="bad">'+rupee(v.amount)+'</b></div>'; }).join("")+'</div>';
   html += billsByStaffHtml(list);
   if(!list.length) html += '<div class="empty">No bills yet.</div>';
@@ -16209,16 +16214,18 @@ function openCounterBills(dateStr){
     return '<div class="entry cbill"><div><div class="who">'+chMark(s.order.type)+'#'+s.order.no+(s.order.table?' · '+esc(s.order.table):'')+(s.order.pid?' · '+esc(CHANNELS[s.order.platform].t)+' #'+esc(s.order.pid):'')+' · '+esc(s.order.time||"")+' · '+(s.mode==="Credit"?"Udhaar ("+esc(s.customer)+")":esc(saleModeText(s))+(hasCredit(s)?" ("+esc(s.customer)+")":""))+'</div>'+
       '<div class="meta">'+esc(billText(s))+'</div>'+
       (canSeeBiller() ? '<div class="meta billby">🧾 Billed by '+esc(billerName(s) || "— (not recorded)")+'</div>' : '')+
+      billEditsHtml(s)+
       (s.order.discount ? '<div class="meta warnamt">'+ico("tag")+'− '+rupee(s.order.discount)+' · '+esc(s.order.discountLabel||"discount")+(hindiOn() ? ' (बिल '+rupee(s.order.subtotal)+' का था)' : ' (bill was '+rupee(s.order.subtotal)+')')+'</div>' : '')+
       '</div><div class="amt sale">'+rupee(saleTotal(s))+'</div>'+
       // Real 44px buttons; Cancel bill is set apart at the right end, in red.
-      '<div class="billacts"><button type="button" data-share="'+esc(s.id)+'">Share</button><button type="button" data-billpdf="'+esc(s.id)+'">'+ico("pdf")+'Bill PDF</button>'+(canCancel?'<button type="button" data-void="'+esc(s.id)+'" class="bad">Cancel bill</button>':'')+'</div></div>';
+      '<div class="billacts"><button type="button" data-share="'+esc(s.id)+'">Share</button><button type="button" data-billpdf="'+esc(s.id)+'">'+ico("pdf")+'Bill PDF</button>'+(canEditBills() && !s.order.platform ? '<button type="button" data-bedit="'+esc(s.id)+'">'+ico("edit")+'Edit</button>' : '')+(canCancel?'<button type="button" data-void="'+esc(s.id)+'" class="bad">Cancel bill</button>':'')+'</div></div>';
   }).join("");
   html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="cb_close" style="flex:1;">Close</button></div>';
   sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
   document.getElementById("cb_close").addEventListener("click", closeForm);
   p2HideVoids(sheet);
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-billpdf]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openBillPdf(a.getAttribute("data-billpdf"), function(){ openCounterBills(dateStr); }); }); });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-bedit]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openBillEdit(a.getAttribute("data-bedit"), function(){ openCounterBills(dateStr); }); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-share]"), function(a){ a.addEventListener("click", function(ev){
     ev.preventDefault(); var s = sales.find(function(x){ return x.id===a.getAttribute("data-share"); }); if(!s) return;
     var txt = (OUTLET.name||"RimJhim Cafe")+"\nBill "+s.order.no+" · "+parseDate(s.date).toLocaleDateString("en-IN")+" "+(s.order.time||"")+"\n"+
@@ -16235,6 +16242,84 @@ function openCounterBills(dateStr){
       saveSales(); saveDishLog(); renderAll(); openCounterBills(dateStr);
     }, { yes:"Cancel bill", no:"Keep bill", danger:true });
   }); });
+}
+// ✏️ Correcting a bill (owner / partner only): items, quantities, payment mode, udhaar name. The bill number,
+// date, time and who billed it stay; every change is kept on the bill (s.edits) and in checks (kind "billedit")
+// with who edited it, when, why and what the bill was before.
+function editorName(){ var lg = (cloud.who && cloud.who.login) || "owner"; return myName() || billerName({ by:lg }) || "Owner"; }
+function canEditBills(){ return isFullAccess() && canEditKey(SALES_KEY); }
+function billEditsHtml(s){
+  var ed = s.edits || []; if(!ed.length) return "";
+  var e = ed[ed.length-1];
+  return '<div class="meta billedit">✏️ Edited'+(ed.length>1 ? ' '+ed.length+'×' : '')+' by <b class="notr">'+esc(e.byName||"")+'</b> · '+esc(fmtD(e.date))+' '+esc(e.time||"")+' · '+esc(e.reason||"")+
+    '<br><span class="muted">Before: '+esc(e.before.items)+' · '+rupee(e.before.amount)+' · '+esc(e.before.mode)+'</span></div>';
+}
+function openBillEdit(id, back){
+  var s = sales.find(function(x){ return x.id===id; }); if(!s || !s.order || !canEditBills()) return;
+  var items = (s.order.items||[]).map(function(i){ return { menuId:i.menuId, name:i.name, qty:+i.qty||0, price:+i.price||0 }; });
+  var mode = s.mode || "Cash", cust = hasCredit(s) ? (s.customer||"") : "", split = Object.assign({ Cash:"", UPI:"", Credit:"" }, s.split||{}), reason = "";
+  var disc = +s.order.discount||0, charge = +s.order.deliveryCharge||0;
+  var REASONS = ["Wrong item", "Wrong quantity", "Wrong payment mode", "Customer changed the order", "Wrong price"];
+  var sheet = document.getElementById("sheet");
+  function sub(){ return r2(items.reduce(function(a,i){ return a + i.qty*i.price; }, 0)); }
+  function total(){ return r2(Math.max(0, sub() - Math.min(disc, sub())) + charge); }
+  function draw(){
+    var menu = menuItems.filter(function(m){ return m.active!==false && +m.price>0; });
+    var html = '<h2 class="serif">'+icoT("edit")+'Edit bill '+esc(s.order.no)+'</h2><div class="backupnote">'+esc(fmtD(s.date))+' '+esc(s.order.time||"")+(canSeeBiller() ? ' · billed by '+esc(billerName(s)||"—") : '')+'. The change and its reason are kept on the bill, with your name.</div>';
+    html += items.map(function(i, k){ return '<div class="pline"><div class="pname"><b class="notr">'+esc(i.name)+'</b><span>'+rupee(i.price)+'</span></div><button class="pbtn" data-eless="'+k+'">−</button><b class="pq">'+i.qty+'</b><button class="pbtn" data-emore="'+k+'">+</button><span class="pamt">'+rupee(i.qty*i.price)+'</span></div>'; }).join("");
+    html += '<div class="field two" style="margin-top:8px;"><div><select id="be_add"><option value="">+ Add an item…</option>'+menu.map(function(m){ return '<option value="'+esc(m.id)+'">'+esc(m.name)+' · '+rupee(m.price)+'</option>'; }).join("")+'</select></div><div><button class="btn-additem" id="be_addgo" style="margin:0;">Add</button></div></div>';
+    if(disc) html += '<div class="psub"><span>Discount ('+esc(s.order.discountLabel||"")+')</span><b>− '+rupee(Math.min(disc, sub()))+'</b></div>';
+    if(charge) html += '<div class="psub"><span>Delivery charge</span><b>'+rupee(charge)+'</b></div>';
+    html += '<div class="ptotal"><span>Total</span><b>'+rupee(total())+'</b></div>';
+    html += '<div class="field"><label>Paid by</label><select id="be_mode">'+[["Cash","💵 Cash"],["UPI","📱 UPI"],["Card","💳 Card"],["Credit","📒 Udhaar"],["Split","➗ Split"]].map(function(m){ return '<option value="'+m[0]+'"'+(mode===m[0]?' selected':'')+'>'+m[1]+'</option>'; }).join("")+'</select></div>';
+    if(mode==="Split") html += [["Cash","💵 Cash"],["UPI","📱 UPI"],["Credit","📒 Udhaar"]].map(function(m){ return '<div class="psrow2"><label>'+m[1]+'</label><input type="number" inputmode="decimal" data-bepart="'+m[0]+'" value="'+(split[m[0]]||"")+'" placeholder="0"></div>'; }).join("");
+    if(mode==="Credit" || mode==="Split") html += '<div class="field"><label>Udhaar on whose name?</label><input id="be_cust" list="be_custlist" value="'+esc(cust)+'" placeholder="Name"><datalist id="be_custlist">'+udhaarNames().map(function(n){ return '<option value="'+esc(n)+'">'; }).join("")+'</datalist></div>';
+    html += '<div class="dgroup">Why is it being changed? · क्यों?</div><div class="tcmts">'+REASONS.map(function(r){ return '<button type="button" data-ber="'+esc(r)+'" class="'+(reason===r?'on':'')+'">'+esc(r)+'</button>'; }).join("")+'</div>'+
+      '<div class="field" style="margin-top:8px;"><input id="be_why" value="'+esc(REASONS.indexOf(reason)<0 ? reason : "")+'" placeholder="Or type the reason"></div>';
+    html += '<div class="err" id="be_err"></div><div class="sheetbtns"><button class="btn-cancel" id="be_back">'+(back?'← Back':'Close')+'</button><button class="btn-save" id="be_save">Save changes</button></div>';
+    sheet.innerHTML = '<div class="paysheet">'+html+'</div>'; document.getElementById("sheetBg").classList.add("on");
+    function on(sel, fn){ Array.prototype.forEach.call(sheet.querySelectorAll(sel), function(b){ b.addEventListener("click", function(){ fn(b); }); }); }
+    function read(){ var w = sheet.querySelector("#be_why").value.trim(); if(w) reason = w; var c = sheet.querySelector("#be_cust"); if(c) cust = c.value.trim();
+      Array.prototype.forEach.call(sheet.querySelectorAll("[data-bepart]"), function(i){ split[i.getAttribute("data-bepart")] = i.value.trim()==="" ? "" : Math.max(0, +i.value||0); }); }
+    on("[data-eless]", function(b){ read(); var k = +b.getAttribute("data-eless"); items[k].qty--; if(items[k].qty<=0) items.splice(k, 1); draw(); });
+    on("[data-emore]", function(b){ read(); items[+b.getAttribute("data-emore")].qty++; draw(); });
+    on("#be_addgo", function(){ read(); var v = sheet.querySelector("#be_add").value, m = menuById(v); if(!m) return;
+      var ex = items.find(function(i){ return i.menuId===m.id; }); if(ex) ex.qty++; else items.push({ menuId:m.id, name:m.name, qty:1, price: unitPrice(m, s.order.type==="dine" ? "dine" : s.order.type) || +m.price }); draw(); });
+    sheet.querySelector("#be_mode").addEventListener("change", function(){ read(); mode = this.value; if(mode==="Split" && !splitSum(split)) split = { Cash:total(), UPI:"", Credit:"" }; draw(); });
+    on("[data-ber]", function(b){ read(); reason = b.getAttribute("data-ber"); sheet.querySelector("#be_why").value = ""; draw(); });
+    on("#be_back", function(){ if(back) back(); else closeForm(); });
+    on("#be_save", function(){
+      read(); var e = sheet.querySelector("#be_err"); function bad(m){ e.textContent = m; e.style.display = "block"; }
+      if(!items.length) return bad("A bill needs at least one item. To remove the whole bill use Cancel bill.");
+      var tot = total(), parts = null;
+      if(mode==="Split"){ parts = {}; ["Cash","UPI","Credit"].forEach(function(k){ if(+split[k]>0) parts[k] = r2(+split[k]); });
+        var left = r2(tot - splitSum(parts)); if(Math.abs(left) >= 0.01) return bad("The parts must add up to "+rupee(tot)+" ("+(left>0 ? rupee(left)+" short" : rupee(-left)+" too much")+").");
+        var ks = Object.keys(parts); if(ks.length===1){ mode = ks[0]; parts = null; } }
+      if((mode==="Credit" || (parts && parts.Credit)) && !cust) return bad("Type whose name the udhaar is on.");
+      if(!reason) return bad("Tap or type why the bill is being changed.");
+      var wasCredit = hasCredit(s), beforeMode = saleModeText(s)+(wasCredit ? " ("+s.customer+")" : "");
+      var before = { items: billText(s), amount: r2(saleTotal(s)), mode: beforeMode };
+      var newItems = items.map(function(i){ return { menuId:i.menuId, name:i.name, qty:i.qty, price:i.price }; });
+      var changed = JSON.stringify(newItems)!==JSON.stringify(s.order.items) || mode!==s.mode || JSON.stringify(parts||null)!==JSON.stringify(s.split||null) || ((mode==="Credit" || (parts && parts.Credit)) && cust!==s.customer);
+      if(!changed) return bad("Nothing was changed.");
+      s.order.items = newItems; s.amount = tot; s.gst = 0; s.mode = mode;
+      if(parts) s.split = parts; else delete s.split;
+      if(mode==="Credit" || (parts && parts.Credit)){ s.customer = cust; try{ tfLinkCustomer(cust, s.order.phone||""); }catch(er){} }
+      else if(wasCredit) s.customer = (s.order.billTo && s.order.billTo.name) || "Counter";
+      if(disc){ s.order.subtotal = sub(); s.order.discount = Math.min(disc, sub()); }
+      s.desc = s.desc.replace(/Bill (\S+): .*$/, "Bill $1: "+billText(s)+(s.order.discount ? " · discount "+rupee(s.order.discount) : ""));
+      var now = new Date(), ed = { at:now.getTime(), date:fmtDate(now), time:nowHM(), by:(cloud.who && cloud.who.login) || "owner", byName:editorName(), reason:reason.slice(0,80), before:before,
+        after:{ items:billText(s), amount:r2(saleTotal(s)), mode:saleModeText(s) } };
+      (s.edits = s.edits || []).push(ed);
+      dishLog = dishLog.filter(function(d){ return d.orderId!==s.id; });
+      newItems.forEach(function(i){ if(i.menuId) dishLog.push({ id:uid(), date:s.date, menuId:i.menuId, qty:i.qty, orderId:s.id }); });
+      if(canWriteKey(CHECKS_KEY)){ checks.push({ id:uid(), kind:"billedit", date:ed.date, time:ed.time, billDate:s.date, billNo:s.order.no, saleId:s.id, from:before.amount, to:ed.after.amount, before:before.items+" · "+before.mode, after:ed.after.items+" · "+ed.after.mode, reason:ed.reason, byName:ed.byName }); saveChecks(); }
+      PATTERN_CACHE.at = 0;
+      saveSales(); saveDishLog(); renderAll();
+      if(back) back(); else closeForm();
+    });
+  }
+  draw();
 }
 // Sales lists: a day's counter bills show as one row (tap for the bills).
 function collapseCounterSales(list){
@@ -20903,7 +20988,10 @@ function submitForm(type, item){
     var mode = document.getElementById("f_mode").value;
     if(isNaN(amount) || amount<=0) return showFieldErr(errEl, "Enter an amount greater than 0.", "f_amount");
     var rec = {id: item?item.id:uid(), date:date, customer:customer, desc:desc, amount:amount, gst:gst, mode:mode};
-    if(item){ var idx = sales.findIndex(function(x){return x.id===item.id;}); sales[idx]=Object.assign({}, item, rec); if(mode!=="Split") delete sales[idx].split; }
+    if(item){ var idx = sales.findIndex(function(x){return x.id===item.id;}); sales[idx]=Object.assign({}, item, rec); if(mode!=="Split") delete sales[idx].split;
+      if(item.order && (r2(saleTotal(item))!==r2(saleTotal(sales[idx])) || item.mode!==mode || item.customer!==customer)){   // a counter bill changed here: keep who and what it was
+        var nw = new Date(); sales[idx].edits = (item.edits||[]).concat([{ at:nw.getTime(), date:fmtDate(nw), time:nowHM(), by:(cloud.who && cloud.who.login) || "owner", byName:editorName(), reason:"Changed in Records → Sales",
+          before:{ items:billText(item), amount:r2(saleTotal(item)), mode:saleModeText(item) }, after:{ items:billText(item), amount:r2(saleTotal(sales[idx])), mode:saleModeText(sales[idx]) } }]); } }
     else { sales.push(rec); mem.sale = { mode:mode }; }
     saveSales();
     done = [item ? "Sale updated" : "Sale saved", rupee(saleTotal(rec))+" · "+saleModeText(item ? Object.assign({}, item, rec) : rec)+(customer!=="Walk-in" ? " · "+customer : "")];
