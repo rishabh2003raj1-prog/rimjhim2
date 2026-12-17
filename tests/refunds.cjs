@@ -41,6 +41,10 @@ async function bill(p, mode){   // ₹137 bill
   await O.fill('#cg_now', '300'); await O.waitForTimeout(50);
   assert(/Rest to return another way: ₹63/.test(await O.textContent('#cg_rest')), 'gave ₹300 from the counter → rest ₹63');
   await O.click('[data-cvia="person"]'); await O.waitForTimeout(50);
+  const ppl = await O.$$eval('#cg_person option', a => a.map(x => x.textContent));
+  assert(ppl.indexOf('Ravi')>=0 && ppl.indexOf('Owner')<0 && !(await E(O, 'PARTNERS')).some(n => ppl.indexOf(n)>=0) && ppl[ppl.length-1]==='Someone else…', 'Who paid: staff names (no owner / partners) + Someone else: '+JSON.stringify(ppl));
+  await O.selectOption('#cg_person', '__other'); await O.waitForTimeout(50);
+  assert(await O.isVisible('#cg_pother'), 'Someone else → type a name');
   await O.selectOption('#cg_person', 'Ravi'); await O.selectOption('#cg_pmode', 'UPI'); await O.click('#cg_save'); await O.waitForTimeout(150);
   assert(/Ravi paid ₹63 \(UPI\)\. The cafe owes Ravi/.test(await O.textContent('#sheet')), 'saved: the cafe owes Ravi ₹63');
   await O.click('#cg_ok');
@@ -106,7 +110,9 @@ async function bill(p, mode){   // ₹137 bill
   await E(B, `showView('counter'); setCounterType('take'); setCounterCat('__all'); renderAll();`);
   await B.click('.ctile[data-add="chai"]'); await B.click('#ct_go'); await B.waitForTimeout(150); await B.click('[data-pay="upi"]'); await B.waitForTimeout(100);
   await B.click('.pupix summary'); await B.fill('#pp_upisent', '50'); await B.click('#pp_upiextra'); await B.waitForTimeout(150);
-  await B.click('[data-cvia="person"]'); await B.click('#cg_save'); await B.waitForTimeout(150); await B.click('#cg_ok'); await synced(B);
+  await B.click('[data-cvia="person"]'); await B.waitForTimeout(50);
+  assert(await B.inputValue('#cg_person')==='Ravi', 'counter login: Who paid defaults to the staff member using it (Ravi)');
+  await B.click('#cg_save'); await B.waitForTimeout(150); await B.click('#cg_ok'); await synced(B);
   await B.click('#ct_change'); await B.waitForTimeout(150);
   const bb = (await B.textContent('#sheet')).replace(/\s+/g,' ');
   assert(/Waiting for owner \/ manager to check/.test(bb) && !(await B.$('[data-cgv]')), 'billing: extra UPI waits for the owner / manager check');

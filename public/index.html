@@ -3779,10 +3779,13 @@ function stampNewSales(){
 function saveSales(){ stampNewSales(); return lsSet(SALES_KEY, sales); }
 // Name for a bill's maker, for the owner / partners: the staff member linked to that login, the login's name, or the ID.
 var USER_NAMES_KEY = "user_names_v1", userNames = (function(){ try{ return JSON.parse(localStorage.getItem(USER_NAMES_KEY)||"{}") || {}; }catch(e){ return {}; } })(), userNamesAt = 0;
+var USER_META_KEY = "user_meta_v1", userMeta = (function(){ try{ return JSON.parse(localStorage.getItem(USER_META_KEY)||"{}") || {}; }catch(e){ return {}; } })();
 function loadUserNames(){
   if(!isOwner() || Date.now() - userNamesAt < 60000) return; userNamesAt = Date.now();
   api("GET", "/api/users").then(function(r){ if(!r.ok || !r.data || !Array.isArray(r.data.users)) return; var m = {};
-    r.data.users.forEach(function(u){ if(u && u.login) m[u.login] = u.name || u.login; }); userNames = m; try{ localStorage.setItem(USER_NAMES_KEY, JSON.stringify(m)); }catch(e){} }).catch(function(){});
+    var meta = {};
+    r.data.users.forEach(function(u){ if(u && u.login){ m[u.login] = u.name || u.login; meta[u.login] = { name:u.name || u.login, outlet:u.outlet || "", access:u.access || "" }; } }); userNames = m; userMeta = meta;
+    try{ localStorage.setItem(USER_NAMES_KEY, JSON.stringify(m)); localStorage.setItem(USER_META_KEY, JSON.stringify(meta)); }catch(e){} }).catch(function(){});
 }
 function billerName(x){
   if(!x || !x.by) return "";
@@ -16279,7 +16282,13 @@ function addAdvance(name, phone, amount, mode, note){
   creditPayments.push({ id:uid(), customerId:c.id, date:fmtDate(new Date()), amount:r2(amount), mode:mode, advance:true, note:note||"", byName:myName()||"Owner" });
   saveCreditPayments(); return c;
 }
-function chgPeople(){ return activeStaff().map(function(s){ return s.name; }).concat(PARTNERS, ["Owner"]).filter(function(n, i, a){ return n && a.indexOf(n)===i; }); }
+// Who can pay change from their own money: this outlet's staff and counter logins (never the owner / partners).
+function chgPeople(){
+  var me = cloud.who && cloud.who.role==="store" ? ((myStaff() || {}).name || myName()) : "";
+  var logins = Object.keys(userMeta).map(function(k){ return userMeta[k]; }).filter(function(u){ return u && (!u.outlet || u.outlet===OUTLET.id) && u.access!=="owner" && u.access!=="partner"; }).map(function(u){ return u.name; });
+  var owners = PARTNERS.concat(["Owner"]).map(function(n){ return String(n).toLowerCase(); });
+  return [me].concat(activeStaff().map(function(s){ return s.name; }), logins).filter(function(n, i, a){ return n && a.indexOf(n)===i && owners.indexOf(String(n).toLowerCase())<0; });
+}
 var pendingChange = null;   // set on the pay screen; finishCounterBill opens the change screen for the saved bill
 // o: { type, amount (₹, or null = ask), saleId, billNo, back }
 function openChangeSheet(o){
@@ -16295,16 +16304,20 @@ function openChangeSheet(o){
     if(o.type==="change") html += '<div class="field"><label>Given from the counter now (₹, if some change was there)</label><input type="number" inputmode="decimal" id="cg_now" value="'+esc(st.now)+'" placeholder="0"></div><div class="muted" id="cg_rest" style="margin:-6px 0 8px;"></div>';
     html += '<div class="dgroup">How is '+(o.type==="change" ? 'the rest' : 'it')+' returned?</div><div class="cgvias">'+vias.map(function(v){ var x = CHG_VIA[v]; return '<button type="button" data-cvia="'+v+'" class="'+(st.via===v?'on':'')+'"><span>'+x.i+'</span><b>'+x.t+'</b><small>'+x.hi+'</small></button>'; }).join("")+'</div>';
     if(st.via==="later" || st.via==="advance") html += '<div class="field two"><div><label>Customer name'+(st.via==="later" ? ' (optional)' : '')+'</label><input id="cg_cust" list="cg_custl" value="'+esc(st.cust||"")+'"><datalist id="cg_custl">'+names.map(function(n){ return '<option value="'+esc(n)+'">'; }).join("")+'</datalist></div><div><label>Phone (optional)</label><input id="cg_phone" inputmode="tel" value="'+esc(st.phone||"")+'"></div></div>';
-    if(st.via==="person") html += '<div class="field two"><div><label>Who paid?</label><select id="cg_person">'+chgPeople().map(function(n){ return '<option'+((st.person||myName()||"Owner")===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+'</select></div><div><label>How?</label><select id="cg_pmode"><option'+(st.mode==="Cash"?' selected':'')+'>Cash</option><option'+(st.mode==="UPI"?' selected':'')+'>UPI</option></select></div></div>'+
+    var ppl = chgPeople(), pick = st.person!==undefined ? st.person : (ppl[0] || "");
+    if(st.via==="person") html += '<div class="field two"><div><label>Who paid? · किसने दिए?</label><select id="cg_person">'+ppl.map(function(n){ return '<option'+(pick===n?' selected':'')+'>'+esc(n)+'</option>'; }).join("")+
+      '<option value="__other"'+(pick && ppl.indexOf(pick)<0 ? ' selected' : '')+'>Someone else…</option></select>'+
+      '<input id="cg_pother" placeholder="Name" style="margin-top:6px;'+(pick && ppl.indexOf(pick)<0 ? '' : (ppl.length ? 'display:none;' : ''))+'" value="'+esc(pick && ppl.indexOf(pick)<0 && pick!=="__other" ? pick : "")+'"></div><div><label>How?</label><select id="cg_pmode"><option'+(st.mode==="Cash"?' selected':'')+'>Cash</option><option'+(st.mode==="UPI"?' selected':'')+'>UPI</option></select></div></div>'+
       '<div class="backupnote" style="margin-top:0;">The cafe owes this person until they are paid back (Change & refunds).</div>';
     html += '<div class="field"><label>Note (optional)</label><input id="cg_note" value="'+esc(st.note||"")+'" placeholder="e.g. ₹500 note, no change"></div>';
     html += '<div class="err" id="cg_err"></div><div class="sheetbtns"><button class="btn-cancel" id="cg_back">'+(o.back ? '← Back' : 'Skip')+'</button><button class="btn-save" id="cg_save">Save</button></div>';
     sheet.innerHTML = '<div class="paysheet">'+html+'</div>'; document.getElementById("sheetBg").classList.add("on");
     function read(){ var g = function(id){ var e = sheet.querySelector(id); return e ? e.value.trim() : undefined; };
       if(g("#cg_amt")!==undefined) st.amt = g("#cg_amt"); if(g("#cg_now")!==undefined) st.now = g("#cg_now"); if(g("#cg_cust")!==undefined) st.cust = g("#cg_cust"); if(g("#cg_phone")!==undefined) st.phone = g("#cg_phone");
-      if(g("#cg_person")!==undefined) st.person = g("#cg_person"); if(g("#cg_pmode")!==undefined) st.mode = g("#cg_pmode"); st.note = g("#cg_note"); }
+      if(g("#cg_person")!==undefined){ st.person = g("#cg_person"); if(st.person==="__other" || !st.person) st.person = g("#cg_pother") || ""; } if(g("#cg_pmode")!==undefined) st.mode = g("#cg_pmode"); st.note = g("#cg_note"); }
     function rest(){ var tot = o.amount || (+st.amt||0); return r2(tot - (o.type==="change" ? Math.max(0, +st.now||0) : 0)); }
     function showRest(){ read(); var r = sheet.querySelector("#cg_rest"); if(r) r.textContent = (+st.now>0) ? "Rest to return another way: "+rupee(rest()) : ""; }
+    var cps = sheet.querySelector("#cg_person"); if(cps) cps.addEventListener("change", function(){ var o2 = sheet.querySelector("#cg_pother"); o2.style.display = cps.value==="__other" ? "" : "none"; if(cps.value==="__other") o2.focus(); });
     var nw = sheet.querySelector("#cg_now"); if(nw) nw.addEventListener("input", showRest); showRest();
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-cvia]"), function(b){ b.addEventListener("click", function(){ read(); st.via = b.getAttribute("data-cvia"); draw(); }); });
     sheet.querySelector("#cg_back").addEventListener("click", function(){ if(o.back) o.back(); else { closeForm(); redrawSoon(); } });
@@ -16318,7 +16331,7 @@ function openChangeSheet(o){
         date:fmtDate(now), time:nowHM(), at:now.getTime(), byName:myName()||"Owner", note:(st.note||"").slice(0,80) };
       if(o.saleId){ rec.saleId = o.saleId; rec.billNo = o.billNo; }
       if(st.via==="later" || st.via==="advance"){ rec.customer = st.cust||""; rec.phone = (st.phone||"").replace(/[^\d+]/g,""); }
-      if(st.via==="person"){ rec.person = st.person || myName() || "Owner"; rec.personMode = st.mode; }
+      if(st.via==="person"){ if(!st.person) return bad("Choose or type who paid."); rec.person = st.person; rec.personMode = st.mode; }
       if(st.via==="advance") addAdvance(rec.customer, rec.phone, amt, o.type==="change" ? "Cash" : "UPI", (o.type==="change" ? "Change kept" : "Extra UPI kept")+(o.billNo ? " · bill "+o.billNo : ""));
       changeBook.push(rec); saveChangeBook(); renderAll();
       var msg = st.via==="counter" ? "Give "+rupee(amt)+" cash back from the counter." : st.via==="later" ? rupee(amt)+" to give "+(rec.customer||"the customer")+" later." :

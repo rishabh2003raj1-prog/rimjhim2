@@ -635,7 +635,7 @@ only add: an entry, then a separate "settled" / "checked" record, so nothing is 
   what the counter could give now (e.g. ₹300) and choose how the rest goes:
   - **🕒 Give later** — the customer comes back (name / phone optional);
   - **💰 Keep as advance (jama)** — a known customer; used up on their next udhaar bills;
-  - **🙋 Someone paid from own money** — staff, owner, manager or partner, in cash or UPI. **The cafe owes them**
+  - **🙋 Someone paid from own money** — a staff member of the outlet (staff list and counter logins; the counter login using the phone comes first; never the owner / partners; *Someone else…* to type a name), in cash or UPI. **The cafe owes them**
     until paid back (owner / manager: *Paid back from counter*, *Paid by cafe UPI* or *Adjusted (salary / other)*);
   - **📱 Sent from cafe UPI / bank**.
 - **Customer sent extra by UPI by mistake** (UPI → *Customer sent more than ₹…?* → amount received): the bill is saved
