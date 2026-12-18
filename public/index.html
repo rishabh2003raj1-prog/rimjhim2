@@ -8346,8 +8346,13 @@ function menuPdfSections(o){
     } else sec.rows.push({ name:m.name, local:m.localName||"", veg:m.veg, price:+m.price, photo:m.photo||"", m:m });
   });
   order.sort(function(a,b){ var ia = cats.indexOf(a), ib = cats.indexOf(b); return (ia<0?999:ia)-(ib<0?999:ib); });
+  // A dish without its own photo borrows one from the same dish in another style: "Onion Uttapam (Butter)" uses
+  // the "(oil)" photo; "Paneer Dosa (Desi ghee)" the "Paneer Dosa" one.
+  var base = {}; menuItems.forEach(function(m){ if(m && m.photo){ var k = dishBaseName(m.name); if(k && !base[k]) base[k] = m.photo; } });
+  order.forEach(function(c){ by[c].rows.forEach(function(r){ if(!r.photo){ var k = dishBaseName(r.name); if(base[k]){ r.photo = base[k]; r.borrowed = true; } } }); });
   return order.map(function(c){ return by[c]; });
 }
+function dishBaseName(n){ return normItem(String(n||"").replace(/\(\s*(oil|butter|desi\s*ghee|ghee|half|full|regular|large|small|medium|single|double|\d+\s*pcs?)\s*\)/ig, " ").replace(/\s+/g, " ")); }
 function rowPrice(r){
   if(r.price!==undefined) return "₹"+fmtQty(r.price);
   if(r.half!==null && r.full!==null) return "₹"+fmtQty(r.half)+" / "+fmtQty(r.full);
@@ -8358,12 +8363,22 @@ function ensureMenuFonts(){
   return Promise.all(["600 20px Fraunces","400 14px Inter","600 14px Inter"].map(function(f){ return document.fonts.load(f).catch(function(){}); })).catch(function(){});
 }
 // Load the dish photos the cafe has added (same site, so they can be drawn into the PDF).
-function loadMenuPhotos(o){
+// Photos load a few at a time (all at once timed out on phones with 100+ dishes, leaving later pages without
+// pictures); a photo that fails or is slow falls back to its small copy.
+function loadMenuPhotos(o, onProgress){
   var urls = {}; menuPdfSections(o).forEach(function(s){ s.rows.forEach(function(r){ if(r.photo) urls[r.photo] = 1; }); });
-  var out = {};
-  return Promise.all(Object.keys(urls).map(function(u){ return new Promise(function(res){
-    var im = new Image(), done = false; function fin(ok){ if(done) return; done = true; out[u] = ok ? im : null; res(); }
-    im.onload = function(){ fin(true); }; im.onerror = function(){ fin(false); }; setTimeout(function(){ fin(false); }, 8000); im.src = u; }); })).then(function(){ return out; });
+  var thumbs = {}; menuItems.forEach(function(m){ if(m && m.photo && m.thumb && m.thumbFor===m.photo) thumbs[m.photo] = m.thumb; });
+  var list = Object.keys(urls), out = {}, next = 0, done = 0;
+  function one(src, ms){ return new Promise(function(res){ var im = new Image(), fin = false; function end(ok){ if(fin) return; fin = true; res(ok ? im : null); }
+    im.onload = function(){ end(im.naturalWidth > 0); }; im.onerror = function(){ end(false); }; setTimeout(function(){ end(false); }, ms); im.src = src; }); }
+  function worker(){
+    if(next >= list.length) return Promise.resolve();
+    var u = list[next++];
+    return one(u, 30000).then(function(im){ return im || (thumbs[u] ? one(thumbs[u], 15000) : null); })
+      .then(function(im){ out[u] = im; done++; if(onProgress) try{ onProgress(done, list.length); }catch(e){} return worker(); });
+  }
+  var ws = []; for(var i=0;i<4;i++) ws.push(worker());
+  return Promise.all(ws).then(function(){ return out; });
 }
 // Lays the menu out into pages and draws them. Returns an array of canvases.
 function drawMenuPages(o, qrImg, photos){
@@ -8455,7 +8470,11 @@ function drawMenuPages(o, qrImg, photos){
     });
   } else {
     // Photo cards: each dish with its picture (or an illustrated badge), name, Hindi name and price.
-    var imgH = colW*0.66, nameF2 = font(9.5, 600), locF2 = font(8, 400), priceF2 = font(11, 700, sans);
+    // The picture box follows the shape of the dish photos (square photos → square boxes) so whole photos show,
+    // not a wide strip cut out of them; a photo of another shape is fitted whole inside its box.
+    var ratios = Object.keys(photos).map(function(k){ var p = photos[k]; return p && p.naturalWidth ? p.naturalHeight/p.naturalWidth : 0; }).filter(function(v){ return v > 0; }).sort(function(a,b){ return a-b; });
+    var ratio = ratios.length ? ratios[Math.floor(ratios.length/2)] : 0.75;
+    var imgH = colW*Math.min(1.25, Math.max(0.6, ratio)), nameF2 = font(9.5, 600), locF2 = font(8, 400), priceF2 = font(11, 700, sans);
     function cardH(r){ var lines = Math.min(2, wrap(r.name, colW - 14*S, nameF2).length); return imgH + 8*S + lines*12*S + (o.hindi && r.local ? 10*S : 0) + 20*S; }
     function secHead(text, small){
       ctx.textAlign = "center"; ctx.fillStyle = th.accent; ctx.font = font(small ? 12 : 17, 600, serif); ctx.fillText(text, W/2, y + (small ? 11 : 15)*S);
@@ -8467,7 +8486,11 @@ function drawMenuPages(o, qrImg, photos){
       ctx.save(); rrect(x, yy, colW, h, 10*S); ctx.fillStyle = th.card; ctx.fill(); ctx.strokeStyle = th.line; ctx.lineWidth = 0.8*S; ctx.stroke(); ctx.restore();
       ctx.save(); rrect(x, yy, colW, imgH, 10*S); ctx.clip();
       var im = r.photo ? photos[r.photo] : null;
-      if(im && im.naturalWidth){ var sc = Math.max(colW/im.naturalWidth, imgH/im.naturalHeight), iw = im.naturalWidth*sc, ih = im.naturalHeight*sc; ctx.drawImage(im, x + (colW-iw)/2, yy + (imgH-ih)/2, iw, ih); }
+      if(im && im.naturalWidth){
+        var fit = Math.abs((im.naturalHeight/im.naturalWidth) / (imgH/colW) - 1) > 0.06;   // a different shape: show it whole
+        var sc = fit ? Math.min(colW/im.naturalWidth, imgH/im.naturalHeight) : Math.max(colW/im.naturalWidth, imgH/im.naturalHeight), iw = im.naturalWidth*sc, ih = im.naturalHeight*sc;
+        if(fit){ ctx.fillStyle = "#F4F1EA"; ctx.fillRect(x, yy, colW, imgH); }
+        ctx.drawImage(im, x + (colW-iw)/2, yy + (imgH-ih)/2, iw, ih); }
       else {
         var g = ctx.createLinearGradient(x, yy, x + colW, yy + imgH); g.addColorStop(0, th.accent); g.addColorStop(1, th.line); ctx.globalAlpha = 0.28; ctx.fillStyle = g; ctx.fillRect(x, yy, colW, imgH); ctx.globalAlpha = 1;
         ctx.fillStyle = th.bg; ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc(x + colW/2, yy + imgH/2, imgH*0.34, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
@@ -8547,8 +8570,10 @@ function openMenuPdfSheet(){
     html += '<div class="field two"><div><label>Phone for orders</label><input id="mp_phone" inputmode="tel" value="'+esc(o.phone)+'"></div><div><label>Note at the bottom</label><input id="mp_note" value="'+esc(o.note)+'"></div></div>';
     html += '<div class="dgroup">Size</div><div class="kqchips" style="justify-content:flex-start;">'+[["A4","A4 · wall / counter (2 columns)"],["A5","A5 · table card"]].map(function(x){ return '<button data-mps="'+x[0]+'" class="'+(o.size===x[0]?"on":"")+'">'+x[1]+'</button>'; }).join("")+'</div>';
     html += '<div class="dgroup">Layout</div><div class="kqchips" style="justify-content:flex-start;">'+[["photos","🖼️ With food pictures"],["list","📃 Classic list"]].map(function(x){ return '<button data-mpl="'+x[0]+'" class="'+(o.layout===x[0]?"on":"")+'">'+x[1]+'</button>'; }).join("")+'</div>';
-    if(o.layout==="photos"){ var np = menuItems.filter(function(m){ return m.active!==false && m.photo; }).length, nt = menuItems.filter(function(m){ return m.active!==false && +m.price>0; }).length;
-      html += '<div class="backupnote">'+np+' of '+nt+' dishes have a photo. Dishes without one get an illustrated picture. Add your own photos in Menu → tap a dish → 📷 for the best look.</div>'; }
+    if(o.layout==="photos"){ var rowsAll = []; menuPdfSections(o).forEach(function(sx){ rowsAll = rowsAll.concat(sx.rows); });
+      var nOwn = rowsAll.filter(function(r){ return r.photo && !r.borrowed; }).length, nBor = rowsAll.filter(function(r){ return r.borrowed; }).length, none = rowsAll.filter(function(r){ return !r.photo; });
+      html += '<div class="backupnote">'+nOwn+' of '+rowsAll.length+' dishes have their own photo'+(nBor ? '; '+nBor+' use the photo of the same dish in another style (oil / butter / ghee…)' : '')+'.'+
+        (none.length ? ' <b>'+none.length+' without a photo</b> get an illustrated picture: '+esc(none.slice(0,12).map(function(r){ return r.name; }).join(", "))+(none.length>12 ? ' …' : '')+'. Add photos in Menu → tap a dish → 📷.' : '')+'</div>'; }
     html += '<div class="dgroup">Look</div><div class="kqchips" style="justify-content:flex-start;">'+Object.keys(MENU_THEMES).map(function(k){ return '<button data-mpt="'+k+'" class="'+(o.theme===k?"on":"")+'">'+MENU_THEMES[k].name+'</button>'; }).join("")+'</div>';
     html += '<label class="poclose"><input type="checkbox" id="mp_hindi"'+(o.hindi?" checked":"")+'> Show Hindi names under the dishes</label>';
     html += '<label class="poclose"><input type="checkbox" id="mp_veg"'+(o.veg?" checked":"")+'> Veg / egg / non-veg marks</label>';
@@ -8568,15 +8593,21 @@ function openMenuPdfSheet(){
     document.getElementById("mp_show").addEventListener("click", function(){ read(); preview(); });
     document.getElementById("mp_make").addEventListener("click", function(){ read(); make(); });
   }
-  function build(){ var qr0; return ensureMenuFonts().then(function(){ return menuQrImage(o); }).then(function(qr){ qr0 = qr; return o.layout==="photos" ? loadMenuPhotos(o) : {}; }).then(function(ph){ return drawMenuPages(o, qr0, ph); }); }
+  var photoCache = null;   // photos loaded for the preview are reused by Make PDF
+  function build(onProg){ var qr0; return ensureMenuFonts().then(function(){ return menuQrImage(o); }).then(function(qr){ qr0 = qr;
+      if(o.layout!=="photos") return {};
+      var want = {}; menuPdfSections(o).forEach(function(sx){ sx.rows.forEach(function(r){ if(r.photo) want[r.photo] = 1; }); });
+      if(photoCache && Object.keys(want).every(function(u){ return photoCache[u]; })) return photoCache;
+      return loadMenuPhotos(o, onProg).then(function(ph){ photoCache = Object.assign(photoCache || {}, ph); return photoCache; }); })
+    .then(function(ph){ return drawMenuPages(o, qr0, ph); }); }
   function preview(){
     var box = document.getElementById("mp_prev"); box.innerHTML = '<div class="muted">Drawing…</div>';
-    build().then(function(r){ box.innerHTML = '<div class="muted" style="margin-bottom:8px;">'+r.pages.length+' page'+(r.pages.length!==1?'s':'')+' · '+o.size+'</div>'+r.pages.map(function(c){ return '<img src="'+c.toDataURL("image/jpeg", 0.8)+'" alt="Menu page">'; }).join(""); box.scrollIntoView({ behavior:"smooth", block:"start" }); })
+    build(function(d, n){ var e = document.getElementById("mp_prev"); if(e) e.innerHTML = '<div class="muted">Loading photos '+d+' / '+n+'…</div>'; }).then(function(r){ box.innerHTML = '<div class="muted" style="margin-bottom:8px;">'+r.pages.length+' page'+(r.pages.length!==1?'s':'')+' · '+o.size+'</div>'+r.pages.map(function(c){ return '<img src="'+c.toDataURL("image/jpeg", 0.8)+'" alt="Menu page">'; }).join(""); box.scrollIntoView({ behavior:"smooth", block:"start" }); })
       .catch(function(){ box.innerHTML = '<div class="err" style="display:block;">Couldn’t draw the menu.</div>'; });
   }
   function make(){
     var btn = document.getElementById("mp_make"); btn.disabled = true; btn.textContent = "Making…";
-    Promise.all([ensurePdfLib(), build()]).then(function(res){
+    Promise.all([ensurePdfLib(), build(function(d, n){ if(btn.isConnected) btn.textContent = "Loading photos "+d+" / "+n+"…"; })]).then(function(res){
       var r = res[1], doc = new window.jspdf.jsPDF({ unit:"pt", format: o.size==="A5" ? "a5" : "a4", compress:true });
       r.pages.forEach(function(c, i){ if(i) doc.addPage(); doc.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, r.sizePt[0], r.sizePt[1]); });
       sharePdf(doc, (o.title||"Menu").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"_")+"_Menu_"+o.size+".pdf");

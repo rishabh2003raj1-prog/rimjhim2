@@ -356,8 +356,13 @@ optional photo, reorderable.
 - **🖨️ Printable menu (PDF)**: a ready-to-print menu of the dishes on the menu.
   - **Layouts**: 🖼️ *with food pictures* (cards: picture, veg mark, name, Hindi name, price — 4 per row on A4, 3 on A5)
     or 📃 *classic list* (dotted price lines, 2 columns on A4). Pictures are the cafe's own dish photos (Menu → dish →
-    📷); dishes without one get an illustrated picture. The footer says "Images are for illustration only; actual food
-    may vary".
+    📷). **The whole photo shows**: the picture boxes take the shape of the dish photos (square photos → square
+    boxes) and a photo of another shape is fitted whole, never cut off. A dish without its own photo **borrows the
+    photo of the same dish in another style** ("Onion Uttapam (Butter)" uses the "(oil)" one); only dishes with no
+    such relative get an illustrated picture, and the screen lists them so photos can be added. Photos load four at a
+    time with a longer wait and the small copy as backup ("Loading photos 34 / 96…"), so big menus don't lose the
+    pictures on later pages; photos loaded for the preview are reused for the PDF. The footer says "Images are for
+    illustration only; actual food may vary".
   - **Looks**: Royal maroon & gold, Emerald & cream, Charcoal & copper, Terracotta (with ornamental borders), Classic
     cream, Dark & gold, Clean white. **Sizes**: A4 (wall / counter) or A5 (table card).
   - **Legal note** at the end (on by default, editable, "reset to the standard note"): images are illustrative and food
