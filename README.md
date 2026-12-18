@@ -988,7 +988,14 @@ to; hand-picked ones and delivery charges are never changed. Nothing pops up; Re
   Hindi" always wins; without one an automatic name is shown (`autoHindi`: a list of ~300 food words — Tea → चाय,
   Boiled Eggs → उबले अंडे — and spelling by sound for the rest). **Records → Menu → अ Hindi names** lists every dish
   and stock item with its suggested name to check, correct and save in one go (✨ Better names with AI when the
-  server has the AI). Saved names show on every phone, also in English mode.
+  server has the AI: it sends the names shown to the AI, which returns the Hindi name staff would actually say for
+  each — e.g. Kala Khatta → काला खट्टा — filled into the boxes to check before Save; needs internet). Saved names show
+  on every phone, also in English mode.
+- **अ Hinglish → हिंदी**: type a Hindi name in English letters and get Devanagari — under "Name in Hindi" in the dish
+  form, the stock item form and zones (an empty box takes the English name), and in the Hindi names sheet (one
+  button for every box typed in English letters; a box also converts when you leave it). "aloo pyaaj paratha (tel)"
+  → आलू प्याज पराठा (तेल). It uses ~150 common Hinglish kitchen words (tel, desi, lal, meetha, pani, wala…), then the
+  food list and spelling by sound; Hindi already typed stays. Works offline.
 - **Privacy policy** (`/privacy.html`, written to the DPDP Act 2023) and **Terms of use** (`/terms.html`), linked from
   the sign-in screen and the customer page. The app listing (manifest) has a description and categories.
 - **Error monitoring**: errors on any signed-in phone (staff or customer) are sent to the server (up to 5 per

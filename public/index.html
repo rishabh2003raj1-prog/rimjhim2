@@ -438,6 +438,7 @@
   .isrow{display:grid;grid-template-columns:26px 1fr 44px 74px;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);} .isrk{color:var(--ink-soft);font-size:13px;}
   .isnm{min-width:0;} .isnm b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .isnm small{display:block;font-size:11px;color:var(--ink-soft);}
   .isbar{display:block;height:4px;border-radius:2px;background:var(--brand);opacity:.55;margin-top:4px;} .isq{text-align:right;font-size:17px;} .isa{text-align:right;font-size:12px;line-height:1.3;}
+  .hibtn{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--ok-bg);color:var(--brand);font:inherit;font-size:13px;font-weight:600;}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -8028,7 +8029,7 @@ function renderMenuFormSheet(draft, isEdit){
   html += draft.photo ? '<div class="billphoto"><img src="'+esc(draft.photo)+'" alt="Dish photo"><div class="billphotobtns"><button class="btn-cancel" id="m_imgchange">Replace photo</button><button class="btn-del" id="m_imgremove">Remove</button></div></div>'
                       : '<button class="btn-additem" id="m_imgadd" style="margin-bottom:12px;">'+ico("camera")+'Add dish photo (shown on the menu and billing screen)</button>';
   html += '<div class="field two"><div><label>Name</label><input type="text" id="m_name" value="'+esc(draft.name)+'" placeholder="e.g. Masala chai"></div>';
-  html += '<div><label>Name in Hindi / local (optional)</label><input type="text" id="m_local" value="'+esc(draft.localName||"")+'" placeholder="'+esc(draft.name ? autoHindi(draft.name) : "e.g. मसाला चाय")+'"></div></div>';
+  html += '<div><label>Name in Hindi / local (optional)</label><input type="text" id="m_local" value="'+esc(draft.localName||"")+'" placeholder="'+esc(draft.name ? autoHindi(draft.name) : "e.g. मसाला चाय")+'">'+hiBtn("m_local", "m_name")+'</div></div>';
   html += '<div class="field two"><div><label>Category</label><input type="text" id="m_cat" list="m_cats" value="'+esc(draft.category||"")+'"></div>';
   html += '<div><label>Selling price (₹)</label><input type="number" inputmode="decimal" id="m_price" value="'+esc(draft.price)+'"></div></div>';
   html += '<datalist id="m_cats">'+menuCats().map(function(c){ return '<option value="'+esc(c)+'">'; }).join("")+'</datalist>';
@@ -9745,7 +9746,7 @@ function openZoneForm(zid){
   var z = zid ? JSON.parse(JSON.stringify(zoneById(zid))) : { id:uid(), name:"", hi:"", icon:"📍", every:"daily", points:[], inCharge:"" };
   var sheet = document.getElementById("sheet");
   var html = '<h2 class="serif">'+(zid?"Edit zone":"New zone")+'</h2>';
-  html += '<div class="field two"><div><label>Name</label><input type="text" id="zf_name" value="'+esc(z.name)+'" placeholder="e.g. Rooftop"></div><div><label>Name in Hindi</label><input type="text" id="zf_hi" value="'+esc(z.hi||"")+'" placeholder="'+esc(z.name?autoHindi(z.name):"e.g. छत")+'"></div></div>';
+  html += '<div class="field two"><div><label>Name</label><input type="text" id="zf_name" value="'+esc(z.name)+'" placeholder="e.g. Rooftop"></div><div><label>Name in Hindi</label><input type="text" id="zf_hi" value="'+esc(z.hi||"")+'" placeholder="'+esc(z.name?autoHindi(z.name):"e.g. छत")+'">'+hiBtn("zf_hi", "zf_name")+'</div></div>';
   html += '<div class="field"><label>Picture</label><div class="zicons">'+ZONE_ICONS.concat(ZONE_ICONS.indexOf(z.icon)<0?[z.icon]:[]).map(function(i){ return '<button data-zi="'+i+'" class="'+(i===z.icon?'on':'')+'">'+i+'</button>'; }).join("")+'</div></div>';
   html += '<div class="field two"><div><label>Check it</label><select id="zf_every">'+Object.keys(ZONE_EVERY).map(function(k){ return '<option value="'+k+'"'+(z.every===k?' selected':'')+'>'+ZONE_EVERY[k].t+' · '+ZONE_EVERY[k].hi+'</option>'; }).join("")+'</select></div>'+
     '<div><label>Person in charge</label><select id="zf_in"><option value="">— nobody —</option>'+activeStaff().map(function(s){ return '<option value="'+esc(s.id)+'"'+(z.inCharge===s.id?' selected':'')+'>'+esc(s.name)+'</option>'; }).join("")+'</select></div></div>';
@@ -11303,7 +11304,9 @@ function openHindiNamesSheet(){
     var html = '<h2 class="serif">अ Hindi names · हिंदी नाम</h2>';
     html += '<div class="backupnote">These show on the Counter, Kitchen, Live orders and bills when the app is in हिंदी. Check each one and correct it if needed, then Save. English names stay as they are.</div>';
     html += '<div class="rentsw" style="margin-bottom:8px;"><span>Show</span><div><button class="'+(!showAll?'on':'')+'" id="hn_missing">Without a Hindi name ('+rows.filter(function(r){ return !r.had; }).length+')</button><button class="'+(showAll?'on':'')+'" id="hn_all">All ('+rows.length+')</button></div></div>';
+    html += '<button class="btn-additem" id="hn_conv" style="margin-bottom:8px;">अ Hinglish → हिंदी <span class="muted" style="font-weight:400;">· boxes typed in English letters</span></button>';
     if(cloud.ai) html += '<button class="btn-additem" id="hn_ai" style="margin-bottom:8px;">'+ico("bulb")+'Better names with AI</button>';
+    html += '<div class="muted" style="font-size:12px;margin:-2px 0 8px;">Type in Hinglish (e.g. <i>aloo pyaaj paratha</i>) — it turns into Hindi when you leave the box, or tap the button.'+(cloud.ai ? ' <b>Better names with AI</b> asks the AI for the Hindi name staff would say for every dish shown (needs internet), then you check and Save.' : '')+'</div>';
     var sec = "";
     html += list.length ? list.map(function(r){ var i = rows.indexOf(r), h = "";
       if(r.kind!==sec){ sec = r.kind; h = '<div class="barsub" style="margin:12px 0 4px;font-weight:600;">'+(r.kind==="dish" ? "🍽️ Dishes" : "📦 Stock items (Kitchen)")+'</div>'; }
@@ -11315,6 +11318,11 @@ function openHindiNamesSheet(){
     document.getElementById("hn_missing").addEventListener("click", function(){ sync(); showAll = false; draw(); });
     document.getElementById("hn_all").addEventListener("click", function(){ sync(); showAll = true; draw(); });
     document.getElementById("hn_c").addEventListener("click", closeForm);
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-hn]"), function(inp){ inp.addEventListener("blur", function(){ if(/[A-Za-z]/.test(inp.value)){ inp.value = hinglishToHindi(inp.value); rows[+inp.getAttribute("data-hn")].v = inp.value; } }); });
+    document.getElementById("hn_conv").addEventListener("click", function(){
+      sync(); var n = 0; rows.filter(function(r){ return showAll || !r.had; }).forEach(function(r){ if(/[A-Za-z]/.test(r.v||"")){ r.v = hinglishToHindi(r.v); n++; } });
+      draw(); rjToast(n ? n+" converted to Hindi · हिंदी में बदले" : "Nothing typed in English letters");
+    });
     var ai = document.getElementById("hn_ai");
     if(ai) ai.addEventListener("click", function(){
       sync(); var todo = rows.filter(function(r){ return showAll || !r.had; }); if(!todo.length) return;
@@ -11802,6 +11810,33 @@ function autoHindi(name){
   return (AUTO_HI_CACHE[name] = r);
 }
 function hindiOn(){ return appLang()==="hi"; }
+// Hinglish typed in a Hindi-name box → Devanagari ("aloo pyaaj paratha" → "आलू प्याज पराठा"). Words already in
+// Hindi stay; food words use the dictionary, the rest are spelt out sound by sound. Works offline.
+var HINGLISH_HI = { tel:"तेल", oil:"तेल", desi:"देसी", pyaj:"प्याज", pyaaz:"प्याज़", hari:"हरी", hara:"हरा", lal:"लाल", laal:"लाल", kala:"काला", kaala:"काला", kali:"काली", meetha:"मीठा", mitha:"मीठा", meethi:"मीठी",
+  namkeen:"नमकीन", thanda:"ठंडा", thandi:"ठंडी", dudh:"दूध", pudina:"पुदीना", chini:"चीनी", cheeni:"चीनी", saunf:"सौंफ", badam:"बादाम", kishmish:"किशमिश", malai:"मलाई", chhach:"छाछ", chaach:"छाछ",
+  sada:"सादा", saada:"सादा", lauki:"लौकी", lehsun:"लहसुन", lahsun:"लहसुन", kadak:"कड़क", jaljeera:"जलजीरा", pani:"पानी", paani:"पानी", bada:"बड़ा", badi:"बड़ी", chhoti:"छोटी", do:"दो", teen:"तीन", char:"चार",
+  sikanji:"शिकंजी", shikanji:"शिकंजी", rabri:"रबड़ी", rabdi:"रबड़ी", mysore:"मैसूर", podi:"पोडी", missi:"मिस्सी", makki:"मक्की", sarson:"सरसों", bajra:"बाजरा", jowar:"ज्वार", wala:"वाला", wali:"वाली", wale:"वाले",
+  kurkure:"कुरकुरे", momo:"मोमो", momos:"मोमोज़", steam:"स्टीम", chowmein:"चाउमीन", manchurian:"मंचूरियन", chilli:"चिली", chili:"चिली", mix:"मिक्स", veg:"वेज", special:"स्पेशल", half:"हाफ़", full:"फ़ुल",
+  cheese:"चीज़", extra:"एक्स्ट्रा", plain:"प्लेन", nashta:"नाश्ता", khana:"खाना", bina:"बिना", aur:"और", ke:"के", ki:"की", ka:"का", se:"से", mein:"में", zyada:"ज़्यादा", jyada:"ज़्यादा", kam:"कम", thoda:"थोड़ा",
+  garma:"गरमा", garam:"गरम", taza:"ताज़ा", tazaa:"ताज़ा", ubla:"उबला", ubli:"उबली", uble:"उबले", anda:"अंडा", ande:"अंडे", murga:"मुर्गा", murgh:"मुर्ग़", gosht:"गोश्त", machli:"मछली", kheera:"खीरा", kakdi:"ककड़ी",
+  gajar:"गाजर", mooli:"मूली", shimla:"शिमला", patta:"पत्ता", patti:"पत्ती", gobi:"गोभी", pyaaj:"प्याज", aloo:"आलू", alu:"आलू", matar:"मटर", chana:"चना", chane:"चने", moong:"मूंग", masoor:"मसूर", urad:"उड़द",
+  imli:"इमली", gud:"गुड़", ghee:"घी", makhan:"मक्खन", makkhan:"मक्खन", dhai:"दही", sookha:"सूखा", sukha:"सूखा", geela:"गीला", tadka:"तड़का", chatpata:"चटपटा", teekha:"तीखा", tikha:"तीखा", dum:"दम", bhuna:"भुना",
+  bharwa:"भरवां", bharwan:"भरवां", kesar:"केसर", elaichi:"इलायची", ilaichi:"इलायची", nariyal:"नारियल", pista:"पिस्ता", akhrot:"अखरोट", gulab:"गुलाब", jamun:"जामुन", rasgulla:"रसगुल्ला", ladoo:"लड्डू", laddu:"लड्डू" };
+function hinglishToHindi(t){ t = String(t||""); if(!/[A-Za-z]/.test(t)) return t;
+  return autoHindi(t.replace(/[A-Za-z]+/g, function(w){ var h = HINGLISH_HI[w.toLowerCase()]; return h !== undefined ? h : w; })); }
+// A "अ → हिंदी" button under a Hindi-name box: converts what was typed, or (box empty) the English name.
+function hiBtn(to, src){ return '<button type="button" class="hibtn" data-hito="'+to+'"'+(src ? ' data-hisrc="'+src+'"' : '')+'>अ Hinglish → हिंदी</button>'; }
+document.addEventListener("click", function(ev){
+  var b = ev.target && ev.target.closest ? ev.target.closest("[data-hito]") : null; if(!b) return;
+  ev.preventDefault();
+  var inp = document.getElementById(b.getAttribute("data-hito")); if(!inp) return;
+  var v = inp.value.trim(), src = b.getAttribute("data-hisrc") ? document.getElementById(b.getAttribute("data-hisrc")) : null;
+  if(/[A-Za-z]/.test(v)) inp.value = hinglishToHindi(v);
+  else if(!v && src && src.value.trim()) inp.value = hinglishToHindi(src.value.trim());
+  else { rjToast(v ? "Already in Hindi · पहले से हिंदी में" : "Type the name in Hinglish first, e.g. aloo paratha"); return; }
+  inp.dispatchEvent(new Event("input", { bubbles:true })); inp.dispatchEvent(new Event("change", { bubbles:true }));
+  buzz(10);
+});
 // The Hindi name to show for a dish / stock item ("" when none should show).
 function hiNameOf(x){ if(!x) return ""; return x.localName || (hindiOn() ? autoHindi(x.name) : ""); }
 // A live-order / bill line: its dish's Hindi name, else the line's own.
@@ -12036,7 +12071,7 @@ function openIngredientForm(ingId, presetType){
   html += '<div class="field two"><div><label>Name</label><input type="text" id="i_name" value="'+esc(g?g.name:"")+'"></div>';
   html += '<div><label>Recipe unit</label><select id="i_unit">'+["g","ml","pcs","litre","kg","packet"].map(function(u){ return '<option '+(g&&g.unit===u?"selected":"")+'>'+u+'</option>'; }).join("")+'</select></div></div>';
   var iPhoto = g ? (g.photo||null) : null;
-  html += '<div class="field two"><div><label>Name in Hindi (Kitchen screen)</label><input type="text" id="i_local" placeholder="e.g. पनीर" value="'+esc(g&&g.localName||"")+'"></div>'+
+  html += '<div class="field two"><div><label>Name in Hindi (Kitchen screen)</label><input type="text" id="i_local" placeholder="e.g. पनीर" value="'+esc(g&&g.localName||"")+'">'+hiBtn("i_local", "i_name")+'</div>'+
     '<div><label>Photo</label><button class="btn-additem" id="i_photo" style="padding:8px;">'+(iPhoto?'<img src="'+esc(iPhoto)+'" alt="" style="height:26px;vertical-align:middle;border-radius:4px;"> Change':ico("camera")+'Add photo')+'</button></div></div>';
   html += '<div class="field"><label>Type</label><select id="i_type">'+ING_TYPES.map(function(t){ return '<option '+((g&&g.type===t)||(!g&&t===(presetType||"Raw material"))?"selected":"")+'>'+t+'</option>'; }).join("")+'</select></div>';
   html += '<div class="backupnote">Use the small unit you actually cook with (g, ml, pcs). Buying in kg or litre is handled automatically. Mark items you cook and store — gravy, boiled potato — as "Cooked / prepared".</div>';
