@@ -615,6 +615,21 @@ or "🙋 Self service — customers collect at the counter" (`settings.waiterSer
 the 🛎️ Waiter button, banner and alerts on every phone of that outlet, and the Live orders guide says "call order N
 to collect it at the counter" (✔ Collected) instead of serving at the table.
 
+### 🔎 Counter search (type or speak)
+- A search box above the sections finds dishes as you type: English name, Hindi / local name, or section
+  ("south" → Masala Dosa, Idli), and forgives spelling slips ("paner tika" → Paneer Tikka). Tap results to add them;
+  **✕** clears; tapping a section also clears the search.
+- **🎤 Voice** (phones whose browser supports it; Hindi when the app is in Hindi): say a dish to find it. Say a number
+  first — "2 masala chai", "do idli", "दो चाय" — and it is added straight to the bill when one dish clearly matches
+  (if two match, e.g. "3 chai" with Masala and Ginger Chai, it only shows them to pick).
+
+### 🍽️ Items sold (owner / partner / manager)
+- Dashboard → **Items sold** card: the top dishes for the dashboard's period; **All menu items ›** opens the report.
+- The report lists **every menu item**, including those not sold, for **Today, Yesterday, This week, 7 days, This
+  month, Last month, 30 days or a custom range**: quantity, amount (bill prices before bill discounts; tallied plates
+  at the menu price), and ▲ / ▼ against the same number of days just before. Staff meals are left out. Sort by most
+  sold, ₹ earned, menu order or section (with section totals). **PDF** for sharing.
+
 ### 💳 Smart payment at the Counter
 - **Cash**: likely notes for the total (₹137 → ₹140 / ₹150 / ₹200 / ₹500 with the change shown), note buttons ₹10–₹500,
   **coins ₹1, ₹2, ₹5, ₹10**, **↶ Undo** (last note or coin) and Reset. Change to give back is spoken in Hindi.

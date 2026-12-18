@@ -428,6 +428,16 @@
   .cgvias button span{grid-row:span 2;font-size:22px;} .cgvias button small{color:var(--ink-soft);font-size:12px;} .cgvias button.on{border-color:var(--brand);box-shadow:inset 0 0 0 2px var(--brand);}
   .cgnew{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;} .cgnew button{padding:10px 6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-weight:600;color:var(--ink);}
   .cgrow{padding:8px 0;border-bottom:1px solid var(--line);} .cgrow:last-child{border-bottom:none;} .cgacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;} .cgacts button{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);} .cgacts button.bad{color:var(--bad);}
+  .csearch{display:flex;align-items:center;gap:6px;margin:8px 0 6px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);}
+  .csearch .csico{color:var(--ink-soft);display:flex;} .csearch input{flex:1;border:none;background:none;font:inherit;font-size:16px;padding:12px 0;min-width:0;color:var(--ink);outline:none;}
+  .csearch button{border:none;background:none;font-size:18px;width:40px;height:40px;border-radius:50%;color:var(--ink-soft);} .csearch .cmic{background:var(--ok-bg);} .csearch .cmic.on{background:var(--bad);color:#fff;animation:micpulse 1s infinite;}
+  @keyframes micpulse{50%{transform:scale(1.08);}}
+  .isranges,.issort{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center;} .issort{font-size:13px;color:var(--ink-soft);}
+  .isranges button,.issort button{padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);} .isranges button.on,.issort button.on{background:var(--brand);border-color:var(--brand);color:#fff;}
+  .issum{margin-bottom:10px;} .ishead{display:grid;grid-template-columns:26px 1fr 44px 74px;gap:6px;font-size:11px;color:var(--ink-soft);padding:0 0 4px;border-bottom:1px solid var(--line);} .ishead span:nth-child(n+3){text-align:right;}
+  .isrow{display:grid;grid-template-columns:26px 1fr 44px 74px;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);} .isrk{color:var(--ink-soft);font-size:13px;}
+  .isnm{min-width:0;} .isnm b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .isnm small{display:block;font-size:11px;color:var(--ink-soft);}
+  .isbar{display:block;height:4px;border-radius:2px;background:var(--brand);opacity:.55;margin-top:4px;} .isq{text-align:right;font-size:17px;} .isa{text-align:right;font-size:12px;line-height:1.3;}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -1724,6 +1734,8 @@
         <h3>Profit breakdown <span class="muted" id="pbRangeLbl"></span></h3>
         <div id="profitBreak"></div>
       </div>
+
+      <div id="itemsSoldBox"></div>
 
       <div class="card" id="splitCard" style="display:none;">
         <h3>Food vs drinks &amp; water</h3>
@@ -4386,6 +4398,7 @@ function renderDashboard(){
     (totalLoan ? '<div class="psrow"><span>Working capital loans outstanding</span><b class="warnamt">'+rupee(totalLoan)+'</b></div>' : '')+
     '<div class="barsub" style="margin-top:8px;">Partner money is kept apart from sales and profit. See Records → Partners.</div>';
 
+  try{ renderItemsSoldCard(dateList); }catch(e){ console.error(e); }
   renderFoodDrinkSplit(dateList, totalSales, totalPurch);
   renderFixedCosts(dateList);
 
@@ -5102,6 +5115,98 @@ function openFixedCostForm(){
   });
 }
 
+// ---------- 🍽️ ITEMS SOLD (owner / partner / manager) ----------
+// How many of every menu item went out in a period: counter bills and tallied plates (dishlog_v1, staff meals
+// left out). Amount = what the bills charged (before bill discounts); tallied plates at the menu price.
+function canSeeItemsSold(){ var a = myAccess(); return canReadKey(DISH_KEY) && a!=="billing" && a!=="chef"; }
+function itemsSoldBetween(from, to){
+  var out = {};
+  function g(id){ return out[id] || (out[id] = { qty:0, amt:0, bills:0 }); }
+  var billAmt = {};
+  sales.forEach(function(s){ if(!s.order || s.date < from || s.date > to) return;
+    (s.order.items||[]).forEach(function(i){ if(!i.menuId) return; var k = s.id+"|"+i.menuId; billAmt[k] = (billAmt[k]||0) + (+i.qty||0)*(+i.price||0); }); });
+  dishLog.forEach(function(d){ if(d.staffMeal || d.date < from || d.date > to || !d.menuId) return;
+    var x = g(d.menuId), q = +d.qty||0, m = menuById(d.menuId); x.qty += q;
+    if(d.orderId){ var k = d.orderId+"|"+d.menuId; if(billAmt[k]!==undefined){ x.amt += billAmt[k]; delete billAmt[k]; } x.bills++; }
+    else x.amt += q * (m ? +m.price||0 : 0); });
+  return out;
+}
+function isRange(key, cf, ct){
+  var T = fmtDate(new Date()), d = new Date(), dow = (d.getDay()+6)%7, ym = T.slice(0,7);
+  var lm = new Date(d.getFullYear(), d.getMonth()-1, 1), lmE = new Date(d.getFullYear(), d.getMonth(), 0);
+  var r = key==="today" ? [T, T] : key==="yesterday" ? [addDays(T,-1), addDays(T,-1)] : key==="week" ? [addDays(T,-dow), T] : key==="7d" ? [addDays(T,-6), T] :
+    key==="month" ? [ym+"-01", T] : key==="lastmonth" ? [fmtDate(lm), fmtDate(lmE)] : key==="30d" ? [addDays(T,-29), T] : [cf||T, ct||T];
+  if(r[0] > r[1]) r = [r[1], r[0]];
+  var n = Math.round((parseDate(r[1]) - parseDate(r[0]))/86400000) + 1;
+  return { from:r[0], to:r[1], days:n, pFrom:addDays(r[0], -n), pTo:addDays(r[0], -1) };
+}
+var IS_RANGES = [["today","Today"],["yesterday","Yesterday"],["week","This week"],["7d","7 days"],["month","This month"],["lastmonth","Last month"],["30d","30 days"],["custom","Custom…"]];
+function openItemsSold(key, cf, ct){
+  var st = { key:key||"today", cf:cf, ct:ct, sort:"qty" }, sheet = document.getElementById("sheet");
+  function draw(){
+    var rg = isRange(st.key, st.cf, st.ct), now = itemsSoldBetween(rg.from, rg.to), prev = itemsSoldBetween(rg.pFrom, rg.pTo);
+    var ids = {}; menuItems.forEach(function(m){ if(m.active!==false) ids[m.id] = 1; }); Object.keys(now).forEach(function(id){ ids[id] = 1; });
+    var rows = Object.keys(ids).map(function(id, i){ var m = menuById(id), n = now[id] || { qty:0, amt:0 }, p = prev[id] || { qty:0 };
+      return { id:id, m:m, name: m ? m.name : "Removed dish", hn: m ? hiNameOf(m) : "", cat: m ? (m.category||"Other") : "Other", qty:r2(n.qty), amt:r2(n.amt), pq:r2(p.qty), ord: m ? menuItems.indexOf(m) : 1e6+i }; });
+    var sold = rows.filter(function(r){ return r.qty>0; }), unsold = rows.filter(function(r){ return !r.qty; });
+    var sorter = { qty:function(a,b){ return b.qty-a.qty || b.amt-a.amt; }, amt:function(a,b){ return b.amt-a.amt || b.qty-a.qty; }, menu:function(a,b){ return a.ord-b.ord; } }[st.sort==="cat" ? "menu" : st.sort];
+    sold.sort(sorter); unsold.sort(function(a,b){ return a.ord-b.ord; });
+    var tq = r2(sold.reduce(function(a,r){ return a+r.qty; },0)), ta = r2(sold.reduce(function(a,r){ return a+r.amt; },0)), pt = r2(Object.keys(prev).reduce(function(a,k){ return a+prev[k].qty; },0));
+    var maxQ = sold.reduce(function(a,r){ return Math.max(a, r.qty); }, 0) || 1;
+    function chg(r){ if(!r.pq && !r.qty) return ''; if(!r.pq) return '<small class="ok">new</small>'; var d = r2(r.qty - r.pq); return d ? '<small class="'+(d>0?'ok':'bad')+'">'+(d>0?'▲':'▼')+Math.abs(d)+'</small>' : '<small class="muted">=</small>'; }
+    function row(r, i){ return '<div class="isrow"><span class="isrk">'+(r.qty ? (i+1) : '–')+'</span><div class="isnm"><b class="notr">'+esc(r.name)+'</b>'+(r.hn ? '<small class="notr">'+esc(r.hn)+'</small>' : '')+
+      (r.qty ? '<i class="isbar" style="width:'+Math.max(4, Math.round(r.qty/maxQ*100))+'%"></i>' : '')+'</div><b class="isq">'+r.qty+'</b><span class="isa">'+(r.qty ? rupee(r.amt).replace(/\.00$/,"") : '')+'<br>'+chg(r)+'</span></div>'; }
+    var label = rg.from===rg.to ? fmtD(rg.from) : fmtD(rg.from)+' – '+fmtD(rg.to);
+    var html = '<h2 class="serif">🍽️ Items sold · बिकी डिश</h2>';
+    html += '<div class="isranges">'+IS_RANGES.map(function(x){ return '<button data-isr="'+x[0]+'" class="'+(st.key===x[0]?'on':'')+'">'+x[1]+'</button>'; }).join("")+'</div>';
+    if(st.key==="custom") html += '<div class="field two"><div><label>From</label><input type="date" id="is_from" value="'+esc(rg.from)+'"></div><div><label>To</label><input type="date" id="is_to" value="'+esc(rg.to)+'"></div></div>';
+    html += '<div class="card issum"><div class="psrow"><span>'+esc(label)+(rg.days>1 ? ' · '+rg.days+' days' : '')+'</span><b>'+rupee(ta)+'</b></div>'+
+      '<div class="psrow"><span><b>'+tq+'</b> items sold · '+sold.length+' of '+rows.length+' dishes'+(rg.days>1 ? ' · '+r2(tq/rg.days)+'/day' : '')+'</span><span class="'+(tq>=pt?'ok':'bad')+'" style="white-space:nowrap;margin-left:8px;">'+(pt ? (tq>=pt?'▲ ':'▼ ')+Math.abs(Math.round((tq-pt)/pt*100))+'% vs before' : '')+'</span></div></div>';
+    html += '<div class="issort">Sort: '+[["qty","Most sold"],["amt","₹ earned"],["menu","Menu order"],["cat","By section"]].map(function(x){ return '<button data-iss="'+x[0]+'" class="'+(st.sort===x[0]?'on':'')+'">'+x[1]+'</button>'; }).join("")+'</div>';
+    html += '<div class="ishead"><span>#</span><span>Dish</span><span>Qty</span><span>₹ · vs before</span></div>';
+    if(st.sort==="cat"){
+      var cats = []; sold.concat(unsold).forEach(function(r){ if(cats.indexOf(r.cat)<0) cats.push(r.cat); });
+      html += cats.map(function(c){ var rs = sold.filter(function(r){ return r.cat===c; }).sort(function(a,b){ return b.qty-a.qty; }), us = unsold.filter(function(r){ return r.cat===c; });
+        return '<div class="dgroup">'+esc(c)+' · '+r2(rs.reduce(function(a,r){ return a+r.qty; },0))+' sold · '+rupee(rs.reduce(function(a,r){ return a+r.amt; },0)).replace(/\.00$/,"")+'</div>'+rs.concat(us).map(row).join(""); }).join("");
+    } else {
+      html += sold.map(row).join("") || '<div class="empty">Nothing sold in this period.</div>';
+      if(unsold.length) html += '<div class="dgroup">Not sold · '+unsold.length+'</div>'+unsold.map(row).join("");
+    }
+    html += '<div class="muted" style="font-size:12px;margin-top:8px;">Counter bills and tallied plates; staff meals not counted. ₹ before bill discounts. “vs before” = the '+rg.days+' day'+(rg.days!==1?'s':'')+' just before.</div>';
+    html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="is_close">Close</button><button class="btn-save" id="is_pdf">'+ico("pdf")+'PDF</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    function on(sel, fn){ Array.prototype.forEach.call(sheet.querySelectorAll(sel), function(b){ b.addEventListener("click", function(){ fn(b); }); }); }
+    on("[data-isr]", function(b){ st.key = b.getAttribute("data-isr"); if(st.key==="custom" && !st.cf){ st.cf = rg.from; st.ct = rg.to; } draw(); });
+    on("[data-iss]", function(b){ st.sort = b.getAttribute("data-iss"); draw(); });
+    on("#is_close", function(){ closeForm(); });
+    ["is_from","is_to"].forEach(function(id){ var e = sheet.querySelector("#"+id); if(e) e.addEventListener("change", function(){ if(!e.value) return; if(id==="is_from") st.cf = e.value; else st.ct = e.value; draw(); }); });
+    on("#is_pdf", function(btn){ var lbl = btn.innerHTML; btn.disabled = true; btn.textContent = "Creating…";
+      ensurePdfLib().then(function(){
+        var doc = new window.jspdf.jsPDF({ unit:"pt", format:"a4" });
+        doc.setFont("helvetica","bold"); doc.setFontSize(14); doc.text(pdfClean((OUTLET.name||"Cafe")+" - Items sold - "+label), 40, 40);
+        doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.text(pdfClean(tq+" items, "+sold.length+" of "+rows.length+" dishes, "+pdfMoneyP(ta)+(pt ? " (before: "+pt+" items)" : "")), 40, 56);
+        doc.autoTable({ startY:68, margin:{ left:40, right:40 }, theme:"grid", styles:{ fontSize:9, cellPadding:3 }, headStyles:{ fillColor:[31,107,92] },
+          head:[["#","Dish","Section","Qty","Amount","Before"]],
+          body: sold.concat(unsold).map(function(r, i){ return [r.qty ? String(i+1) : "-", pdfClean(r.name), pdfClean(r.cat), String(r.qty), r.qty ? pdfMoneyP(r.amt) : "", String(r.pq||0)]; }),
+          columnStyles:{ 3:{ halign:"right" }, 4:{ halign:"right" }, 5:{ halign:"right" } } });
+        pdfFooter(doc, (OUTLET.name||"")+" - items sold");
+        sharePdf(doc, pdfClean((OUTLET.name||"Cafe").replace(/\s+/g,"_"))+"_Items_sold_"+rg.from+(rg.to!==rg.from ? "_to_"+rg.to : "")+".pdf");
+      }).catch(function(){ appAlert("PDF needs internet the first time. Try again when online."); }).then(function(){ btn.disabled = false; btn.innerHTML = lbl; }); });
+  }
+  draw();
+}
+// Dashboard card: top dishes for the dashboard's period.
+function renderItemsSoldCard(dateList){
+  var el = document.getElementById("itemsSoldBox"); if(!el) return;
+  if(!canSeeItemsSold() || !dateList.length){ el.innerHTML = ""; return; }
+  var from = dateList[0], to = dateList[dateList.length-1], now = itemsSoldBetween(from, to);
+  var rows = Object.keys(now).map(function(id){ var m = menuById(id); return { name: m ? m.name : "Removed dish", qty:r2(now[id].qty), amt:now[id].amt }; }).filter(function(r){ return r.qty>0; }).sort(function(a,b){ return b.qty-a.qty; });
+  var tq = r2(rows.reduce(function(a,r){ return a+r.qty; },0)), maxQ = rows.length ? rows[0].qty : 1;
+  el.innerHTML = '<div class="card" style="margin-bottom:16px;"><h3>🍽️ Items sold <span class="muted">· '+tq+' items · '+rows.length+' dishes</span></h3>'+
+    (rows.length ? rows.slice(0,5).map(function(r, i){ return '<div class="isrow"><span class="isrk">'+(i+1)+'</span><div class="isnm"><b class="notr">'+esc(r.name)+'</b><i class="isbar" style="width:'+Math.max(4, Math.round(r.qty/maxQ*100))+'%"></i></div><b class="isq">'+r.qty+'</b><span class="isa">'+rupee(r.amt).replace(/\.00$/,"")+'</span></div>'; }).join("") : '<div class="muted">Nothing sold in this period.</div>')+
+    '<button class="btn-additem" id="is_open" style="margin-top:10px;">All menu items · daily, weekly, monthly ›</button></div>';
+  el.querySelector("#is_open").addEventListener("click", function(){ openItemsSold(from===to && to===fmtDate(new Date()) ? "today" : "custom", from, to); });
+}
 // Drinks are resold at MRP on a thin margin. Splitting them out shows what the
 // kitchen really earns, and whether the fridge is worth its space.
 function renderFoodDrinkSplit(dateList, totalSales, totalPurch){
@@ -15709,6 +15814,94 @@ function tileHtml(m){
     '<div class="cprice">'+rupee(unitPrice(m))+'</div>'+
     (q ? '<span class="cminus" data-minus="'+esc(m.id)+'" aria-label="one less">−</span>' : '')+'</button>';
 }
+// ---------- 🔎 COUNTER SEARCH (type or speak) ----------
+// Finds dishes by English name, Hindi / local name and section; spelling slips are forgiven (paner → Paneer).
+// Spoken "2 chai" / "do chai" adds 2 to the best match when it is clear.
+var counterQuery = "";
+function voiceSearchOk(){ return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function srchNorm(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g, " ").trim(); }
+function srchSkel(t){ return srchNorm(t).replace(/[aeiouyh\s]/g, "").replace(/(.)\1+/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/q/g, "k"); }
+function dishSearchScore(m, q){
+  q = srchNorm(q); if(!q) return 0;
+  var name = srchNorm(m.name), loc = srchNorm(m.localName||""), hi = srchNorm(autoHindi(m.name)||""), cat = srchNorm(m.category||"");
+  var words = (name+" "+loc+" "+hi).split(" ").filter(Boolean), toks = q.split(" ");
+  if(name===q || loc===q) return 120;
+  if(name.indexOf(q)===0 || loc.indexOf(q)===0 || hi.indexOf(q)===0) return 100;
+  if(name.indexOf(q)>=0 || loc.indexOf(q)>=0 || hi.indexOf(q)>=0) return 85;
+  if(toks.every(function(t){ return words.some(function(w){ return w.indexOf(t)===0; }); })) return 70;
+  var sq = srchSkel(q), sn = srchSkel(m.name);
+  if(sq.length >= 2 && sn.indexOf(sq)>=0) return 50;
+  if(toks.every(function(t){ var st = srchSkel(t); return st.length>=2 && words.some(function(w){ return srchSkel(w).indexOf(st)===0; }); })) return 45;
+  if(cat && (cat.indexOf(q)===0 || toks.every(function(t){ return cat.split(" ").some(function(w){ return w.indexOf(t)===0; }); }))) return 30;
+  return 0;
+}
+function searchDishes(items, q){
+  return items.map(function(m){ return { m:m, s:dishSearchScore(m, q) }; }).filter(function(x){ return x.s>0; })
+    .sort(function(a,b){ return b.s-a.s || a.m.name.localeCompare(b.m.name); }).map(function(x){ return x.m; });
+}
+var NUM_WORDS = { ek:1, one:1, do:2, two:2, teen:3, three:3, char:4, chaar:4, four:4, panch:5, paanch:5, five:5, chhe:6, six:6, saat:7, seven:7, aath:8, eight:8, nau:9, nine:9, das:10, ten:10,
+  "एक":1, "दो":2, "तीन":3, "चार":4, "पांच":5, "पाँच":5, "छह":6, "सात":7, "आठ":8, "नौ":9, "दस":10 };
+// "2 chai" → { qty:2, q:"chai" }
+function splitQty(t){ var w = srchNorm(t).split(" "), n = /^\d{1,2}$/.test(w[0]) ? +w[0] : NUM_WORDS[w[0]];
+  return n && w.length > 1 ? { qty:n, q:w.slice(1).join(" ") } : { qty:0, q:srchNorm(t) }; }
+function counterMenuHtml(items, cats, catNow, catLbl, simple){
+  if(counterQuery){
+    var res = searchDishes(items, counterQuery);
+    return '<div class="cgroup">🔎 '+res.length+' found for “'+esc(counterQuery)+'”</div>'+(res.length ? '<div class="cgrid">'+res.map(tileHtml).join("")+'</div>' : '<div class="empty">No dish matches. Try fewer letters.</div>');
+  }
+  if(catNow==="__all"){
+    // Every dish, section by section in the menu's order.
+    return '<div class="cgrouped">'+cats.map(function(c){
+      var its = items.filter(function(m){ return (m.category||"Other")===c; });
+      return '<div class="cgroup" data-cgroup="'+esc(c)+'">'+esc(catLbl(c))+' <span class="muted">· '+its.length+'</span></div><div class="cgrid">'+its.map(tileHtml).join("")+'</div>';
+    }).join("")+'</div>';
+  }
+  var show = catNow==="__top" ? counterTop(simple ? 8 : 12) : items.filter(function(m){ return (m.category||"Other")===catNow; });
+  return '<div class="cgrid">'+show.map(tileHtml).join("")+'</div>';
+}
+function wireCounterTiles(root){
+  Array.prototype.forEach.call(root.querySelectorAll("[data-add]"), function(b){
+    b.addEventListener("click", function(ev){
+      var id = b.getAttribute("data-add");
+      if(ev.target.hasAttribute("data-minus")) counterOrder[id] = Math.max(0, (counterOrder[id]||0)-1);
+      else counterOrder[id] = (counterOrder[id]||0) + 1;
+      updateCounterQty(id);   // only this tile and the bill bar change
+    });
+  });
+}
+function wireCounterSearch(el, items, cats, catNow, catLbl, simple){
+  var inp = el.querySelector("#ct_q"); if(!inp) return;
+  function refill(){
+    var box = el.querySelector("#ct_menu"); if(!box) return;
+    box.innerHTML = counterMenuHtml(items, cats, catNow, catLbl, simple); wireCounterTiles(box); wireDishImgs(box);
+    var x = el.querySelector("#ct_qx"); if(x) x.style.display = counterQuery ? "" : "none";
+  }
+  inp.addEventListener("input", function(){ counterQuery = inp.value.trim(); if(counterQuery && !el.querySelector("#ct_qx")) inp.insertAdjacentHTML("afterend", '<button id="ct_qx" aria-label="clear search">✕</button>'), wireClear(); refill(); });
+  inp.addEventListener("keydown", function(ev){ if(ev.key==="Enter"){ ev.preventDefault(); inp.blur(); } });
+  function wireClear(){ var x = el.querySelector("#ct_qx"); if(x && !x._w){ x._w = 1; x.addEventListener("click", function(){ counterQuery = ""; inp.value = ""; refill(); }); } }
+  wireClear();
+  var mic = el.querySelector("#ct_mic"); if(mic) mic.addEventListener("click", function(){ startVoiceSearch(mic, function(text, alts){
+    var best = null;
+    (alts && alts.length ? alts : [text]).some(function(t){ var sp = splitQty(t), r = searchDishes(items, sp.q); if(r.length){ best = { sp:sp, r:r, t:t }; return true; } return false; });
+    if(!best){ counterQuery = srchNorm(text); inp.value = counterQuery; refill(); return; }
+    counterQuery = best.sp.q; inp.value = counterQuery;
+    var top = best.r[0], clear = dishSearchScore(top, best.sp.q) >= 70 && (best.r.length===1 || dishSearchScore(best.r[1], best.sp.q) < dishSearchScore(top, best.sp.q));
+    if(best.sp.qty && clear){ counterOrder[top.id] = (counterOrder[top.id]||0) + best.sp.qty; rjToast("➕ "+best.sp.qty+" × "+top.name); refill(); updateCounterQty(top.id); }
+    else refill();
+  }); });
+}
+var voiceRec = null;
+function startVoiceSearch(btn, onText){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition; if(!SR) return;
+  if(voiceRec){ try{ voiceRec.abort(); }catch(e){} voiceRec = null; btn.classList.remove("on"); return; }
+  var r = new SR(); voiceRec = r;
+  r.lang = hindiOn() ? "hi-IN" : "en-IN"; r.interimResults = false; r.maxAlternatives = 4;
+  btn.classList.add("on"); rjToast(hindiOn() ? "🎤 बोलिए… जैसे “दो चाय”" : "🎤 Speak… e.g. “2 masala chai”");
+  r.onresult = function(ev){ var res = ev.results[0], alts = []; for(var i=0;i<res.length;i++) alts.push(res[i].transcript); onText(alts[0]||"", alts); };
+  r.onerror = function(ev){ if(ev.error==="not-allowed" || ev.error==="service-not-allowed") appAlert("Allow the microphone for this app to use voice search."); else if(ev.error!=="aborted" && ev.error!=="no-speech") rjToast("Voice search needs internet."); };
+  r.onend = function(){ btn.classList.remove("on"); if(voiceRec===r) voiceRec = null; };
+  try{ r.start(); }catch(e){ btn.classList.remove("on"); voiceRec = null; }
+}
 function renderCounter(){
   var el = document.getElementById("counterView");
   if(!el) return;
@@ -15751,20 +15944,15 @@ function renderCounter(){
   // A category that no longer exists (renamed / all dishes off) shows All items for now, but the choice is kept.
   var catNow = (counterCat==="__top" || counterCat==="__all" || cats.indexOf(counterCat)>=0) ? counterCat : "__all";
   var catLbl = function(c){ return (iconFor(c)||"🍽️")+" "+(hindiOn() ? autoHindi(c) : c); };
+  html += '<div class="csearch"><span class="csico">'+ico("search")+'</span><input id="ct_q" type="text" inputmode="search" autocomplete="off" enterkeyhint="search" placeholder="'+(hindiOn() ? 'डिश खोजें · Search dish' : 'Search dish · डिश खोजें')+'" value="'+esc(counterQuery)+'">'+
+    (counterQuery ? '<button id="ct_qx" aria-label="clear search">✕</button>' : '')+(voiceSearchOk() ? '<button id="ct_mic" class="cmic" aria-label="voice search">🎤</button>' : '')+'</div>';
   html += '<div class="ccats">'+[["__all",ico("grid")+(hindiOn() ? "सब" : "All items")]].concat(cats.map(function(c){ return [c, esc(catLbl(c))]; })).concat([["__top",ico("star")+"Most sold"]]).map(function(c){
     return '<button data-cat="'+esc(c[0])+'" class="'+(catNow===c[0]?"on":"")+'">'+c[1]+'</button>'; }).join("")+'</div>';
-  if(catNow==="__all"){
-    // Every dish, section by section in the menu's order.
-    html += '<div class="cgrouped">'+cats.map(function(c){
-      var its = items.filter(function(m){ return (m.category||"Other")===c; });
-      return '<div class="cgroup" data-cgroup="'+esc(c)+'">'+esc(catLbl(c))+' <span class="muted">· '+its.length+'</span></div><div class="cgrid">'+its.map(tileHtml).join("")+'</div>';
-    }).join("")+'</div>';
-  } else {
-    var show = catNow==="__top" ? counterTop(simple ? 8 : 12) : items.filter(function(m){ return (m.category||"Other")===catNow; });
-    html += '<div class="cgrid">'+show.map(tileHtml).join("")+'</div>';
-  }
+  html += '<div id="ct_menu">'+counterMenuHtml(items, cats, catNow, catLbl, simple)+'</div>';
   html += '<div class="cbar'+(orderCount()?" on":"")+'">'+cbarHtml()+'</div>';
+  var qFocus = document.activeElement && document.activeElement.id==="ct_q", qPos = qFocus ? document.activeElement.selectionStart : 0;
   el.innerHTML = html;
+  if(qFocus){ var qi = el.querySelector("#ct_q"); if(qi){ qi.focus(); try{ qi.setSelectionRange(qPos, qPos); }catch(e){} } }
   wireCounterTools(el);
   wireDishImgs(el);
   var cc = el.querySelector(".ccats");
@@ -15774,18 +15962,12 @@ function renderCounter(){
     var onb = cc.querySelector("button.on");   // keep the chosen chip in sight
     if(onb && (onb.offsetLeft < cc.scrollLeft || onb.offsetLeft + onb.offsetWidth > cc.scrollLeft + cc.clientWidth)) cc.scrollLeft = Math.max(0, onb.offsetLeft - 12);
   }
+  wireCounterSearch(el, items, cats, catNow, catLbl, simple);
   Array.prototype.forEach.call(el.querySelectorAll("[data-cat]"), function(b){ b.addEventListener("click", function(){
-    setCounterCat(b.getAttribute("data-cat")); renderCounter();
+    counterQuery = ""; setCounterCat(b.getAttribute("data-cat")); renderCounter();
     var g = el.querySelector(".ccats"); if(g && g.getBoundingClientRect().top < 0) g.scrollIntoView({ block:"start" });
   }); });
-  Array.prototype.forEach.call(el.querySelectorAll("[data-add]"), function(b){
-    b.addEventListener("click", function(ev){
-      var id = b.getAttribute("data-add");
-      if(ev.target.hasAttribute("data-minus")) counterOrder[id] = Math.max(0, (counterOrder[id]||0)-1);
-      else counterOrder[id] = (counterOrder[id]||0) + 1;
-      updateCounterQty(id);   // only this tile and the bill bar change
-    });
-  });
+  wireCounterTiles(el);
   wireCounterType(el);
   wireCbar(el);
   Array.prototype.forEach.call(el.querySelectorAll("[data-tab]"), function(b){ b.addEventListener("click", function(){
