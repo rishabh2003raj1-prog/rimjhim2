@@ -26,7 +26,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.click('#cv_open'); await p.waitForTimeout(150);
   const looks = (await p.textContent('#sheet')).replace(/\s+/g,' ');
   console.log('   '+(looks.match(/Look like[^·]*· \d+/)||[''])[0]);
-  assert(/Look like expenses, filed as stock · [34]/.test(looks) && /Gas cylinder/.test(looks) && /Water jar/.test(looks) && !/Look like[^·]*· \d+ Milk/.test(looks), 'gas, water jar, lights, chairs found among stock purchases (milk not)');
+  assert(/Look like expenses, filed as stock · [1-4]/.test(looks) && ['Gas cylinder','Water jar','Diwali lights','Plastic chairs'].every(n => looks.indexOf(n)>=0) && !/filed as stock · \d+ Milk/.test(looks), 'gas, water jar, lights, chairs all on the convert screen (as stock to convert or already expenses); milk not suggested');
   await p.click('#cv_auto'); await p.waitForTimeout(100);
   const sug = await p.$$eval('[data-cvc]', a => a.map(x => x.getAttribute('data-cvc')+'='+x.value));
   assert(sug.indexOf('p2=Gas (LPG)')>=0 && sug.indexOf('p3=Drinking water jars')>=0 && sug.indexOf('p4=Decoration')>=0 && sug.indexOf('p5=Furniture & assets')>=0, 'suggested kinds: '+sug.join(', '));
