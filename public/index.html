@@ -441,6 +441,8 @@
   .hibtn{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--ok-bg);color:var(--brand);font:inherit;font-size:13px;font-weight:600;}
   .cvrow{padding:8px 0;border-bottom:1px solid var(--line);} .cvhead{display:flex;justify-content:space-between;gap:8px;} .cvrow select{font-size:13px;}
   .needb{font-size:11px;padding:1px 6px;border-radius:999px;margin-left:4px;} .needb.ess{background:var(--ok-bg);color:var(--ok);} .needb.opt{background:var(--warn-bg);color:var(--warn);}
+  .ucrow{display:grid;grid-template-columns:46px 64px 1fr auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;} .uct{color:var(--ink-soft);}
+  .ucadd{padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:12px;color:var(--brand);}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -16777,6 +16779,148 @@ function openCustAdvanceForm(back){
     renderAll(); if(back) back(); else closeForm();
   });
 }
+// ---------- 📲 UPI STATEMENT CHECK (owner / partner / manager) ----------
+// Upload the PhonePe / Paytm / bank UPI statement (PDF or CSV, or paste its text). Every payment received is matched
+// with the day's UPI money in the app: a payment that says "Bill 48" (paid on the bill's QR) goes to bill 48; the rest
+// by amount and the nearest time. What is left are payments with NO bill in the app (and UPI bills with no payment).
+function canCheckUpi(){ var a = myAccess(); return a!=="billing" && a!=="chef" && canReadKey(SALES_KEY); }
+function ensurePdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return loadScript("vendor/pdf.min.js").then(function(){ window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js"; return window.pdfjsLib; });
+}
+// PDF → text, one line per row (items on the same height joined left to right).
+function pdfToText(buf){
+  return ensurePdfJs().then(function(lib){ return lib.getDocument({ data:buf }).promise; }).then(function(doc){
+    var pages = []; for(var i=1;i<=doc.numPages;i++) pages.push(i);
+    return Promise.all(pages.map(function(n){ return doc.getPage(n).then(function(pg){ return pg.getTextContent(); }).then(function(tc){
+      var rows = {};
+      tc.items.forEach(function(it){ var y = Math.round(it.transform[5]/3)*3; (rows[y] = rows[y] || []).push({ x:it.transform[4], s:it.str }); });
+      return Object.keys(rows).map(Number).sort(function(a,b){ return b-a; }).map(function(y){ return rows[y].sort(function(a,b){ return a.x-b.x; }).map(function(o){ return o.s; }).join("  "); }).join("\n");
+    }); })).then(function(t){ return t.join("\n"); });
+  });
+}
+function csvRows(text){
+  var out = [], row = [], cur = "", q = false;
+  for(var i=0;i<text.length;i++){ var c = text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){ cur += '"'; i++; } else q = false; } else cur += c; }
+    else if(c==='"') q = true; else if(c===','){ row.push(cur); cur = ""; } else if(c==='\n' || c==='\r'){ if(c==='\r' && text[i+1]==='\n') i++; row.push(cur); out.push(row); row = []; cur = ""; } else cur += c; }
+  if(cur || row.length){ row.push(cur); out.push(row); }
+  return out;
+}
+// → [{ date, time, amount, ok, status, terminal, note, ref }]
+function parseUpiStatement(text){
+  text = String(text||""); var rows = [];
+  var lines = text.split(/\r?\n/), head = lines[0] || "";
+  if(/,/.test(head) && /date/i.test(head) && /amount/i.test(head)){
+    var cr = csvRows(text), h = (cr[0]||[]).map(function(x){ return x.trim().toLowerCase(); });
+    function col(re){ for(var i=0;i<h.length;i++) if(re.test(h[i])) return i; return -1; }
+    var cAmt = col(/^total transaction amount|^upi amount|^amount/), cDate = col(/transaction date|^date/), cSt = col(/status/), cNote = col(/note|remark/), cTerm = col(/terminal name|terminal/), cRef = col(/phonepe reference|reference|utr/);
+    cr.slice(1).forEach(function(r){ var a = parseFloat(String(r[cAmt]||"").replace(/[^\d.]/g,"")); var dm = /(\d{4})-(\d\d)-(\d\d)[ T]?(\d{1,2}):(\d\d)/.exec(r[cDate]||"");
+      if(!(a>0) || !dm) return; var st = String(r[cSt]||"COMPLETED");
+      rows.push({ date:dm[1]+"-"+dm[2]+"-"+dm[3], time:("0"+dm[4]).slice(-2)+":"+dm[5], amount:a, ok:/complete|success/i.test(st), status:st, terminal:String(r[cTerm]||""), note:String(r[cNote]||"").trim(), ref:String(r[cRef]||"") }); });
+    return rows;
+  }
+  lines.forEach(function(line){
+    var m = /(\d+(?:\.\d+)?)\s+(20\d\d)-(\d\d)-(\d\d)(?:\s+(\d{1,2}):(\d{1,2}))?\s+(COMPLETED|SUCCESS\w*|ERRORED|FAILED|PENDING|REFUNDED|DECLINED)/i.exec(line);
+    if(!m) return;
+    var date = m[2]+"-"+m[3]+"-"+m[4], time = m[5] ? ("0"+m[5]).slice(-2)+":"+("0"+m[6]).slice(-2) : "";
+    var tr = /T(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/.exec(line);   // PhonePe reference "T261218223740" = 18 Dec 26, 22:37:40 (the time column is cut short)
+    if(tr && "20"+tr[1]+"-"+tr[2]+"-"+tr[3]===date) time = tr[4]+":"+tr[5];
+    var term = /Terminal\s*\d+/i.exec(line), note = "";
+    var nm = /\b(?:UPI|RCC|CARD|WALLET)\b\s{1,}([^]*)$/.exec(line.replace(/^.*Terminal\s*\d+\s*/i, ""));
+    if(nm) note = nm[1].trim();
+    rows.push({ date:date, time:time, amount:+m[1], ok:/complete|success/i.test(m[7]), status:m[7].toUpperCase(), terminal: term ? term[0].replace(/\s+/," ") : "", note:note, ref: tr ? tr[0] : "" });
+  });
+  return rows;
+}
+function hmMin(t){ var a = String(t||"").split(":"); return a.length===2 ? (+a[0])*60 + (+a[1]) : null; }
+// UPI money in the app on a day: bills (their UPI part, plus extra UPI kept with them), udhaar / advances paid by UPI, parking by UPI.
+function appUpiOn(d){
+  var out = [];
+  sales.forEach(function(s){ if(s.date!==d) return; var u = r2(modeAmt(s, "UPI")); if(!(u > 0)) return;
+    var extra = chgEntries().filter(function(e){ return e.type==="upiextra" && e.saleId===s.id; }).reduce(function(a,e){ return a + (+e.amount||0); }, 0);
+    out.push({ kind:"bill", no: s.order ? s.order.no : "", time: s.order ? s.order.time||"" : "", amt:r2(u + extra), label: s.order ? "Bill "+s.order.no+" · "+billText(s) : (s.customer||"Sale")+" · "+(s.desc||""), id:s.id }); });
+  creditPayments.forEach(function(p){ if(p.date!==d || p.mode!=="UPI") return; var c = custById(p.customerId);
+    out.push({ kind:"udhaar", time:"", amt:+p.amount||0, label:(p.advance ? "Advance" : "Udhaar paid back")+(c ? " · "+c.name : ""), id:p.id }); });
+  parking.forEach(function(pk){ (pk.payments||[]).forEach(function(x){ if(x.date===d && (x.mode||"Cash")!=="Cash") out.push({ kind:"parking", time:"", amt:+x.amount||0, label:"Parking · "+(pk.vno||""), id:pk.id+x.date }); }); });
+  return out;
+}
+function matchUpi(rows, app){
+  var used = {}, res = rows.map(function(r){ return { r:r, m:null, how:"" }; });
+  // 1. "Bill 48" in the note → bill 48
+  res.forEach(function(x){ if(!x.r.ok) return; var bm = /bill\s*#?\s*(\d+)/i.exec(x.r.note||""); if(!bm) return;
+    var a = app.find(function(y){ return y.kind==="bill" && String(y.no)===bm[1] && !used[y.id]; });
+    if(a){ used[a.id] = 1; x.m = a; x.how = Math.abs(a.amt - x.r.amount) < 0.5 ? "bill" : "billdiff"; } });
+  // 2. same amount, the nearest bill within 90 minutes; 3. same amount, entries with no time (udhaar, parking, a sale
+  // typed in Records). A bill hours away is never paired: that would hide a payment with no bill.
+  [90, -1].forEach(function(win){
+    res.filter(function(x){ return x.r.ok && !x.m; }).sort(function(a,b){ return String(a.r.time).localeCompare(String(b.r.time)); }).forEach(function(x){
+      var best = null, bd = 1e9, tm = hmMin(x.r.time);
+      app.forEach(function(y){ if(used[y.id] || Math.abs(y.amt - x.r.amount) >= 0.5) return; var ym = hmMin(y.time);
+        var dd = win < 0 ? (ym===null ? 0 : 1e9) : (tm===null || ym===null ? 1e9 : Math.abs(ym - tm));
+        if(dd <= Math.max(win, 0) && dd < bd){ bd = dd; best = y; } });
+      if(best){ used[best.id] = 1; x.m = best; x.how = win > 0 ? "amount" : "notime"; } }); });
+  return { res:res, appLeft: app.filter(function(y){ return !used[y.id]; }) };
+}
+function openUpiCheck(dateStr, back){
+  var sheet = document.getElementById("sheet"), st = { rows:null, day:dateStr, terms:{}, err:"" };
+  function draw(){
+    var html = '<h2 class="serif">📲 Check UPI statement · '+esc(fmtD(st.day))+'</h2>';
+    if(!st.rows){
+      html += '<div class="backupnote">Upload the PhonePe (or Paytm / bank) statement of received payments — PDF or CSV — or paste its text. Each payment is matched with the bills of the day; you see which payments have <b>no bill</b> in the app.</div>'+
+        '<div class="field"><label>Statement file</label><input type="file" id="uc_file" accept=".pdf,.csv,.txt,application/pdf,text/csv"></div>'+
+        '<div class="field"><label>or paste the statement text</label><textarea id="uc_text" rows="4" placeholder="Paste rows here"></textarea></div>'+
+        '<div class="err" id="uc_err"'+(st.err ? ' style="display:block;"' : '')+'>'+esc(st.err)+'</div>'+
+        '<div class="sheetbtns"><button class="btn-cancel" id="uc_back">'+(back ? '← Back' : 'Close')+'</button><button class="btn-save" id="uc_go">Check</button></div>';
+      sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+      function bad(m){ st.err = m; var e = sheet.querySelector("#uc_err"); e.textContent = m; e.style.display = "block"; }
+      function useText(t){ var rows = parseUpiStatement(t); if(!rows.length) return bad("No payments found in it. Use the PhonePe Business statement (PDF or CSV) of received payments.");
+        var days = {}; rows.forEach(function(r){ days[r.date] = (days[r.date]||0) + 1; });
+        if(!days[st.day]) st.day = Object.keys(days).sort(function(a,b){ return days[b]-days[a]; })[0];
+        st.rows = rows; st.err = ""; rows.forEach(function(r){ if(r.terminal && st.terms[r.terminal]===undefined) st.terms[r.terminal] = true; }); draw(); }
+      sheet.querySelector("#uc_back").addEventListener("click", function(){ if(back) back(); else closeForm(); });
+      sheet.querySelector("#uc_go").addEventListener("click", function(){
+        var f = sheet.querySelector("#uc_file").files[0], t = sheet.querySelector("#uc_text").value, btn = this;
+        if(t.trim()) return useText(t);
+        if(!f) return bad("Choose the statement file, or paste its text.");
+        btn.disabled = true; btn.textContent = "Reading…";
+        var rd = new FileReader();
+        rd.onload = function(){ var p = /\.pdf$/i.test(f.name) || f.type==="application/pdf" ? pdfToText(new Uint8Array(rd.result)) : Promise.resolve(new TextDecoder().decode(rd.result));
+          p.then(useText).catch(function(){ btn.disabled = false; btn.textContent = "Check"; bad("Couldn’t read that file. Try the CSV download, or paste the text."); }); };
+        rd.readAsArrayBuffer(f);
+      });
+      return;
+    }
+    var dayRows = st.rows.filter(function(r){ return r.date===st.day && (!r.terminal || st.terms[r.terminal]!==false); });
+    var app = appUpiOn(st.day), mr = matchUpi(dayRows, app), res = mr.res;
+    var failed = res.filter(function(x){ return !x.r.ok; }), missing = res.filter(function(x){ return x.r.ok && !x.m; }), matched = res.filter(function(x){ return x.r.ok && x.m; });
+    var recv = r2(dayRows.filter(function(r){ return r.ok; }).reduce(function(a,r){ return a+r.amount; },0)), appT = r2(app.reduce(function(a,y){ return a+y.amt; },0));
+    var mT = r2(missing.reduce(function(a,x){ return a+x.r.amount; },0));
+    var termKeys = Object.keys(st.terms);
+    if(termKeys.length > 1) html += '<div class="muted" style="font-size:12px;margin-bottom:4px;">QR / terminal (untick ones that belong to another outlet):</div><div class="isranges">'+termKeys.map(function(k){ var n = st.rows.filter(function(r){ return r.date===st.day && r.terminal===k; }).length;
+      return '<button data-uct="'+esc(k)+'" class="'+(st.terms[k]!==false?'on':'')+'">'+esc(k)+' · '+n+'</button>'; }).join("")+'</div>';
+    html += '<div class="card"><div class="psrow"><span>Received on UPI (statement)</span><b>'+rupee(recv)+' · '+dayRows.filter(function(r){ return r.ok; }).length+'</b></div>'+
+      '<div class="psrow"><span>UPI in the app (bills, udhaar, parking)</span><b>'+rupee(appT)+' · '+app.length+'</b></div>'+
+      '<div class="psrow"><span>Matched</span><b class="ok">'+matched.length+'</b></div>'+
+      '<div class="psrow"><span><b>Payments with no bill in the app</b></span><b class="'+(missing.length?'bad':'ok')+'">'+missing.length+' · '+rupee(mT)+'</b></div></div>';
+    function prow(x, extra){ return '<div class="ucrow"><span class="uct">'+esc(x.r.time||"—")+'</span><b>'+rupee(x.r.amount)+'</b><span class="muted">'+esc([x.r.terminal, x.r.note].filter(Boolean).join(" · "))+'</span>'+(extra||'')+'</div>'; }
+    html += '<div class="dgroup">❌ No bill in the app · '+missing.length+'</div>'+(missing.length ? missing.map(function(x){ return prow(x, canWriteKey(SALES_KEY) ? '<button class="ucadd" data-ucadd="'+res.indexOf(x)+'">+ Add sale</button>' : ''); }).join("") : '<div class="muted">Every payment has a bill. 👍</div>');
+    if(mr.appLeft.length) html += '<div class="dgroup">⚠️ UPI in the app, not in this statement · '+mr.appLeft.length+'</div>'+mr.appLeft.map(function(y){ return '<div class="ucrow"><span class="uct">'+esc(y.time||"—")+'</span><b>'+rupee(y.amt)+'</b><span class="muted">'+esc(y.label)+'</span></div>'; }).join("")+'<div class="muted" style="font-size:12px;">Paid on another QR or account, or marked UPI by mistake (was it cash?).</div>';
+    var diff = matched.filter(function(x){ return x.how==="billdiff"; });
+    if(diff.length) html += '<div class="dgroup">≠ Amount differs from the bill · '+diff.length+'</div>'+diff.map(function(x){ return prow(x, '<span class="bad" style="font-size:12px;">bill '+esc(x.m.no)+' is '+rupee(x.m.amt)+'</span>'); }).join("");
+    if(failed.length) html += '<div class="dgroup">Failed — money not received · '+failed.length+'</div>'+failed.map(function(x){ return prow(x, '<span class="bad" style="font-size:12px;">'+esc(x.r.status)+'</span>'); }).join("");
+    html += '<details style="margin-top:8px;"><summary class="muted">Matched · '+matched.length+'</summary>'+matched.map(function(x){ return prow(x, '<span class="ok" style="font-size:12px;">'+esc(x.m.label.slice(0,40))+(x.how==="notime"?' (no time in the app)':'')+'</span>'); }).join("")+'</details>';
+    html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="uc_again">Another statement</button><button class="btn-save" id="uc_done">Done</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    function on(sel, fn){ Array.prototype.forEach.call(sheet.querySelectorAll(sel), function(b){ b.addEventListener("click", function(){ fn(b); }); }); }
+    on("[data-uct]", function(b){ var k = b.getAttribute("data-uct"); st.terms[k] = st.terms[k]===false; draw(); });
+    on("#uc_again", function(){ st.rows = null; st.terms = {}; draw(); });
+    on("#uc_done", function(){ if(back) back(); else closeForm(); });
+    on("[data-ucadd]", function(b){ var x = res[+b.getAttribute("data-ucadd")];
+      openForm("sale", null, st.day, { amount:x.r.amount, mode:"UPI", desc:"UPI "+(x.r.time||"")+" — no bill made"+(x.r.note ? " ("+x.r.note+")" : "") }); });
+  }
+  draw();
+}
 // ---------- 📄 BILL PDF FOR THE CUSTOMER ----------
 // Cafe name, address, phone and GSTIN come from Counter → Settings → Bill details (per outlet).
 var BILLINFO_KEY = "bill_info_v1";
@@ -16891,9 +17035,11 @@ function openCounterBills(dateStr){
       // Real 44px buttons; Cancel bill is set apart at the right end, in red.
       '<div class="billacts"><button type="button" data-share="'+esc(s.id)+'">Share</button><button type="button" data-billpdf="'+esc(s.id)+'">'+ico("pdf")+'Bill PDF</button>'+(canEditBills() && !s.order.platform ? '<button type="button" data-bedit="'+esc(s.id)+'">'+ico("edit")+'Edit</button>' : '')+(canCancel?'<button type="button" data-void="'+esc(s.id)+'" class="bad">Cancel bill</button>':'')+'</div></div>';
   }).join("");
+  if(canCheckUpi()) html += '<button class="btn-additem" id="cb_upi" style="margin-top:12px;">📲 Check UPI statement (PhonePe) for this day</button>';
   html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="cb_close" style="flex:1;">Close</button></div>';
   sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
   document.getElementById("cb_close").addEventListener("click", closeForm);
+  var cbu = document.getElementById("cb_upi"); if(cbu) cbu.addEventListener("click", function(){ openUpiCheck(dateStr, function(){ openCounterBills(dateStr); }); });
   p2HideVoids(sheet);
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-billpdf]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openBillPdf(a.getAttribute("data-billpdf"), function(){ openCounterBills(dateStr); }); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-bedit]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openBillEdit(a.getAttribute("data-bedit"), function(){ openCounterBills(dateStr); }); }); });
@@ -21474,12 +21620,13 @@ function openForm(type, item, defaultDate, prefill){
   var lastPay = (!isEdit && !prefill) ? ((p2Mem("last_pay_v1") || {})[type] || null) : null;
 
   if(type==="sale"){
-    var smode = item ? item.mode : (lastPay && ["Cash","UPI","Card","Credit"].indexOf(lastPay.mode)>=0 ? lastPay.mode : "");
-    html += '<div class="field p2amt"><label>Amount before GST (₹)</label><input type="number" inputmode="decimal" id="f_amount" value="'+(item?item.amount:"")+'"></div>';
+    var spf = prefill || {};
+    var smode = item ? item.mode : (spf.mode || (lastPay && ["Cash","UPI","Card","Credit"].indexOf(lastPay.mode)>=0 ? lastPay.mode : ""));
+    html += '<div class="field p2amt"><label>Amount before GST (₹)</label><input type="number" inputmode="decimal" id="f_amount" value="'+(item?item.amount:(spf.amount||""))+'"></div>';
     html += '<div class="field"><label>Payment mode</label><select id="f_mode">'+["Cash","UPI","Card","Credit"].concat(smode==="Split" ? ["Split"] : []).map(function(m){return '<option '+(smode===m?"selected":"")+'>'+m+'</option>';}).join("")+'</select>'+(smode==="Split" ? '<small class="muted">Paid in parts: '+esc(saleModeText(item))+'</small>' : '')+'</div>';
     if(item && canSeeBiller()) html += '<div class="backupnote billby" style="margin-top:0;">🧾 Billed by <b class="notr">'+esc(billerName(item) || "— (not recorded)")+'</b>'+(item.byAt ? ' · '+esc(new Date(item.byAt).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})) : (item.order && item.order.time ? ' · '+esc(item.order.time) : ''))+'</div>';
     html += '<div class="field"><label>Customer</label><input type="text" id="f_customer" list="f_custlist" autocomplete="off" placeholder="Walk-in" value="'+esc(item?item.customer:"")+'">'+p2CustList()+'</div>';
-    html += '<div class="field"><label>Description</label><input type="text" id="f_desc" placeholder="Counter sales, items sold..." value="'+esc(item?item.desc:"")+'"></div>';
+    html += '<div class="field"><label>Description</label><input type="text" id="f_desc" placeholder="Counter sales, items sold..." value="'+esc(item?item.desc:((prefill||{}).desc||""))+'"></div>';
     html += '<div class="field two p2end"><div><label>Date</label><input type="date" id="f_date" value="'+d+'"></div>';
     html += '<div><label>GST %</label><input type="number" inputmode="decimal" id="f_gst" value="'+(item?item.gst:5)+'"></div></div>';
   } else if(type==="investment"){

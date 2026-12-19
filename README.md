@@ -514,6 +514,19 @@ be picked. Profit, Records → Expenses (month view), reports and the survival c
 Expenses shows **"🗓️ N bills paid early in a month"** — tap it to choose the month for each (or all → the month
 before). A month in the description ("Ravi - October 2026 salary") still works as before.
 
+### 📲 Check UPI statement (PhonePe) against the bills
+Counter → **Today's bills** (any day's bills from Records) → **📲 Check UPI statement** (owner / partner / manager).
+Upload the PhonePe Business statement of received payments — **PDF** (read in the phone with pdf.js, `vendor/pdf.min.js`)
+or **CSV** — or paste its text. Each payment is matched with the day's UPI money in the app (bills' UPI part incl.
+split bills and extra UPI kept with a bill, udhaar / advances paid by UPI, parking by UPI):
+1. a payment whose note says **"Bill 48"** (paid on the bill's QR) goes to bill 48 — flagged if the amount differs;
+2. the rest go to a bill of the **same amount within 90 minutes** (nearest first); entries with no time (udhaar,
+   parking, a sale typed in Records) by amount.
+The result: **❌ payments with no bill in the app** (time, ₹, terminal, note, with **+ Add sale** to record it as a UPI
+sale), **⚠️ UPI bills not in the statement** (other QR / account, or cash marked UPI), amounts that differ, failed
+payments (not received) and the matched list. The time comes from the PhonePe reference (the PDF's time column is
+cut short). Terminal chips let you untick QR codes that belong to another outlet.
+
 ### 🥤 Drinks & water (Campa, Coke, bottled water)
 The separate "Drinks for resale" mode (its own product list, quick tally, the Food vs drinks card and drinks report)
 is removed: drinks are checked through billing and stock like everything else. Old drink entries stay in the backup.
