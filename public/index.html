@@ -5219,6 +5219,7 @@ function renderItemsSoldCard(dateList){
 // kitchen really earns, and whether the fridge is worth its space.
 function renderFoodDrinkSplit(dateList, totalSales, totalPurch){
   var card = document.getElementById("splitCard");
+  if(card){ card.style.display = "none"; return; }   // the "Drinks for resale" mode is gone; drinks are Counter dishes + stock items
   var el = document.getElementById("foodDrinkSplit");
   if(!card || !el) return;
   var F = dateList[0], T = dateList[dateList.length-1];
@@ -7582,7 +7583,8 @@ function purchasedInRecipeUnit(ingredient, fromDate){
   return total;
 }
 
-var ING_TYPES = ["Raw material","Cooked / prepared","Packaging","Cafe use (not sold)"];
+var DRINK_TYPE = "Drinks & water (sold as is)";
+var ING_TYPES = ["Raw material","Cooked / prepared","Packaging",DRINK_TYPE,"Cafe use (not sold)"];
 var CAFE_USE_TYPE = "Cafe use (not sold)";
 var WASTE_REASONS = ["Spoiled / expired","Burnt / cooking error","Spillage / breakage","Customer returned","Over-prepared, unsold","Other"];
 
@@ -9083,21 +9085,13 @@ function renderStockView(){
   var mStart = today.slice(0,8)+"01";
 
   var html = '<div class="segctl recctl5" id="stockCtl" style="margin-bottom:12px;">'+
-    [["all","All"],["Raw material","Raw"],["Cooked / prepared","Cooked"],["Packaging","Packaging"],["retail","Drinks & water"],["Cafe use (not sold)","Cafe use"],["waste","Wastage"]].map(function(t){
+    [["all","All"],["Raw material","Raw"],["Cooked / prepared","Cooked"],["Packaging","Packaging"],[DRINK_TYPE,"Drinks & water"],["Cafe use (not sold)","Cafe use"],["waste","Wastage"]].map(function(t){
       return '<button data-sk="'+t[0]+'" class="'+(stockSub===t[0]?"on":"")+'">'+t[1]+'</button>';
     }).join("")+'</div>';
 
-  if(stockSub==="retail"){
-    html += renderRetailSection();
-    el.innerHTML = html;
-    Array.prototype.forEach.call(el.querySelectorAll("#stockCtl button"), function(b){
-      b.addEventListener("click", function(){ stockSub = b.getAttribute("data-sk"); renderStockView(); });
-    });
-    wireRetailSection(el);
-    if(recSub==="stock") updateRecordsTotal();
-    return;
-  }
-
+  // The old "Drinks for resale" screen (its own product list and tally) is gone: drinks are stock items of type
+  // "Drinks & water (sold as is)", sold through Counter bills (dish recipe = 1 bottle) and checked with Count stock.
+  if(stockSub==="retail") stockSub = DRINK_TYPE;
   if(stockSub==="waste"){
     var wv = wastageValue(mStart, today, null);
     var purchM = purchases.filter(function(p){ return p.date>=mStart && p.date<=today && !p.isDelivery; })
@@ -9181,6 +9175,7 @@ function renderStockView(){
     return { ing:i, level: si.level, low: si.status!=="ok", si:si };
   }).sort(function(a,b){ return (b.low?1:0)-(a.low?1:0); });
 
+  if(stockSub===DRINK_TYPE) html += '<div class="backupnote">Campa, Coke, water bottles…: add each as a stock item of type <b>Drinks &amp; water</b> (unit bottle, bottles per crate), and a dish with the same name whose recipe is <b>1 bottle</b> of it. Counter bills take bottles off stock, purchase bills add them, and <b>Physical stock count</b> tallies it.</div>';
   if(stockSub!==CAFE_USE_TYPE) html += smartStockCard();
   if(canWriteKey(ING_KEY) && ingredients.length) html += '<button class="btn-additem" id="ss_learn" style="margin-bottom:12px;">'+ico("bulb")+'Set minimums from what we actually use</button>';
   html += rows.map(function(r){
@@ -9189,7 +9184,7 @@ function renderStockView(){
     var t = r.ing.type || "Raw material";
     var wasted = wastedQty(r.ing.id, mStart, today);
     return '<div class="entry" data-ing="'+r.ing.id+'"><div style="flex:1;min-width:0;"><div class="who">'+esc(r.ing.name)+
-      ' <span class="pill'+(t==="Cooked / prepared"?" ok":"")+'" style="font-size:11px;">'+(t==="Cooked / prepared"?"cooked":(t==="Packaging"?"packaging":"raw"))+'</span></div>'+
+      ' <span class="pill'+(t==="Cooked / prepared"?" ok":"")+'" style="font-size:11px;">'+(t==="Cooked / prepared"?"cooked":(t==="Packaging"?"packaging":(t===DRINK_TYPE?"drink":"raw")))+'</span></div>'+
       '<div class="meta">min '+fmtQty(r.ing.minStock||0)+' '+esc(r.ing.unit)+(r.si.use?' · uses '+niceQty(r.si.use, r.ing.unit)+'/day':'')+(daysLeftText(r.si)?' · <span class="'+(r.low?"warnline":"")+'">'+daysLeftText(r.si)+'</span>':'')+(r.ing.vendor?' · '+esc(r.ing.vendor):'')+
       (c.cost!==null?' · '+rupeeFine(c.cost)+'/'+esc(r.ing.unit):' · no rate yet')+'</div>'+
       '<div class="meta">'+lastBoughtLine(r.ing)+'</div>'+
@@ -13361,7 +13356,6 @@ var REPORT_SECTIONS = [
   { id:"invest",    label:"Partner investment report" },
   { id:"staff",     label:"Staff report" },
   { id:"stock",     label:"Stock & wastage report" },
-  { id:"drinks",    label:"Drinks & water (resale) report" },
   { id:"customers", label:"Customer dues & loyalty" },
   { id:"cash",      label:"Cash counter report" }
 ];

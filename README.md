@@ -514,6 +514,17 @@ be picked. Profit, Records → Expenses (month view), reports and the survival c
 Expenses shows **"🗓️ N bills paid early in a month"** — tap it to choose the month for each (or all → the month
 before). A month in the description ("Ravi - October 2026 salary") still works as before.
 
+### 🥤 Drinks & water (Campa, Coke, bottled water)
+The separate "Drinks for resale" mode (its own product list, quick tally, the Food vs drinks card and drinks report)
+is removed: drinks are checked through billing and stock like everything else. Old drink entries stay in the backup.
+1. **Stock → + Ingredient**: e.g. `Campa water`, type **Drinks & water (sold as is)**, unit `bottle`, bottles per
+   crate (pack size), opening stock = bottles counted now. One stock item per size (`Campa water 1L`, `… 500ml`).
+2. **Menu**: a dish `Campa water bottle` with its price and recipe **1 bottle** of `Campa water`. Each Counter bill
+   takes a bottle off stock.
+3. **Purchases**: item name containing every word of the stock name (`Campa water bottle 1L`), category Cold drinks &
+   water, qty in crates or bottles — added to stock.
+4. **Stock → Drinks & water** lists them; **Physical stock count** tallies counted vs expected.
+
 ### 🧾 Purchases that are expenses — ✅ Essential or 🌿 Optional
 - Purchase categories under **Running the cafe** (gas, drinking water jars, cleaning, stationery, cafe-use supplies,
   kitchen tools, repairs & maintenance, and new **Decoration** and **Furniture & assets**) are expenses, not stock or
