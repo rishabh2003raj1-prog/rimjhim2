@@ -622,7 +622,12 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
 
 ### 🔎 Counter search (type or speak)
 - A search box above the sections finds dishes as you type: English name, Hindi / local name, or section
-  ("south" → Masala Dosa, Idli), and forgives spelling slips ("paner tika" → Paneer Tikka). Tap results to add them;
+  ("south" → Masala Dosa, Idli), and forgives spelling slips ("paner tika" → Paneer Tikka). **Sound-alike**: English
+  dish names written in Hindi letters — how voice search in Hindi writes them — are matched by sound ("ऑरेंज मोजीतो" →
+  Orange mojito, "लाइम सोड़ा" → Fresh lime soda, "वाटरमेलन मोहित" → Watermelon mojito, even "कलकत्ता" → Kala khatta,
+  "मोमोज" → Momo): both sides become one sound pattern (Hindi letters read with their built-in "a", vowels merged,
+  t/ट, d/ड/ड़, v/w, f/ph, j/z treated alike) and words are compared with small differences allowed; weak look-alikes
+  are hidden when a clear match exists. Tap results to add them;
   **✕** clears; tapping a section also clears the search.
 - **🎤 Voice** (phones whose browser supports it; Hindi when the app is in Hindi): say a dish to find it. Say a number
   first — "2 masala chai", "do idli", "दो चाय" — and it is added straight to the bill when one dish clearly matches

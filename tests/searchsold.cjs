@@ -51,6 +51,14 @@ const errs = [];
   assert(await p.inputValue('#ct_q')==='' && (await found()).length===6, '✕ clears: all dishes again');
   await p.fill('#ct_q', 'idli'); await p.waitForTimeout(50); await p.click('.ccats [data-cat="Tea"]'); await p.waitForTimeout(80);
   assert(await p.inputValue('#ct_q')==='' && JSON.stringify((await found()).sort())==='["gchai","mchai"]', 'tapping a section clears the search');
+  // ---------- English dish names heard / typed in Hindi letters (sound-alike) ----------
+  const snd = await E(p, `(function(){ var items = ['Fresh lime soda','Kala khatta','Aam panna','Mint mojito','Watermelon mojito','Orange mojito','Green apple mojito','Mango shake','Oreo shake','Strawberry shake','Classic cold coffee','Steam veg. Momo','Chilli potato'].map(function(n,i){ return { id:'s'+i, name:n, category:'X', price:99, active:true }; });
+    var q = { 'ऑरेंज मोजीतो':'Orange mojito', 'कलकत्ता':'Kala khatta', 'लाइम सोड़ा':'Fresh lime soda', 'वाटरमेलन मोहित':'Watermelon mojito', 'मैंगो शेक':'Mango shake', 'ओरियो शेक':'Oreo shake', 'आम पना':'Aam panna', 'मोमोज':'Steam veg. Momo', 'चिली पोटैटो':'Chilli potato', 'कोल्ड कॉफी':'Classic cold coffee' };
+    return Object.keys(q).map(function(k){ var r = searchDishes(items, k); return [k, q[k], r.length ? r[0].name : '-', r.length]; }); })()`);
+  snd.forEach(x => assert(x[2]===x[1], 'heard "'+x[0]+'" → '+x[1]+' (got '+x[2]+')'));
+  assert(snd.find(x => x[0]==='ओरियो शेक')[3]===1 && snd.find(x => x[0]==='मैंगो शेक')[3]===1, 'no look-alike extras (Oreo shake alone, Mango shake alone)');
+  const none = await E(p, `searchDishes([{id:'a',name:'Masala Dosa',category:'X',price:1,active:true},{id:'b',name:'Cold Coffee',category:'X',price:1,active:true}], 'समोसा').length`);
+  assert(none===0, 'a dish that is not on the menu finds nothing');
   // ---------- voice ----------
   assert(await p.$('#ct_mic'), 'mic button shown where the phone supports voice');
   await p.evaluate(() => { window.__heard = ['2 masala chai']; }); await p.click('#ct_mic'); await p.waitForTimeout(300);

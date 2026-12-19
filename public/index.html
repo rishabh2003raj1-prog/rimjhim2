@@ -15887,6 +15887,44 @@ var counterQuery = "";
 function voiceSearchOk(){ return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
 function srchNorm(t){ return String(t||"").toLowerCase().replace(/[^a-z0-9\u0900-\u097F]+/g, " ").trim(); }
 function srchSkel(t){ return srchNorm(t).replace(/[aeiouyh\s]/g, "").replace(/(.)\1+/g, "$1").replace(/w/g, "v").replace(/z/g, "j").replace(/q/g, "k"); }
+// Sound-alike matching across English and Hindi letters. Voice search in Hindi writes English dish names the way
+// they sound ("ऑरेंज मोजीतो", "लाइम सोड़ा", even "कलकत्ता" for Kala Khatta), so names and what was heard are both
+// turned into one sound pattern (Devanagari → Latin, vowels dropped, t/ट, d/ड/ड़, v/w, f/ph, j/z/g… treated alike),
+// then compared word by word with small differences allowed.
+var DEV_LAT = { "अ":"a","आ":"a","इ":"i","ई":"i","उ":"u","ऊ":"u","ऋ":"ri","ए":"e","ऐ":"ai","ओ":"o","औ":"au","ऑ":"o","ा":"a","ि":"i","ी":"i","ु":"u","ू":"u","ृ":"ri","े":"e","ै":"ai","ो":"o","ौ":"au","ॉ":"o","ॅ":"e",
+  "क":"k","ख":"kh","ग":"g","घ":"gh","ङ":"n","च":"ch","छ":"chh","ज":"j","झ":"jh","ञ":"n","ट":"t","ठ":"th","ड":"d","ढ":"dh","ण":"n","त":"t","थ":"th","द":"d","ध":"dh","न":"n",
+  "प":"p","फ":"f","ब":"b","भ":"bh","म":"m","य":"y","र":"r","ल":"l","व":"v","श":"sh","ष":"sh","स":"s","ह":"h","ं":"n","ँ":"n","ः":"","्":"","़":"","ड़":"d","ढ़":"dh","ज़":"j","फ़":"f","क़":"k","ख़":"kh","ग़":"g" };
+function srchLatin(t){
+  t = String(t||"").replace(/ज़/g, "\u0001z").replace(/फ़/g, "\u0001f").replace(/ड़/g, "\u0001d").replace(/ढ़/g, "\u0001dh").replace(/क़/g, "\u0001k").replace(/ख़/g, "\u0001kh").replace(/ग़/g, "\u0001g");
+  var out = "", i, c, nx, CONS = /[\u0915-\u0939\u0001]/, MARK = /[\u093E-\u094D\u0901-\u0903]/;
+  for(i=0;i<t.length;i++){ c = t[i];
+    if(c==="\u0001"){ var m = /^(dh|kh|[zfdkg])/.exec(t.slice(i+1)); out += m[1]; i += m[1].length; nx = t[i+1]; if(!(nx && MARK.test(nx))) out += "a"; continue; }   // nukta letters
+    if(/[\u0900-\u097F]/.test(c)){ out += DEV_LAT[c]!==undefined ? DEV_LAT[c] : ""; nx = t[i+1];
+      if(CONS.test(c) && !(nx && MARK.test(nx))) out += "a"; }                     // a consonant carries "a" unless a vowel sign / ् follows
+    else out += c; }
+  return out.toLowerCase();
+}
+function srchSound(word){ return srchLatin(word).replace(/[^a-z]/g, "").replace(/^(.{3,}o)[szj]a?$/, "$1").replace(/ph/g, "f").replace(/ch/g, "C").replace(/sh/g, "s").replace(/c/g, "k").replace(/C/g, "c").replace(/q/g, "k").replace(/x/g, "ks")
+  .replace(/[wz]/g, function(x){ return x==="w" ? "v" : "j"; }).replace(/g(?=[ei])/g, "j").replace(/[hy]/g, "").replace(/[aeiou]+/g, "a").replace(/(.)\1+/g, "$1").replace(/(.{2,})a$/, "$1"); }
+function srchSoundWords(t){ var out = [], raw = []; srchLatin(t).split(/[^a-z]+/).forEach(function(w){ var k = srchSound(w); if(k){ out.push(k); raw.push(w.length); } }); out.raw = raw; return out; }
+function editDist(a, b){ var m = a.length, n = b.length, d = []; for(var i=0;i<=m;i++){ d[i] = [i]; } for(var j=0;j<=n;j++) d[0][j] = j;
+  for(i=1;i<=m;i++) for(j=1;j<=n;j++) d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1]===b[j-1] ? 0 : 1)); return d[m][n]; }
+// 0..1: how well the spoken / typed words sound like the dish.
+function soundMatch(qWords, nameWords){
+  if(!qWords.length || !nameWords.length) return 0;
+  var qj = qWords.join(""), nj = "", starts = [];
+  nameWords.forEach(function(w){ starts.push(nj.length); nj += w; });
+  // the whole phrase inside the name, starting at a word: "lime soda" in "fresh lime soda"; "kalkata" = "kala khatta"
+  if(qj.length >= 4 && starts.some(function(st){ return nj.substr(st, qj.length)===qj; })) return 0.95;
+  if(qj.length >= 6 && editDist(qj, nj) <= Math.floor(qj.length/7)) return 0.9;   // run together: "कलकत्ता" ≈ "kala khatta"
+  var tot = 0, strong = false;
+  qWords.forEach(function(q, qi){ var best = 0, qs = q.length >= 3 ? q.replace(/[sj]$/, "") : q, rawLen = (qWords.raw || [])[qi] || q.length;
+    nameWords.forEach(function(w){ [q, qs].forEach(function(x){ var sim = x.length >= 3 && w.indexOf(x)===0 ? 0.9 : 1 - editDist(x, w)/Math.max(x.length, w.length);
+      if(sim > best){ best = sim; } if(sim >= 0.85 && (x.length >= 4 || (x.length >= 3 && (x===w || qWords.length >= 2)))) strong = true; }); });
+    tot += best; });
+  var avg = tot / qWords.length;
+  return strong && avg >= 0.6 ? avg * 0.9 : 0;
+}
 function dishSearchScore(m, q){
   q = srchNorm(q); if(!q) return 0;
   var name = srchNorm(m.name), loc = srchNorm(m.localName||""), hi = srchNorm(autoHindi(m.name)||""), cat = srchNorm(m.category||"");
@@ -15898,12 +15936,16 @@ function dishSearchScore(m, q){
   var sq = srchSkel(q), sn = srchSkel(m.name);
   if(sq.length >= 2 && sn.indexOf(sq)>=0) return 50;
   if(toks.every(function(t){ var st = srchSkel(t); return st.length>=2 && words.some(function(w){ return srchSkel(w).indexOf(st)===0; }); })) return 45;
+  var qs = srchSoundWords(q), sm = Math.max(soundMatch(qs, srchSoundWords(m.name)), soundMatch(qs, srchSoundWords(m.localName||"")), soundMatch(qs, srchSoundWords(autoHindi(m.name)||"")));
+  if(sm) return Math.round(20 + sm*45);                                           // 47..63: sounds like it
   if(cat && (cat.indexOf(q)===0 || toks.every(function(t){ return cat.split(" ").some(function(w){ return w.indexOf(t)===0; }); }))) return 30;
   return 0;
 }
 function searchDishes(items, q){
-  return items.map(function(m){ return { m:m, s:dishSearchScore(m, q) }; }).filter(function(x){ return x.s>0; })
-    .sort(function(a,b){ return b.s-a.s || a.m.name.localeCompare(b.m.name); }).map(function(x){ return x.m; });
+  var r = items.map(function(m){ return { m:m, s:dishSearchScore(m, q) }; }).filter(function(x){ return x.s>0; })
+    .sort(function(a,b){ return b.s-a.s || a.m.name.localeCompare(b.m.name); });
+  var top = r.length ? r[0].s : 0;   // weak look-alikes are dropped when a much better match exists
+  return r.filter(function(x){ return top < 60 || x.s >= top - 12; }).map(function(x){ return x.m; });
 }
 var NUM_WORDS = { ek:1, one:1, do:2, two:2, teen:3, three:3, char:4, chaar:4, four:4, panch:5, paanch:5, five:5, chhe:6, six:6, saat:7, seven:7, aath:8, eight:8, nau:9, nine:9, das:10, ten:10,
   "एक":1, "दो":2, "तीन":3, "चार":4, "पांच":5, "पाँच":5, "छह":6, "सात":7, "आठ":8, "नौ":9, "दस":10 };
@@ -15951,7 +15993,8 @@ function wireCounterSearch(el, items, cats, catNow, catLbl, simple){
     (alts && alts.length ? alts : [text]).some(function(t){ var sp = splitQty(t), r = searchDishes(items, sp.q); if(r.length){ best = { sp:sp, r:r, t:t }; return true; } return false; });
     if(!best){ counterQuery = srchNorm(text); inp.value = counterQuery; refill(); return; }
     counterQuery = best.sp.q; inp.value = counterQuery;
-    var top = best.r[0], clear = dishSearchScore(top, best.sp.q) >= 70 && (best.r.length===1 || dishSearchScore(best.r[1], best.sp.q) < dishSearchScore(top, best.sp.q));
+    var top = best.r[0], ts = dishSearchScore(top, best.sp.q), ns = best.r.length > 1 ? dishSearchScore(best.r[1], best.sp.q) : 0;
+    var clear = (ts >= 70 && ns < ts) || (ts >= 55 && ns <= ts - 8);   // spoken English names written in Hindi count when clearly the best
     if(best.sp.qty && clear){ counterOrder[top.id] = (counterOrder[top.id]||0) + best.sp.qty; rjToast("➕ "+best.sp.qty+" × "+top.name); refill(); updateCounterQty(top.id); }
     else refill();
   }); });
