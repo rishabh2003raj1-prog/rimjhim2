@@ -883,6 +883,8 @@ Counter any more.
   Each bill is paid on its own.
 
 ### ⚡ Rush hour mode (fast billing with tokens)
+The Counter shows no "Rush hour" banner: just the Dine-in / Takeaway buttons, Other order, the open tokens and
+Pay now / Pay later.
 The Counter of a **Cafe** outlet (Billing style above). The counter skips the order steps (no order type, tables,
 kitchen tickets or waiter jobs):
 - **🍽️ Dine-in / 🛍️ Takeaway** buttons in the rush bar (remembered on the phone, Dine-in by default) set the order

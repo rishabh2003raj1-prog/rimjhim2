@@ -33,12 +33,12 @@ const dlg = async (p, re) => { const btns = await p.$$('#dlgBtns button'); for(c
   await O.click('#up_save'); await O.waitForTimeout(300); await synced(O);
   assert(await E(O, 'settings.serviceStyle')==='cafe' && await E(O, 'rushOn()') && !(await E(O, 'waiterOn()')), 'saved: token billing on, waiter alerts off');
   await E(O, 'closeForm(); renderAll();');
-  assert(await O.$('.rushbar') && !(await O.$('.ctype')), 'Counter: token billing (rush bar)');
+  assert(await O.$('.rtype') && !(await O.$('.ctype')), 'Counter: token billing (rush bar)');
   // Another phone of the outlet follows the setting; a reload keeps it
   await O.evaluate(() => fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:'bill-1', outlet:'rimjhim', name:'Counter', access:'billing', password:'secret123' }) }));
   const B = await open(b, 'bill-1', 'secret123');
   await E(B, `showView('counter'); renderAll();`);
-  assert(await E(B, 'rushOn()') && await B.$('.rushbar'), 'counter phone: token billing too (set for the outlet, not per phone)');
+  assert(await E(B, 'rushOn()') && await B.$('.rtype'), 'counter phone: token billing too (set for the outlet, not per phone)');
   // One-off delivery in a cafe, then back to tokens
   await E(O, 'renderAll()');
   assert(await O.$('[data-oneoff="delivery"]'), 'Cafe: Other order → Delivery offered');
@@ -48,7 +48,7 @@ const dlg = async (p, re) => { const btns = await p.$$('#dlgBtns button'); for(c
   await O.fill('#dl_name', 'Ravi'); await O.fill('#dl_phone', '9876500001'); await O.fill('#dl_addr', 'Ward 3');
   await O.click('#dl_cod'); await O.waitForTimeout(300); await dlg(O, /OK|Next/);
   await E(O, 'closeForm(); renderAll();');
-  assert(await E(O, 'rushOn()') && await O.$('.rushbar') && await E(O, `liveOrders.some(function(t){ return t.type==='delivery'; })`), 'after the delivery order: back to tokens');
+  assert(await E(O, 'rushOn()') && await O.$('.rtype') && await E(O, `liveOrders.some(function(t){ return t.type==='delivery'; })`), 'after the delivery order: back to tokens');
   // ---------- Settings: Restaurant ----------
   await E(O, 'openUpiSettings()'); await O.waitForTimeout(150);
   await O.selectOption('#up_style', 'restaurant'); await O.waitForTimeout(100);

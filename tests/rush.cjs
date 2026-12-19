@@ -13,7 +13,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await E(p, `menuItems=[{id:'chai',name:'Chai',category:'Tea',price:20,active:true},{id:'thali',name:'Veg Thali',category:'Thali',price:120,active:true}]; liveOrders=[]; sales=[]; saveMenu(); saveLive(); saveSales(); renderAll(); showView('counter');`);
   assert(!(await p.$('#ct_rush')), 'no Rush hour switch on the Counter: the outlet’s billing style decides');
   await E(p, `settings.serviceStyle = 'cafe'; saveSettings(); renderAll();`); await p.waitForTimeout(100);
-  assert(await E(p, 'rushOn()') && !(await p.$('.ctype')) && await p.$('.rushbar'), 'Cafe billing style: token billing — no order types or tables, a rush bar instead');
+  assert(await E(p, 'rushOn()') && !(await p.$('.ctype')) && await p.$('.rtype'), 'Cafe billing style: token billing — no order types or tables, a rush bar instead');
   // Pay now
   await p.click('.ctile[data-add="chai"]'); await p.click('.ctile[data-add="chai"]');
   assert(/Pay now/.test(await p.textContent('#ct_go')) && /Pay later/.test(await p.textContent('#ct_later')), 'bottom bar: ⏸️ Pay later and 💳 Pay now');
@@ -28,7 +28,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   // Pay later: two customers
   await p.click('.ctile[data-add="thali"]'); await p.click('#ct_later'); await p.waitForTimeout(100);
   assert(/Token 2/.test(await p.textContent('.pdone')) && /pay later/.test(await p.textContent('.pdone')), 'pay later: Token 2 (one sequence with Pay now)');
-  await p.fill('#tb_lbl', 'Table 4'); await p.click('#tb_ok'); await p.waitForTimeout(100);
+  await p.click('[data-spot="Table 4"]'); await p.click('#tb_ok'); await p.waitForTimeout(100);
   await p.click('.ctile[data-add="chai"]'); await p.click('#ct_later'); await p.waitForTimeout(100); await p.click('#tb_ok');
   let chips = await p.$$eval('[data-tab]', a => a.map(x => x.textContent.replace(/\s+/g,' ')));
   console.log('   '+JSON.stringify(chips));

@@ -15247,8 +15247,8 @@ function setRushType(t){ try{ localStorage.setItem(RUSH_TYPE_KEY, t==="take" ? "
 function rushBarHtml(){
   var tabs = openTabs(), held = counterTicket ? liveOrders.find(function(x){ return x.id===counterTicket; }) : null;
   // One line once the day's rushing has started; the how-to stays one tap away (OPS-6).
-  var html = '<details class="rushbar"'+(rushHelpOpen() ? ' open' : '')+'><summary><b>'+ico("bolt")+'Rush hour · भीड़ का समय</b><small>How it works</small></summary><span>Tap items → Pay now, or Pay later for customers who pay after eating. No tables or kitchen steps.</span></details>'+
-    '<div class="rtype"><button data-rtype="dine" class="'+(rushType()==="dine"?'on':'')+'">'+ico("dine")+'Dine-in · यहीं खाना</button><button data-rtype="take" class="'+(rushType()==="take"?'on':'')+'">'+ico("cup")+'Takeaway · पैक</button></div>'+
+  // No "Rush hour" banner: the Dine-in / Takeaway buttons and Pay now / Pay later say enough.
+  var html = '<div class="rtype"><button data-rtype="dine" class="'+(rushType()==="dine"?'on':'')+'">'+ico("dine")+'Dine-in · यहीं खाना</button><button data-rtype="take" class="'+(rushType()==="take"?'on':'')+'">'+ico("cup")+'Takeaway · पैक</button></div>'+
     // Not a token? This one bill as a delivery or a Zomato / Swiggy order; the Counter comes back to tokens after it.
     '<div class="roneoff"><span>Other order:</span><button data-oneoff="delivery">'+ico("scooter")+'Delivery</button>'+
       ["zomato","swiggy"].filter(function(k){ return platformCfg(k).enabled; }).map(function(k){ return '<button data-oneoff="'+k+'" class="'+k+'">'+CHANNELS[k].i+' '+CHANNELS[k].t+'</button>'; }).join("")+'</div>';
