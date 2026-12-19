@@ -514,6 +514,15 @@ be picked. Profit, Records → Expenses (month view), reports and the survival c
 Expenses shows **"🗓️ N bills paid early in a month"** — tap it to choose the month for each (or all → the month
 before). A month in the description ("Ravi - October 2026 salary") still works as before.
 
+### 🔎 Purchase price of any item (Records → Purchases)
+**🔎 Purchase price of any item · price history** (owner / partner / manager — counter logins don't see prices):
+type any item (paneer, milk, gas, Campa…; spelling slips forgiven, section names work too). Each matching item shows
+its last price per unit, vendor, date and how many times it was bought; with no search, the recently bought items.
+Tap one for its **price history**: last price and change, average / lowest / highest (90 days), how often it is
+bought, the **vendor price comparison** (cheapest, extra paid elsewhere) and **every purchase** — date, quantity,
+vendor, rate and ▲ / ▼ % against the purchase before. When a stock item matches, all purchases with its name count
+("Paneer" also finds "Paneer fresh 1kg").
+
 ### 📲 Check UPI statement (PhonePe) against the bills
 Counter → **Today's bills** (any day's bills from Records) → **📲 Check UPI statement** (owner / partner / manager).
 Upload the PhonePe Business statement of received payments — **PDF** (read in the phone with pdf.js, `vendor/pdf.min.js`)

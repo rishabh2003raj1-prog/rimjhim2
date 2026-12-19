@@ -1,0 +1,40 @@
+// Records → Purchases → Purchase price of any item: search, last price per item, and the whole price history.
+const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const fs = require('fs');
+const HTML = fs.readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'),'utf8').replace('\n})();\n</script>', '\nwindow.__ev=function(c){return eval(c);};\n})();\n</script>');
+const E = (p, c) => p.evaluate(x => window.__ev(x), c);
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const p = await (await b.newContext({ viewport:{width:400,height:850}, timezoneId:'Asia/Kolkata' })).newPage();
+  p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin', '1234'); await p.click('#loginGo');
+  await p.waitForFunction(() => !document.querySelector('#loginBg.on'), null, { timeout:60000 }).catch(()=>{}); await p.waitForTimeout(800);
+  await E(p, `var T = fmtDate(new Date());
+    function pu(id, d, v, item, q, u, r, cat){ purchases.push({id:id,billId:id,date:addDays(T,-d),vendor:v,item:item,category:cat||'Dairy',qty:q,unit:u,rate:r,gst:0,mode:'Cash'}); }
+    purchases=[]; ingredients=[{id:'pn',name:'Paneer',type:'Raw material',unit:'kg'}];
+    pu('a',30,'Amul Dairy','Paneer',5,'kg',300); pu('b',20,'Sharma Dairy','Paneer fresh',4,'kg',280); pu('c',5,'Amul Dairy','Paneer',5,'kg',320);
+    pu('d',3,'Indane','Gas cylinder',1,'pcs',1100,'Gas (LPG)'); pu('e',2,'Dairy','Milk',20,'litre',60);
+    savePurch(); saveIngredients(); recPeriod='month'; showView('records'); switchRecordsSub('purchases'); renderAll();`);
+  await p.waitForTimeout(200);
+  assert(await p.$('#ps_open'), 'Records → Purchases: "Purchase price of any item" button');
+  await p.click('#ps_open'); await p.waitForTimeout(150);
+  assert((await p.$$('#ps_res [data-psg]')).length===4 && /Recently bought/.test(await p.textContent('#ps_res')), 'empty search lists recently bought items (4)');
+  await p.fill('#ps_q', 'pan'); await p.waitForTimeout(100);
+  let rows = await p.$$eval('#ps_res [data-psg]', a => a.map(x => x.innerText.replace(/\s+/g,' ')));
+  console.log('   '+JSON.stringify(rows));
+  assert(rows.length===2 && /^Paneer .*Amul Dairy.*bought 2 times ₹320/.test(rows[0]) && /Paneer fresh.*Sharma Dairy.*₹280/.test(rows[1]), '"pan" → Paneer (last ₹320/kg, Amul, 2 times) and Paneer fresh');
+  await p.fill('#ps_q', 'panir'); await p.waitForTimeout(100);
+  assert((await p.$$('#ps_res [data-psg]')).length>=1, 'spelling slip "panir" still finds Paneer');
+  await p.fill('#ps_q', 'cylinder'); await p.waitForTimeout(100);
+  assert(/Gas cylinder.*₹1,100/.test((await p.textContent('#ps_res')).replace(/\s+/g,' ')), '"cylinder" → Gas cylinder ₹1,100');
+  await p.fill('#ps_q', 'paneer'); await p.waitForTimeout(100); await p.click('#ps_res [data-psg="0"]'); await p.waitForTimeout(150);
+  const h = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/Price history · 3 purchases/.test(h), 'history: all 3 paneer purchases (stock item Paneer matches "Paneer fresh" too)');
+  assert(/₹320\/kg ▲14%/.test(h) && /₹280\/kg ▼7%/.test(h), 'each price with change from the one before (▲14%, ▼7%)');
+  assert(/Vendor price comparison/.test(h) && /Sharma Dairy/.test(h) && /cheapest/.test(h), 'vendor comparison shown');
+  await p.click('#ph_back'); await p.waitForTimeout(100);
+  assert(await p.inputValue('#ps_q')==='paneer', '← Search keeps the search');
+  assert(!(await E(p, `(function(){ var a = cloud.who; cloud.who = { role:'store', access:'billing', perms:{ purchases_v1:'poappend' } }; var r = seesCosts(); cloud.who = a; return r; })()`)), 'billing logins do not see prices (no button)');
+  console.log('ERRORS', JSON.stringify(errs)); await b.close();
+})();

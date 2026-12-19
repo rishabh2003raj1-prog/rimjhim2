@@ -6265,6 +6265,7 @@ function renderPurchList(){
   html += recKpis([["Purchases", rupee(tot), "", groups.length+" bill"+(groups.length!==1?"s":"")],
                    ["Udhaar", rupee(credit), credit>0?"warn":"", "not paid yet"],
                    ["Delivery", rupee(deliv), "", tot>0 ? Math.round(deliv/tot*100)+"% of spend" : "&nbsp;"]]);
+  if(seesCosts()) html += '<button class="btn-additem" id="ps_open" style="margin-bottom:12px;">🔎 Purchase price of any item · price history</button>';
   var rE = lines.filter(function(p){ return purchNeed(p)==="essential"; }).reduce(function(a,p){ return a+purchTotal(p); },0), rO = lines.filter(function(p){ return purchNeed(p)==="optional"; }).reduce(function(a,p){ return a+purchTotal(p); },0);
   html += '<div class="card" style="margin-bottom:12px;"><h3>🧾 Purchases that are expenses</h3>'+
     '<div class="psrow"><span>✅ Essential <small class="muted">· gas, water jars, cleaning…</small></span><b>'+rupee(rE)+'</b></div>'+
@@ -6298,6 +6299,7 @@ function renderPurchList(){
   var cfuB = el.querySelector("#cf_undo"); if(cfuB) cfuB.addEventListener("click", function(ev){ ev.preventDefault(); var n = undoPurchaseCatFix(); renderAll(); if(n) rjToast("Put back in the old category", { sub: n+" purchase"+(n!==1?"s":"") }); else rjToast("Nothing to undo", { kind:"warn" }); });
   wireEntryClicks(el);
   var cvo = el.querySelector("#cv_open"); if(cvo) cvo.addEventListener("click", function(){ openConvertPurchases(); });
+  var pso = el.querySelector("#ps_open"); if(pso) pso.addEventListener("click", function(){ openPriceSearch(""); });
   var ov = document.getElementById("owed_view");
   if(ov) ov.addEventListener("click", openOwedSheet);
   if(recSub==="purchases") updateRecordsTotal();
@@ -9337,6 +9339,60 @@ function purchaseAnalysisCard(ing){
   return html+'</div>';
 }
 
+// ---------- 🔎 PURCHASE PRICE SEARCH (Records → Purchases) ----------
+// Type any item (paneer, milk, gas, Campa…): every purchased item whose name matches, with its last price, vendor and
+// date; tap one for its whole price history — trend, average / lowest / highest, vendor comparison, every purchase.
+function purchItemGroups(q){
+  var words = srchNorm(q).split(" ").filter(Boolean), by = {};
+  purchases.forEach(function(p){ if(!p || p.isDelivery || !p.item) return;
+    var key = itemWords(p.item).join(" "); if(!key) return;
+    var g = by[key] || (by[key] = { key:key, name:p.item, n:0, last:null, units:{} }); g.n++; g.units[p.unit||""] = (g.units[p.unit||""]||0) + 1;
+    if(!g.last || p.date > g.last.date){ g.last = p; g.name = p.item; } });
+  return Object.keys(by).map(function(k){ return by[k]; }).filter(function(g){
+    if(!words.length) return true;
+    var hay = srchNorm(g.name+" "+g.key+" "+((g.last && g.last.category)||"")).split(" ");
+    return words.every(function(w){ return hay.some(function(h){ return h.indexOf(w)===0; }) || srchSkel(w).length >= 3 && hay.some(function(h){ return srchSkel(h).indexOf(srchSkel(w))===0; }); });
+  }).sort(function(a,b){ return (b.last.date||"").localeCompare(a.last.date||"") || b.n-a.n; });
+}
+// The stock item that matches, else a stand-in with the most used unit, so the price helpers work for any item.
+function priceItemFor(g){
+  var ing = ingredients.find(function(i){ return i && i.name && purchaseMatches(g.last, i) && itemWords(i.name).join(" ")===g.key; }) ||
+            ingredients.find(function(i){ return i && i.name && purchaseMatches(g.last, i); });
+  if(ing) return ing;
+  var u = Object.keys(g.units).sort(function(a,b){ return g.units[b]-g.units[a]; })[0] || "";
+  return { id:"pq_"+g.key, name:g.key, unit:u };
+}
+function openPriceSearch(q0){
+  var sheet = document.getElementById("sheet"), q = q0 || "";
+  sheet.innerHTML = '<h2 class="serif">🔎 Purchase price · ख़रीद का दाम</h2>'+
+    '<div class="csearch" style="margin-top:0;"><span class="csico">'+ico("search")+'</span><input id="ps_q" type="text" autocomplete="off" placeholder="Item — e.g. paneer, milk, gas, Campa" value="'+esc(q)+'"></div>'+
+    '<div id="ps_res"></div><div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="ps_close" style="flex:1;">Close</button></div>';
+  document.getElementById("sheetBg").classList.add("on");
+  var inp = sheet.querySelector("#ps_q"), box = sheet.querySelector("#ps_res");
+  function fill(){
+    q = inp.value.trim(); var gs = purchItemGroups(q);
+    box.innerHTML = (q ? '<div class="dgroup">'+gs.length+' item'+(gs.length!==1?'s':'')+'</div>' : '<div class="dgroup">Recently bought</div>')+
+      (gs.length ? gs.slice(0, 40).map(function(g, i){ var L = g.last, rate = (+L.rate||0)*(1+(+L.gst||0)/100);
+        return '<div class="entry" data-psg="'+i+'" style="cursor:pointer;"><div><div class="who notr">'+esc(g.name)+'</div><div class="meta">'+esc(fmtD(L.date))+(L.vendor ? ' · '+esc(L.vendor) : '')+' · bought '+g.n+' time'+(g.n!==1?'s':'')+'</div></div><div class="amt purch">'+rupeeFine(rate)+'<small>/'+esc(L.unit||"unit")+'</small></div></div>'; }).join("")
+      : '<div class="empty">Nothing bought with that name. Try fewer letters.</div>');
+    Array.prototype.forEach.call(box.querySelectorAll("[data-psg]"), function(r){ r.addEventListener("click", function(){ openPriceHistory(gs[+r.getAttribute("data-psg")], q); }); });
+  }
+  inp.addEventListener("input", fill); fill(); setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 50);
+  sheet.querySelector("#ps_close").addEventListener("click", closeForm);
+}
+function openPriceHistory(g, q){
+  var sheet = document.getElementById("sheet"), ing = priceItemFor(g), all = purchaseHistory(ing);
+  var html = '<h2 class="serif">🛒 '+esc(g.name)+'</h2>'+(ing.id && ing.id.indexOf("pq_")!==0 ? '<div class="backupnote">Stock item: '+esc(ing.name)+' — every purchase whose name has these words.</div>' : '');
+  html += purchaseAnalysisCard(ing).replace(/<div class="dgroup" style="margin-top:8px;">Recent purchases<\/div>[^]*$/, "</div>");
+  html += '<div class="dgroup">Price history · '+all.length+' purchase'+(all.length!==1?'s':'')+'</div>'+all.map(function(h, i){
+    var nx = all[i+1], a = h.perUnit!==null && nx && nx.perUnit!==null ? [h.perUnit, nx.perUnit] : (nx && nx.unit===h.unit ? [h.rate, nx.rate] : null);
+    var tr = a && a[1] > 0 && Math.abs(a[0]-a[1])/a[1] >= 0.005 ? (a[0] > a[1] ? ' <span class="bad">▲'+Math.round((a[0]-a[1])/a[1]*100)+'%</span>' : ' <span class="ok">▼'+Math.round((a[1]-a[0])/a[1]*100)+'%</span>') : '';
+    return '<div class="psrow"><span>'+esc(fmtD(h.date))+' · '+fmtQty(h.qty)+' '+esc(h.unit)+(h.vendor ? ' · '+esc(h.vendor) : '')+'<br><small class="muted notr">'+esc(h.p.item)+' · '+rupee(h.total)+'</small></span><b>'+rupeeFine(h.rate)+'/'+esc(h.unit||"unit")+tr+'</b></div>'; }).join("");
+  html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="ph_back">← Search</button><button class="btn-save" id="ph_close">Close</button></div>';
+  sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on"); sheet.scrollTop = 0;
+  sheet.querySelector("#ph_back").addEventListener("click", function(){ openPriceSearch(q); });
+  sheet.querySelector("#ph_close").addEventListener("click", closeForm);
+}
 // ---------- BATCH ANALYSIS (cooked / prepared items: chutney, sambhar, dosa batter, aloo masala, gravy…) ----------
 // From the cooking batches logged (Stock → Log cooking batch): what was made, what it cost at today's rates, how much
 // was used and wasted, how long a batch lasts, and the usual raw material per unit made.
