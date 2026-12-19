@@ -439,6 +439,8 @@
   .isnm{min-width:0;} .isnm b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .isnm small{display:block;font-size:11px;color:var(--ink-soft);}
   .isbar{display:block;height:4px;border-radius:2px;background:var(--brand);opacity:.55;margin-top:4px;} .isq{text-align:right;font-size:17px;} .isa{text-align:right;font-size:12px;line-height:1.3;}
   .hibtn{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--ok-bg);color:var(--brand);font:inherit;font-size:13px;font-weight:600;}
+  .cvrow{padding:8px 0;border-bottom:1px solid var(--line);} .cvhead{display:flex;justify-content:space-between;gap:8px;} .cvrow select{font-size:13px;}
+  .needb{font-size:11px;padding:1px 6px;border-radius:999px;margin-left:4px;} .needb.ess{background:var(--ok-bg);color:var(--ok);} .needb.opt{background:var(--warn-bg);color:var(--warn);}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -4276,12 +4278,17 @@ function renderDashboard(){
   // --- profit breakdown ---
   var pb = document.getElementById("profitBreak");
   document.getElementById("pbRangeLbl").textContent = "· "+rangeLabel;
-  var gross = totalSales - totalPurch;
+  // Running-the-cafe purchases (gas, water, repairs, decoration, assets…) are expenses, Essential or Optional.
+  var runE = 0, runO = 0, expE = 0, expO = 0;
+  purchases.forEach(function(x){ if(!dateSet[x.date]) return; var n = purchNeed(x); if(n==="essential") runE += purchTotal(x); else if(n==="optional") runO += purchTotal(x); });
+  expenses.forEach(function(x){ if(!dateSet[expBookDate(x)]) return; if(expNeed(x)==="optional") expO += expAmt(x); else expE += expAmt(x); });
+  var goodsOnly = totalPurch - runE - runO, gross = totalSales - goodsOnly;
   pb.innerHTML =
     '<div class="psrow"><span>Sales</span><b class="ok">'+rupee(totalSales)+'</b></div>'+
-    '<div class="psrow"><span>− Ingredients &amp; purchases</span><b>'+rupee(totalPurch)+'</b></div>'+
+    '<div class="psrow"><span>− Ingredients, drinks &amp; packaging</span><b>'+rupee(goodsOnly)+'</b></div>'+
     '<div class="psrow"><span><b>Gross profit</b></span><b>'+rupee(gross)+(totalSales>0?' · '+Math.round(gross/totalSales*100)+'%':'')+'</b></div>'+
-    '<div class="psrow"><span>− Running expenses</span><b>'+rupee(totalExp)+'</b></div>'+
+    '<div class="psrow"><span>− ✅ Essential expenses'+(runE ? '<br><small class="muted">bills, staff, '+rupee(runE)+' running-cafe purchases (gas, water…)</small>' : '')+'</span><b>'+rupee(expE + runE)+'</b></div>'+
+    '<div class="psrow"><span>− 🌿 Optional expenses'+(runO ? '<br><small class="muted">incl. '+rupee(runO)+' purchases (decoration, assets…)</small>' : '')+'</span><b>'+rupee(expO + runO)+'</b></div>'+
     (salDue > 0 ? '<div class="psrow"><span>− Staff salaries earned, not paid yet</span><b>'+rupee(salDue)+'</b></div>' : '')+
     (otherInc ? '<div class="psrow"><span>+ Other income (bank interest)</span><b class="ok">'+rupeeP(otherInc)+'</b></div>' : '')+
     '<div class="psrow"><span><b>Net profit</b></span><b class="'+(net>=0?"ok":"bad")+'">'+rupeeSigned(net)+(totalSales>0?' · '+Math.round(net/totalSales*100)+'%':'')+'</b></div>';
@@ -5602,7 +5609,7 @@ function entryRow(item, type){
     var fmk = expenseMonth(item), fmTag = (item.date && fmk!==item.date.slice(0,7)) ? ' · <span class="pill">for '+esc(monthLabel(fmk))+' · paid '+esc(fmtD(item.date))+'</span>' : '';
     var pst = isStaffPayCat(item.category) && !item.redacted ? staffPayStaff(item) : null;
     var mgTag = item.mgrPaid ? (item.okBy ? ' <span class="pill ok">confirmed</span>' : ' <span class="pill bad">'+(isOwner() ? 'recorded by '+esc(item.byName||item.by||"manager")+' · tap to confirm' : 'waiting for owner OK')+'</span>') : '';
-    return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+(pst ? ' · '+esc(pst.name) : '')+mgTag+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+
+    return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+(pst ? ' · '+esc(pst.name) : '')+mgTag+(expNeed(item)==="optional" ? needBadge("optional") : '')+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+
       (item.takenBy && item.paidBy==="Cafe cash" ? ' · cash taken from counter by '+esc(item.takenBy) : item.takenBy && item.paidBy==="Cafe UPI/bank" ? ' · sent by '+esc(item.takenBy)+' (UPI / bank)' : '')+
       (pst ? '<br><b>Paid to:</b> '+esc(pst.name)+' · <b>Paid by:</b> '+esc(payPersonOf(item) || "not noted") : '')+
       (pp ? ' · paid by '+esc(payerPartner(item.paidBy))+' (own) '+(item.settled?'<span class="pill ok">'+({bank:"repaid by UPI/bank",cash:"repaid in cash",held:"repaid from handover cash",invest:"counted as their loan"}[item.settleMode]||"settled")+'</span>':'<span class="pill bad">owed</span>') : '')+
@@ -6255,6 +6262,12 @@ function renderPurchList(){
   html += recKpis([["Purchases", rupee(tot), "", groups.length+" bill"+(groups.length!==1?"s":"")],
                    ["Udhaar", rupee(credit), credit>0?"warn":"", "not paid yet"],
                    ["Delivery", rupee(deliv), "", tot>0 ? Math.round(deliv/tot*100)+"% of spend" : "&nbsp;"]]);
+  var rE = lines.filter(function(p){ return purchNeed(p)==="essential"; }).reduce(function(a,p){ return a+purchTotal(p); },0), rO = lines.filter(function(p){ return purchNeed(p)==="optional"; }).reduce(function(a,p){ return a+purchTotal(p); },0);
+  html += '<div class="card" style="margin-bottom:12px;"><h3>🧾 Purchases that are expenses</h3>'+
+    '<div class="psrow"><span>✅ Essential <small class="muted">· gas, water jars, cleaning…</small></span><b>'+rupee(rE)+'</b></div>'+
+    '<div class="psrow"><span>🌿 Optional <small class="muted">· decoration, furniture & assets, repairs…</small></span><b>'+rupee(rO)+'</b></div>'+
+    '<div class="psrow"><span>Stock & food <small class="muted">· ingredients, drinks, packaging</small></span><b>'+rupee(tot - rE - rO)+'</b></div>'+
+    (canEditKey(PURCH_KEY) ? '<button class="btn-additem" id="cv_open" style="margin-top:8px;">Convert purchases to expenses ›</button>' : '')+'</div>';
   if(lines.length){
     html += purchasePaySummary(lines, "Paid how · "+esc(r.label));
     html += purchaserSummary();
@@ -6281,6 +6294,7 @@ function renderPurchList(){
   wireRecPeriodBar(el);
   var cfuB = el.querySelector("#cf_undo"); if(cfuB) cfuB.addEventListener("click", function(ev){ ev.preventDefault(); var n = undoPurchaseCatFix(); renderAll(); if(n) rjToast("Put back in the old category", { sub: n+" purchase"+(n!==1?"s":"") }); else rjToast("Nothing to undo", { kind:"warn" }); });
   wireEntryClicks(el);
+  var cvo = el.querySelector("#cv_open"); if(cvo) cvo.addEventListener("click", function(){ openConvertPurchases(); });
   var ov = document.getElementById("owed_view");
   if(ov) ov.addEventListener("click", openOwedSheet);
   if(recSub==="purchases") updateRecordsTotal();
@@ -6802,10 +6816,66 @@ var PURCH_CAT_GROUPS = [
   ["For resale", [["Cold drinks & water","Cold drinks & bottled water (sold as is)"]]],
   ["Packaging", [["Packaging","Packaging — boxes, containers, bags, foil"],["Disposables & tissues","Disposables — cups, plates, spoons, straws, tissues"]]],
   ["Running the cafe (not food cost)", [["Gas (LPG)","Gas (LPG) cylinder"],["Drinking water jars","Drinking water jars (cafe use)"],["Cleaning","Cleaning & hygiene — phenyl, soap, mops"],
-    ["Kitchen tools & equipment","Kitchen tools & small equipment"],["Repairs & maintenance","Repairs & maintenance material"],["Stationery & printing","Stationery & printing — bill rolls, menus"],["Cafe use supplies","Other cafe-use supplies"]]],
+    ["Kitchen tools & equipment","Kitchen tools & small equipment"],["Repairs & maintenance","Repairs & maintenance material"],["Stationery & printing","Stationery & printing — bill rolls, menus"],["Cafe use supplies","Other cafe-use supplies"],
+    ["Decoration","Decoration — plants, lights, wall art, festive"],["Furniture & assets","Furniture & assets — chairs, tables, fridge, machines"]]],
   ["", [["Other","Other"]]]
 ];
 var PURCH_CATS = []; PURCH_CAT_GROUPS.forEach(function(g){ g[1].forEach(function(c){ PURCH_CATS.push(c[0]); }); });
+// ---- Purchases that are really expenses: Essential or Optional ----
+// "Running the cafe" purchases (gas, water jars, cleaning, repairs, decoration, furniture & assets…) are not stock or
+// food cost: they count as expenses, each Essential (the cafe can't run without it) or Optional (nice to have, can
+// wait). The default comes from the category; each line can be changed (purchase.need = "essential" | "optional").
+// Expenses get the same tag (expense.need). Reports split them, and the survival check counts only Essential.
+var RUN_PURCH_CATS = PURCH_CAT_GROUPS.filter(function(g){ return /^Running/.test(g[0]); })[0][1].map(function(c){ return c[0]; });
+var OPTIONAL_PURCH_DEFAULT = ["Decoration","Furniture & assets","Kitchen tools & equipment","Repairs & maintenance"];
+var OPTIONAL_EXP_DEFAULT = ["Maintenance","Staff Bonus","Other"];
+function isRunPurch(p){ return !!p && RUN_PURCH_CATS.indexOf(p.category)>=0; }
+function purchNeed(p){ if(!isRunPurch(p)) return ""; return p.need==="essential" || p.need==="optional" ? p.need : (OPTIONAL_PURCH_DEFAULT.indexOf(p.category)>=0 ? "optional" : "essential"); }
+function expNeed(x){ return x && (x.need==="essential" || x.need==="optional") ? x.need : (x && OPTIONAL_EXP_DEFAULT.indexOf(x.category)>=0 ? "optional" : "essential"); }
+function needDefaultFor(kind, cat){ return (kind==="purch" ? OPTIONAL_PURCH_DEFAULT : OPTIONAL_EXP_DEFAULT).indexOf(cat)>=0 ? "optional" : "essential"; }
+function needSelect(cls, attrs, val, def){ return '<select class="'+cls+'" '+attrs+'><option value=""'+(!val?' selected':'')+'>Auto · '+(def==="optional" ? "Optional" : "Essential")+'</option><option value="essential"'+(val==="essential"?' selected':'')+'>✅ Essential · ज़रूरी</option><option value="optional"'+(val==="optional"?' selected':'')+'>🌿 Optional · ज़रूरी नहीं</option></select>'; }
+// Records → Purchases → Convert purchases to expenses: gas, water jars, decoration, repairs, furniture… bought as
+// "stock" are moved to a running-the-cafe category and marked Essential or Optional, in one go.
+var EXPENSE_WORDS = /\b(gas|cylinder|lpg|jar|jars|20 ?l|water can|decor\w*|plant|plants|light|lights|bulb|led|paint\w*|repair\w*|plumb\w*|electric\w*|carpent\w*|wiring|chair|chairs|table|tables|fridge|freezer|machine|fan|cooler|ac|tool|tools|mop|phenyl|broom|harpic|detergent|soap|stationery|bill roll|register|menu card|banner|flex|curtain|frame|furniture|utensil\w*|tawa|kadhai|pan|cooker|mixer|grinder)\b/i;
+function suggestRunCat(item){ var t = String(item||"").toLowerCase();
+  if(/gas|cylinder|lpg/.test(t)) return "Gas (LPG)"; if(/jar|20 ?l|water can/.test(t)) return "Drinking water jars"; if(/mop|phenyl|broom|harpic|detergent|soap|clean/.test(t)) return "Cleaning";
+  if(/decor|plant|light|bulb|led|banner|flex|curtain|frame/.test(t)) return "Decoration"; if(/chair|table|fridge|freezer|machine|fan|cooler|\bac\b|furniture/.test(t)) return "Furniture & assets";
+  if(/repair|plumb|electric|carpent|wiring|paint/.test(t)) return "Repairs & maintenance"; if(/stationery|bill roll|register|menu card/.test(t)) return "Stationery & printing";
+  if(/utensil|tawa|kadhai|\bpan\b|cooker|mixer|grinder|tool/.test(t)) return "Kitchen tools & equipment"; return "Cafe use supplies"; }
+function openConvertPurchases(){
+  var from = addDays(fmtDate(new Date()), -120), sheet = document.getElementById("sheet"), showAll = false;
+  var list = purchases.filter(function(p){ return p && !p.isDelivery && p.date >= from; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var st = {}; list.forEach(function(p){ st[p.id] = { cat:p.category, need:p.need||"" }; });
+  function draw(){
+    var looks = list.filter(function(p){ return !isRunPurch(p) && EXPENSE_WORDS.test(p.item||""); }), already = list.filter(isRunPurch), rest = list.filter(function(p){ return !isRunPurch(p) && !EXPENSE_WORDS.test(p.item||""); });
+    function row(p){ var x = st[p.id], run = RUN_PURCH_CATS.indexOf(x.cat)>=0;
+      return '<div class="cvrow"><div class="cvhead"><b class="notr">'+esc(p.item||"")+'</b><span>'+rupee(purchTotal(p))+'</span></div><div class="meta">'+esc(fmtD(p.date))+' · '+esc(p.vendor||"")+(isRunPurch(p) ? '' : ' · now: '+esc(p.category||"Other"))+'</div>'+
+        '<div class="field two" style="margin:6px 0 0;"><div><select data-cvc="'+esc(p.id)+'"><option value="__keep"'+(!run?' selected':'')+'>Keep as stock / food</option>'+RUN_PURCH_CATS.map(function(c){ return '<option'+(x.cat===c?' selected':'')+'>'+esc(c)+'</option>'; }).join("")+'</select></div>'+
+        '<div>'+(run ? needSelect("", 'data-cvn="'+esc(p.id)+'"', x.need, needDefaultFor("purch", x.cat)) : '')+'</div></div></div>'; }
+    var html = '<h2 class="serif">🧾 Convert purchases to expenses</h2><div class="backupnote">Gas cylinders, water jars, decoration, repairs, furniture & assets are expenses, not stock or food cost. Pick the right kind and mark each ✅ Essential (the cafe can’t run without it) or 🌿 Optional (nice to have, can wait). Last 4 months.</div>';
+    html += '<button class="btn-additem" id="cv_auto" style="margin-bottom:8px;">✨ Convert all '+looks.length+' that look like expenses</button>';
+    html += '<div class="dgroup">Look like expenses, filed as stock · '+looks.length+'</div>'+(looks.length ? looks.map(row).join("") : '<div class="muted">None found.</div>');
+    html += '<div class="dgroup">Already expenses · '+already.length+'</div>'+(already.length ? already.map(row).join("") : '<div class="muted">None yet.</div>');
+    html += showAll ? '<div class="dgroup">Other purchases · '+rest.length+'</div>'+rest.slice(0, 150).map(row).join("") : '<button class="btn-additem" id="cv_all" style="margin-top:8px;">Show other purchases ('+rest.length+')</button>';
+    html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="cv_c">Cancel</button><button class="btn-save" id="cv_s">Save</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    function read(){ Array.prototype.forEach.call(sheet.querySelectorAll("[data-cvc]"), function(sel){ var id = sel.getAttribute("data-cvc"), p = list.find(function(x){ return x.id===id; });
+        st[id].cat = sel.value==="__keep" ? (isRunPurch(p) ? "Other" : p.category) : sel.value; });
+      Array.prototype.forEach.call(sheet.querySelectorAll("[data-cvn]"), function(sel){ st[sel.getAttribute("data-cvn")].need = sel.value; }); }
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-cvc]"), function(sel){ sel.addEventListener("change", function(){ read(); draw(); }); });
+    sheet.querySelector("#cv_auto").addEventListener("click", function(){ read(); looks.forEach(function(p){ if(RUN_PURCH_CATS.indexOf(st[p.id].cat)<0) st[p.id].cat = suggestRunCat(p.item); }); draw(); rjToast("Kinds suggested — check them, then Save"); });
+    var al = sheet.querySelector("#cv_all"); if(al) al.addEventListener("click", function(){ read(); showAll = true; draw(); });
+    sheet.querySelector("#cv_c").addEventListener("click", closeForm);
+    sheet.querySelector("#cv_s").addEventListener("click", function(){
+      read(); var n = 0;
+      list.forEach(function(p){ var x = st[p.id], need = RUN_PURCH_CATS.indexOf(x.cat)>=0 ? (x.need||undefined) : undefined;
+        if(x.cat!==p.category || (need||"")!==(p.need||"")){ p.category = x.cat; if(need) p.need = need; else delete p.need; p.catPicked = true; n++; } });
+      if(n) savePurch(); closeForm(); renderAll(); appAlert(n ? n+" purchase"+(n!==1?"s":"")+" updated." : "Nothing changed.");
+    });
+  }
+  draw();
+}
+function needBadge(n){ return n==="essential" ? '<span class="needb ess">✅ Essential</span>' : n==="optional" ? '<span class="needb opt">🌿 Optional</span>' : ''; }
 var CAFE_USE_CATS = PURCH_CAT_GROUPS[3][1].map(function(c){ return c[0]; });
 function purchCatLabel(v){ var l = v; PURCH_CAT_GROUPS.forEach(function(g){ g[1].forEach(function(c){ if(c[0]===v) l = c[1]; }); }); return l; }
 function purchCatOptions(cur){
@@ -6818,6 +6888,8 @@ function purchCatOptions(cur){
 var CAT_GUESS = [[/\b(gas|lpg|cylinder)\b/i,"Gas (LPG)"],[/\b(water jar|20 ?l|bisleri jar|camper)\b/i,"Drinking water jars"],
   [/\b(phenyl|harpic|vim|lizol|detergent|surf|soap|handwash|mop|broom|jhadu|pochha|scrub|dustbin bag|garbage bag|sanitiser|sanitizer|colin)\b/i,"Cleaning"],
   [/\b(bill roll|paper roll|thermal roll|pen|register|print|menu card|sticker)\b/i,"Stationery & printing"],
+  [/\b(decoration|decor|diya|rangoli|garland|flowers?|fairy lights?|led strip|balloons?|banner|flex|wall art|frame|curtain|plants?|gamla|pot plant)\b/i,"Decoration"],
+  [/\b(chairs?|tables?|sofa|stool|fridge|freezer|deep freezer|chiller|machine|oven|microwave|induction|fan|cooler|ac|air conditioner|counter|rack|shelf|almirah|furniture|cctv|tv|speaker)\b/i,"Furniture & assets"],
   [/\b(knife|ladle|kadhai|tawa|pan|pot|strainer|tongs|spatula|grater|chopping|board|bucket|tray|jug)\b/i,"Kitchen tools & equipment"],
   [/\b(bulb|tube light|wire|plumb|tap|pipe|paint|repair|fevicol|tape roll)\b/i,"Repairs & maintenance"],
   [/\b(spoon|straw|tissue|napkin|paper plate|paper cup|plastic cup|glass disposable|fork|toothpick|butter paper)\b/i,"Disposables & tissues"],
@@ -6961,7 +7033,7 @@ function openBillForm(billId, defaultDate){
     // Someone else's bill that this login may not change (chef: own bills only): view only.
     ro: allLines.length > 0 && !allLines.every(function(p){ return canChangeRec(PURCH_KEY, p); }),
     lines: existing.length ? existing.map(function(p){
-      return {id:p.id, item:p.item, category:p.category, qty:p.qty, unit:p.unit, rate:p.rate, gst:p.gst};
+      return {id:p.id, item:p.item, category:p.category, qty:p.qty, unit:p.unit, rate:p.rate, gst:p.gst, need:p.need||""};
     }) : [{item:"", category:"Grocery", qty:"", unit:"", rate:"", gst:0}]
   };
   billFormFresh = true;
@@ -7003,6 +7075,7 @@ function renderBillForm(focusLine){
             (d.lines.length>1 ? '<button class="ndel" data-rm="'+i+'" aria-label="Remove item">×</button>' : '')+'</div>';
     html += '<div class="field"><label>Name</label><input type="text" class="bi" data-f="item" data-i="'+i+'" placeholder="Item name" value="'+esc(ln.item)+'"></div>';
     html += '<div class="field"><label>Category</label><select class="bi" data-f="category" data-i="'+i+'">'+purchCatOptions(ln.category)+'</select></div>';
+    html += '<div class="field" data-needwrap="'+i+'" style="display:'+(RUN_PURCH_CATS.indexOf(ln.category)>=0?'block':'none')+';"><label>Counts as an expense · ख़र्च</label>'+needSelect("bi", 'data-f="need" data-i="'+i+'"', ln.need||"", needDefaultFor("purch", ln.category))+'</div>';
     if(i===firstEmpty && usual.length) html += '<div class="qpicklbl">'+(usual.byVendor ? 'Usually from '+esc(d.vendor) : 'Bought most often')+'</div>'+
       qpickHtml('data-qi="'+i+'" data-qn', usual.map(function(u){ return u.name; }));
     html += '<div class="field two"><div><label>Qty</label><input type="number" inputmode="decimal" class="bi" data-f="qty" data-i="'+i+'" value="'+(ln.qty===""?"":ln.qty)+'"></div>';
@@ -7088,6 +7161,9 @@ function renderBillForm(focusLine){
     Array.prototype.forEach.call(sheet.querySelectorAll(".bi"), function(inp){
       billDraft.lines[+inp.getAttribute("data-i")][inp.getAttribute("data-f")] = inp.value;
     });
+    // the Essential / Optional choice shows only for running-the-cafe categories
+    Array.prototype.forEach.call(sheet.querySelectorAll('select.bi[data-f="category"]'), function(sel){ var w = sheet.querySelector('[data-needwrap="'+sel.getAttribute("data-i")+'"]');
+      if(w){ var run = RUN_PURCH_CATS.indexOf(sel.value)>=0; w.style.display = run ? "block" : "none"; var o = w.querySelector('option[value=""]'); if(o) o.textContent = "Auto · "+(needDefaultFor("purch", sel.value)==="optional" ? "Optional" : "Essential"); } });
   }
 
   // Typing only updates the totals in place. Redrawing the form here would replace the
@@ -7219,7 +7295,7 @@ function saveBillDraft(){
   purchases = purchases.filter(function(p){ return (p.billId||p.id)!==bid; });
   clean.forEach(function(ln){
     purchases.push({ id:ln.id||uid(), billId:bid, date:d.date, vendor:vendor, purchasedBy:d.purchasedBy, paidBy:d.paidBy, item:ln.item, category:ln.category,
-                     qty:ln.qty, unit:ln.unit, rate:ln.rate, gst:ln.gst, mode:d.mode, catPicked:ln.catPicked });
+                     qty:ln.qty, unit:ln.unit, rate:ln.rate, gst:ln.gst, mode:d.mode, catPicked:ln.catPicked, need: RUN_PURCH_CATS.indexOf(ln.category)>=0 && ln.need ? ln.need : undefined });
   });
 
   if(delVal>0){
@@ -11060,7 +11136,6 @@ function openDailySummary(d){
 // + bank charges. Not counted: repairs & maintenance, kitchen tools / equipment, assets, bonuses,
 // "Other" expenses, partner money and loans. Bills and pay count in the month they are FOR, and a
 // bill not paid yet counts at its expected amount, so a month never looks better than it is.
-var SURV_SKIP_PURCH = ["Kitchen tools & equipment","Repairs & maintenance"];
 // The day the cafe opened: set by the owner, else the first sale.
 function cafeOpenDate(){
   if(/^\d{4}-\d{2}-\d{2}$/.test(settings.cafeOpened||"")) return settings.cafeOpened;
@@ -11079,7 +11154,7 @@ function survivalFor(mKey){
   var goods = 0, goodsBy = {}, skipped = 0;
   purchases.filter(function(p){ return inM(p.date); }).forEach(function(p){
     var c = p.category || "Other", v = purchTotal(p);
-    if(SURV_SKIP_PURCH.indexOf(c)>=0){ skipped += v; return; }
+    if(purchNeed(p)==="optional"){ skipped += v; return; }   // optional purchases (decoration, assets…) are not essentials
     goods += v; goodsBy[c] = (goodsBy[c]||0) + v;
   });
   var planned = plannedFixed(mKey), bills = [];
@@ -11098,7 +11173,10 @@ function survivalFor(mKey){
   staffPlan = r2(staffPlan);
   var staffPaid = actualInMonth(STAFF_CATS, mKey), staffAmt = Math.max(staffPaid, staffPlan);
   var bank = actualInMonth(["Bank charges"], mKey);
-  var notCounted = skipped + expenses.filter(function(x){ return expenseMonth(x)===mKey && ["Maintenance","Staff Bonus","Other"].indexOf(x.category)>=0; }).reduce(function(a,x){ return a+expAmt(x); },0);
+  // Maintenance / bonus / other expenses: counted when marked Essential, else shown as optional spending.
+  var essOther = 0, notCounted = skipped;
+  expenses.forEach(function(x){ if(expenseMonth(x)!==mKey || ["Maintenance","Staff Bonus","Other"].indexOf(x.category)<0) return; if(expNeed(x)==="essential") essOther += expAmt(x); else notCounted += expAmt(x); });
+  bank = r2(bank + essOther);
   var billsAmt = bills.reduce(function(a,b){ return a+b.amt; },0), fixedAll = billsAmt + staffAmt + bank;
   // A month still running is judged on its pace: sales and goods so far, scaled to the whole month.
   var k = running ? openDays/elapsed : 1;
@@ -11165,7 +11243,7 @@ function openSurvivalSheet(mKey){
   if(r.staff>0) html += '<div data-survstaff="1" style="cursor:pointer;">'+row((H ? '🧑‍🍳 स्टाफ़ वेतन' : '🧑‍🍳 Staff pay')+' <span class="muted">›</span>', r.staff,
     (H ? (r.staffPaid < r.staff - 0.5 ? (r.staffPaid>0 ? 'अब तक '+rupee(r.staffPaid)+' चुकाया' : 'अभी नहीं चुकाया') : 'चुकाया')+' · स्टाफ़ → वेतन से'+(r.firstDay>1?' (शुरुआत के दिन से)':'') : (r.staffPaid < r.staff - 0.5 ? (r.staffPaid>0 ? rupee(r.staffPaid)+' paid so far' : 'not paid yet') : 'paid')+' · from Staff → Team salaries'+(r.firstDay>1?' (from the opening day)':''))+
     ((r.staffBy||[]).length ? '<br>'+r.staffBy.map(function(x){ return esc(x.name)+' '+rupee(x.amt)+(x.days<r.days?(H ? ' ('+rupee(x.salary)+'/महीना, '+x.days+' दिन)' : ' ('+x.days+' days of '+rupee(x.salary)+'/month)'):''); }).join(' · ') : ''))+'</div>';
-  if(r.bank>0) html += row('🏦 Bank charges', r.bank);
+  if(r.bank>0) html += row('🏦 Bank charges & other essential expenses', r.bank);
   html += row('<b>Total essentials</b>', r.need, '', 'tot')+'</div>';
   }
   // Diagnosis
@@ -11179,7 +11257,7 @@ function openSurvivalSheet(mKey){
   if(r.breakEven!==null){ tips.push(H ? '🎯 सब ख़र्च निकालने के लिए इस महीने लगभग <b>'+rupee(r.breakEven)+'</b> की बिक्री चाहिए — <b>रोज़ '+rupee(r.perDayNeed)+'</b>'+(r.openDays<r.days?' (खुले '+r.openDays+' दिनों के लिए)':'')+'। '+(r.sales>0 ? (r.running ? 'अब तक: ' : 'असल में: ')+'रोज़ '+rupee(r.perDayNow)+' ('+r.elapsed+' दिन में '+rupee(r.sales)+')।' : '') : '🎯 To cover everything you need about <b>'+rupee(r.breakEven)+'</b> of sales this month — <b>'+rupee(r.perDayNeed)+' a day</b>'+(r.openDays<r.days?' (for the '+r.openDays+' days open)':'')+'. '+
     (r.sales>0 ? (r.running ? 'So far: ' : 'Actual: ')+rupee(r.perDayNow)+' a day ('+rupee(r.sales)+' in '+r.elapsed+' day'+(r.elapsed!==1?'s':'')+').' : '')); }
   if(tips.length) html += '<div class="card" style="margin-bottom:12px;"><h3>Diagnosis · जाँच</h3>'+tips.map(function(t){ return '<div class="survtip">'+t+'</div>'; }).join("")+'</div>';
-  if(r.notCounted>0) html += '<div class="backupnote">'+(H ? 'नहीं गिना (एक बार के ख़र्च): मरम्मत, रखरखाव, उपकरण, बोनस और “अन्य” ख़र्च के '+rupee(r.notCounted)+'। पार्टनर का पैसा और लोन कभी नहीं गिने जाते।' : 'Not counted (one-off): '+rupee(r.notCounted)+' of repairs, maintenance, equipment, bonuses and “Other” expenses. Partner money and loans are never counted.')+'</div>';
+  if(r.notCounted>0) html += '<div class="backupnote">'+(H ? 'नहीं गिना — 🌿 ज़रूरी नहीं (Optional) ख़र्च: '+rupee(r.notCounted)+' (सजावट, फ़र्नीचर, उपकरण, बोनस…)। पार्टनर का पैसा और लोन कभी नहीं गिने जाते।' : 'Not counted — 🌿 Optional spending: '+rupee(r.notCounted)+' (decoration, furniture & assets, tools, bonuses… — anything marked Optional). Partner money and loans are never counted.')+'</div>';
   // Trend
   html += '<div class="card" style="margin-bottom:12px;"><h3>Last 6 months</h3>'+[5,4,3,2,1,0].map(function(n){ var m = shiftMonth(cur,-n), t = survivalFor(m), tv = survivalVerdict(t);
     if(t.notOpen) return '';
@@ -21434,6 +21512,7 @@ function openForm(type, item, defaultDate, prefill){
     var curCat = item ? item.category : (pf.category || lastCat || "");
     html += '<div class="field p2amt"><label>Amount (₹)</label><input type="number" inputmode="decimal" id="f_amount" value="'+(item?item.amount:(pf.amount||""))+'"></div>';
     html += '<div class="field"><label>Category</label><select id="f_expcat">'+cats.map(function(c){return '<option value="'+esc(c)+'" '+(curCat===c?"selected":"")+'>'+esc(c)+'</option>';}).join("")+'</select></div>';
+    html += '<div class="field"><label>Essential or Optional · ज़रूरी या नहीं</label>'+needSelect("", 'id="f_need"', item && item.need || "", needDefaultFor("exp", curCat || cats[0]))+'</div>';
     var stSel = item ? (staffPayStaff(item)||{}).id || "" : (pf.staffId || "");
     var stOpts = activeStaff().slice(); if(stSel && !stOpts.some(function(s){ return s.id===stSel; })){ var stOld = staff.find(function(s){ return s.id===stSel; }); if(stOld) stOpts.push(stOld); }
     html += '<div class="field" id="f_staffwrap" style="display:'+(isStaffPayCat(curCat)?"block":"none")+';"><label>Paid to · किसको दिया</label><select id="f_staff"><option value="">— choose staff —</option>'+
@@ -21531,6 +21610,7 @@ function openForm(type, item, defaultDate, prefill){
     };
     fms.addEventListener("change", function(){ fmTouched = true; fmVal = fms.value; fillFm(); });
     document.getElementById("f_expcat").addEventListener("change", fillFm);
+    document.getElementById("f_expcat").addEventListener("change", function(){ var o = document.querySelector('#f_need option[value=""]'); if(o) o.textContent = "Auto · "+(needDefaultFor("exp", this.value)==="optional" ? "Optional" : "Essential"); });
     document.getElementById("f_date").addEventListener("change", fillFm);
     fillFm();
   }
@@ -21640,10 +21720,12 @@ function submitForm(type, item){
     var rec4 = {id: item?item.id:uid(), date:date, category:expcat, description:xdesc, amount:amount4, mode:mode4, paidBy:paidBy4, forMonth: fmSel && fmSel.value ? fmSel.value : date.slice(0,7),
                 settled: (item && item.paidBy===paidBy4) ? !!item.settled : false,
                 takenBy: taken4};
+    var nd4 = document.getElementById("f_need"); if(nd4 && nd4.value) rec4.need = nd4.value;
     if(staffId4) rec4.staffId = staffId4;
     if(!item && cloud.who && cloud.who.role==="store"){ rec4.byName = myName(); if(staffId4) rec4.mgrPaid = true; }
     if(item){
       var keep = Object.assign({}, item, rec4);
+      if(nd4 && !nd4.value) delete keep.need;
       // Not a staff category any more: no longer anyone's pay.
       if(!staffId4) delete keep.staffId;
       var idx4 = expenses.findIndex(function(x){return x.id===item.id;}); expenses[idx4]=keep;

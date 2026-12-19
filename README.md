@@ -514,6 +514,22 @@ be picked. Profit, Records → Expenses (month view), reports and the survival c
 Expenses shows **"🗓️ N bills paid early in a month"** — tap it to choose the month for each (or all → the month
 before). A month in the description ("Ravi - October 2026 salary") still works as before.
 
+### 🧾 Purchases that are expenses — ✅ Essential or 🌿 Optional
+- Purchase categories under **Running the cafe** (gas, drinking water jars, cleaning, stationery, cafe-use supplies,
+  kitchen tools, repairs & maintenance, and new **Decoration** and **Furniture & assets**) are expenses, not stock or
+  food cost. Each is **✅ Essential** (the cafe can't run without it) or **🌿 Optional** (nice to have, can wait).
+  Defaults: gas, water, cleaning, stationery, supplies → Essential; decoration, furniture & assets, kitchen tools,
+  repairs → Optional. Change any line in the purchase form ("Counts as an expense"), shown only for these categories
+  (`purchase.need`). New items are guessed into Decoration / Furniture & assets from their names too.
+- **Expenses** get the same choice ("Essential or Optional" in the expense form, `expense.need`): bills, rent and staff
+  are Essential; Maintenance, Staff Bonus and Other are Optional unless marked Essential. Optional ones show a badge.
+- **Records → Purchases → Purchases that are expenses**: Essential / Optional / stock totals and **Convert purchases to
+  expenses** — the last 4 months, with items that look like expenses but were filed as stock (gas cylinder, water jar,
+  lights, chairs…) listed first; **✨ Convert all** suggests the kind, set Essential / Optional, Save.
+- **Dashboard → Profit breakdown**: Sales − ingredients, drinks & packaging = gross profit; then ✅ Essential expenses
+  (bills, staff, essential purchases) and 🌿 Optional expenses; net profit is the same total as before.
+- **Survival check** counts only Essential spending; Optional purchases and expenses are listed as "Optional spending".
+
 ### 🩺 Survival check (Dashboard)
 Can sales pay for what the cafe needs every month? The Dashboard card shows last month and this month (on pace);
 **Open survival check** has a month picker (last 6 months), a verdict (✅ survives ≥110% · ⚠️ just covers · ❌ short

@@ -50,7 +50,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const st = (await p.textContent('#sheet')).replace(/\s+/g,' ');
   assert(/Survives/.test(st) && /Left after essentials: ₹31,000/.test(st) && /145%/.test(st), 'sheet: verdict, money left and coverage');
   assert(/Goods & ingredients are 30%/.test(st) && /Rent is 15%/.test(st), 'diagnosis lines');
-  assert(/Not counted \(one-off\): ₹8,000/.test(st), 'one-offs listed separately');
+  assert(/Optional spending: ₹8,000/.test(st), 'one-offs listed separately');
   await p.screenshot({ path: process.env.S+'/survival.png', fullPage: false });
   // A short month
   await E(p, `sales[0].amount = 50000; saveSales(); openSurvivalSheet(L);`); await p.waitForTimeout(100);
