@@ -596,6 +596,11 @@ Stock is laid out the way things are bought, not by accounting type:
 - **Item screen**: **Category** (the shelf) and **Counts as** (raw / cooked / packaging / drink / cafe use). Typing a
   new name picks the category (e.g. "Amul cheese slice" → Dairy & cheese); picking a category sets the type. Items
   saved before this are placed by their type and name; open one and change the category to move it.
+- **Your own categories**: **➕ New category** (last tile) — a name, an icon, what goes there, and what new items
+  in it count as (raw / cooked / packaging / drink / cafe use). Open a category → **✏️ Edit** to rename it or change
+  the icon. **⚙️ Manage categories** lists all of them with ↑ ↓ to reorder, ✏️ to edit, and **Hide this category
+  when nothing is in it** for ready ones you don't use. Deleting your own category keeps its items; they go back to
+  their usual category. Each outlet keeps its own list (saved in the outlet's settings, which owner / manager change).
 - Counter staff see the same shelves (view only, no prices).
 
 ### 🥤 Drinks & water (Campa, Coke, bottled water)

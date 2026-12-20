@@ -433,7 +433,7 @@
   .shelfgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px;}
   .shelftile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;color:var(--ink);text-align:center;cursor:pointer;min-height:92px;}
   .shelftile .se{font-size:26px;line-height:1.1;} .shelftile b{font-size:12.5px;line-height:1.2;font-weight:600;} .shelftile small{font-size:11px;color:var(--ink-soft);}
-  .shelftile.empty{opacity:.55;} .shelftile .shelflow{position:absolute;top:6px;right:6px;font-style:normal;font-size:10px;font-weight:700;background:var(--bad);color:#fff;border-radius:10px;padding:1px 6px;}
+  .shelftile.shelfnone{opacity:.55;} .shelftile.shelfnew{border-style:dashed;color:var(--brand-dk);} .shelfmg{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);} .shelfmg .se{font-size:22px;width:32px;text-align:center;} .shelfmg .sn{flex:1;min-width:0;} .shelfmg button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-width:36px;height:36px;font:inherit;} .emochips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;} .emochips button{font-size:22px;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel);} .emochips button.on{border-color:var(--brand);background:var(--ok-bg);} .shelftile .shelflow{position:absolute;top:6px;right:6px;font-style:normal;font-size:10px;font-weight:700;background:var(--bad);color:#fff;border-radius:10px;padding:1px 6px;}
   .stkback{border:none;background:none;font:inherit;font-size:14px;color:var(--brand-dk);padding:4px 0;margin:0 0 4px;cursor:pointer;}
   .stkh{margin:0 0 6px;font-size:20px;} .shelfhead{cursor:pointer;}
   .stktools{margin:16px 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);} .stktools summary{padding:14px;font-weight:600;cursor:pointer;} .stktoolsin{padding:0 12px 10px;}
@@ -9279,16 +9279,18 @@ function renderStockView(){
   if(!shelf){
     {
       html += smartStockCard();
-      html += '<div class="shelfgrid">'+STOCK_SHELVES.map(function(s){
+      html += '<div class="shelfgrid">'+stockShelves().map(function(s){
         var its = all.filter(function(i){ return ingShelf(i)===s.k; }), low = its.filter(function(i){ return stockInfo(i).status!=="ok"; }).length;
-        return '<button class="shelftile'+(its.length?'':' empty')+'" data-shelf="'+s.k+'"><span class="se">'+s.e+'</span><b>'+esc(s.n)+'</b>'+
+        if(s.hide && !its.length) return "";   // a hidden category shows again only while something is in it
+        return '<button class="shelftile'+(its.length?'':' shelfnone')+'" data-shelf="'+s.k+'"><span class="se">'+s.e+'</span><b>'+esc(s.n)+'</b>'+
           '<small>'+(its.length ? its.length+' item'+(its.length!==1?'s':'') : 'none yet')+'</small>'+(low?'<i class="shelflow">'+low+' low</i>':'')+'</button>';
-      }).join("")+'</div>';
+      }).join("")+(canWriteKey(SETTINGS_KEY) ? '<button class="shelftile shelfnew" id="shelf_new"><span class="se">➕</span><b>New category</b><small>your own</small></button>' : '')+'</div>';
+      if(canWriteKey(SETTINGS_KEY)) html += '<button class="btn-additem" id="shelf_manage" style="margin:-4px 0 14px;">⚙️ Manage categories — add, rename, reorder, hide</button>';
       homeTop = html; html = "";
     }
   } else {
     html = head;
-    html += '<button class="stkback" id="stk_back">‹ All stock</button><h3 class="stkh">'+shelf.e+' '+esc(shelf.n)+'</h3><div class="backupnote" style="margin-top:0;">'+esc(shelf.d)+'</div>';
+    html += '<button class="stkback" id="stk_back">‹ All stock</button><h3 class="stkh">'+shelf.e+' '+esc(shelf.n)+(canWriteKey(SETTINGS_KEY)?' <button class="btn-additem" id="shelf_edit" style="width:auto;padding:4px 10px;font-size:13px;vertical-align:middle;">✏️ Edit</button>':'')+'</h3>'+(shelf.d?'<div class="backupnote" style="margin-top:0;">'+esc(shelf.d)+'</div>':'');
     if(shelf.k==="cons"){
       html += '<div class="card" style="margin-bottom:12px;"><h3>Used by the cafe <span class="muted">· this month</span></h3>'+
         '<div class="psrow"><span>Spent buying these</span><b>'+rupee(cafeSupplySpend(mStart, today))+'</b></div>'+
@@ -9328,7 +9330,7 @@ function renderStockView(){
     html += '<div class="dgroup">'+list.length+' found</div>'+list.map(row).join("");
     if(!list.length) html += '<div class="empty">Nothing in stock by that name.'+(canEdit?' Tap “+ Add” to add it.':'')+'</div>';
   } else if(!shelf){
-    STOCK_SHELVES.forEach(function(s){
+    stockShelves().forEach(function(s){
       var its = list.filter(function(i){ return ingShelf(i)===s.k; }).sort(sortRows); if(!its.length) return;
       html += '<div class="daygroup shelfhead" data-shelf="'+s.k+'">'+s.e+' '+esc(s.n)+' <span class="muted">· '+its.length+'</span></div>'+its.map(row).join("");
     });
@@ -9356,6 +9358,7 @@ function renderStockView(){
   on("stk_back", function(){ stockSub = "all"; stockQ = ""; renderStockView(); });
   on("ing_add", function(){ openIngredientForm(null, shelf ? shelf.k : null); });
   on("use_add", openCafeUseForm);
+  on("shelf_edit", function(){ openShelfForm(shelf.k); });
   wireStockSearch(el, function(nq){ stockQ = nq; var b = document.getElementById("stk_body"); if(!b) return; b.innerHTML = body(String(nq||"").trim()); wireBody(); });
   if(recSub==="stock") updateRecordsTotal();
   if(shelf && shelf.k==="prep"){ on("prep_add", function(){ openPrepForm(); }); on("batch_an", openBatchAnalysis); }
@@ -9366,6 +9369,8 @@ function renderStockView(){
       b.addEventListener("click", function(){ stockSub = b.getAttribute("data-shelf"); stockQ = ""; renderStockView(); try{ el.scrollIntoView({ block:"start" }); }catch(e){} });
     });
     wireSmartStock(bd);
+    onB("shelf_new", function(){ openShelfForm(null); });
+    onB("shelf_manage", openShelfManager);
     onB("ss_learn", function(){ askConfirm("Set each item’s minimum stock from its use over the last "+USE_DAYS+" days (enough until the next delivery, plus a day spare)?", applyLearnedMins, { yes:"Set minimums" }); });
     onB("waste_add", function(){ openWastageForm(); });
     onB("waste_rep", function(){ stockSub = "waste"; renderStockView(); });
@@ -9382,7 +9387,7 @@ function renderStockView(){
 // ---- Stock shelves: items grouped the way they are bought (a shopping list), not by accounting type ----
 // Each item keeps its type (raw / cooked / packaging / drink / cafe use: that drives food cost and the cooking
 // screens); the shelf is only how it is shown. ing.shelf is set when picked; otherwise guessed from type and name.
-var STOCK_SHELVES = [
+var STOCK_SHELVES_DEFAULT = [
   { k:"groc",   e:"🛒", n:"Groceries",              d:"Atta, maida, rice, dal, sugar, oil, ghee, masala, besan…" },
   { k:"veg",    e:"🥔", n:"Vegetables & fruits",    d:"Aloo, pyaaz, tamatar, carrot, shimla mirch, lemon, dhaniya…" },
   { k:"dairy",  e:"🧀", n:"Dairy & cheese",         d:"Milk, paneer, curd, butter, cream, cheese…" },
@@ -9398,7 +9403,80 @@ var STOCK_SHELVES = [
 ];
 // Picking a shelf for a new item also picks its type (changeable under the shelf).
 var SHELF_TYPE = { prep:"Cooked / prepared", pack:"Packaging", cons:CAFE_USE_TYPE, drinks:DRINK_TYPE };
-function shelfInfo(k){ return STOCK_SHELVES.find(function(s){ return s.k===k; }) || null; }
+// Own categories (Stock → ➕ New category / ⚙️ Manage): settings.stockShelfList keeps the whole list in order —
+// built-in ones (renamed / hidden) and the outlet's own ({ k:"u_…", e, n, d, t: type for new items, custom:true }).
+function stockShelves(){
+  var saved = Array.isArray(settings.stockShelfList) ? settings.stockShelfList : [], out = [], seen = {};
+  saved.forEach(function(x){ if(!x || !x.k || seen[x.k]) return; var b = STOCK_SHELVES_DEFAULT.find(function(d){ return d.k===x.k; });
+    if(!b && !x.custom) return; seen[x.k] = true;
+    out.push({ k:x.k, e:x.e || (b ? b.e : "📦"), n:x.n || (b ? b.n : "Category"), d: x.d!==undefined ? x.d : (b ? b.d : ""), t:x.t || "", hide:!!x.hide, custom:!b }); });
+  STOCK_SHELVES_DEFAULT.forEach(function(b, i){ if(seen[b.k]) return; var o = Object.assign({}, b, { hide:false, custom:false }); out.splice(Math.min(i, out.length), 0, o); });
+  return out;
+}
+function shelfType(k){ var s = shelfInfo(k); return SHELF_TYPE[k] || (s && s.t) || ""; }
+function shelfInfo(k){ return stockShelves().find(function(s){ return s.k===k; }) || null; }
+function saveShelfList(list){ settings.stockShelfList = list.map(function(s){ var o = { k:s.k, e:s.e, n:s.n, hide:!!s.hide }; if(s.custom){ o.custom = true; o.d = s.d||""; o.t = s.t||""; } return o; }); saveSettings(); }
+var SHELF_EMOJI = ["🛒","🥔","🧅","🍅","🥕","🫑","🍋","🧀","🥛","🧈","🍞","🍔","🍕","🍗","🥚","🐟","🧊","🍟","🥫","🌶️","🧂","🫙","🥤","💧","🍦","🍫","🍪","🍲","🍜","🥟","🍚","🌾","🥜","🍵","☕","📦","🧻","🥄","🍽️","🔥","🧽","🧴","🧹","💡","🎉","🌿"];
+function openShelfForm(k){
+  var list = stockShelves(), cur = k ? list.find(function(s){ return s.k===k; }) : null, sheet = document.getElementById("sheet");
+  var emo = cur ? cur.e : "📦";
+  var n = cur ? ingredients.filter(function(i){ return ingShelf(i)===cur.k; }).length : 0;
+  var html = '<h2 class="serif">'+(cur ? "Edit category" : "New stock category")+'</h2>';
+  html += '<div class="field"><label>Name</label><input type="text" id="sh_name" placeholder="e.g. Chinese items, Bakery sweets, Cleaning" value="'+esc(cur ? cur.n : "")+'"></div>';
+  html += '<label>Icon</label><div class="emochips">'+SHELF_EMOJI.map(function(e){ return '<button type="button" data-emo="'+e+'" class="'+(e===emo?"on":"")+'">'+e+'</button>'; }).join("")+'</div>';
+  if(!cur || cur.custom){
+    html += '<div class="field"><label>What goes here (optional)</label><input type="text" id="sh_desc" placeholder="e.g. noodles, soya sauce, chilli paste" value="'+esc(cur ? cur.d||"" : "")+'"></div>';
+    html += '<div class="field"><label>New items here count as</label><select id="sh_type">'+ING_TYPES.map(function(t){ return '<option'+((cur && cur.t===t) || (!(cur && cur.t) && t==="Raw material") ? ' selected' : '')+'>'+esc(t)+'</option>'; }).join("")+'</select></div>';
+  }
+  if(cur) html += '<label style="display:flex;gap:8px;align-items:center;margin:6px 0 12px;"><input type="checkbox" id="sh_hide"'+(cur.hide?' checked':'')+'> Hide this category when nothing is in it</label>';
+  html += '<div class="err" id="sh_err"></div>';
+  if(cur && cur.custom) html += p2DelRow("sh_del", "Delete category"+(n ? " ("+n+" item"+(n!==1?"s":"")+" go back to their usual category)" : ""));
+  html += '<div class="sheetbtns"><button class="btn-cancel" id="sh_cancel">Cancel</button><button class="btn-save" id="sh_save">Save</button></div>';
+  sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-emo]"), function(b){ b.addEventListener("click", function(){ emo = b.getAttribute("data-emo");
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-emo]"), function(x){ x.classList.toggle("on", x===b); }); }); });
+  document.getElementById("sh_cancel").addEventListener("click", closeForm);
+  var del = document.getElementById("sh_del"); if(del) del.addEventListener("click", function(){
+    askConfirm("Delete the category “"+cur.n+"”?"+(n ? " Its "+n+" item"+(n!==1?"s":"")+" stay in stock and go back to their usual category." : ""), function(){
+      ingredients.forEach(function(i){ if(i.shelf===cur.k) delete i.shelf; }); if(n) saveIngredients();
+      saveShelfList(stockShelves().filter(function(s){ return s.k!==cur.k; }));
+      if(stockSub===cur.k) stockSub = "all"; closeForm(); renderAll(); rjToast("Category deleted", { sub:cur.n });
+    }, { yes:"Delete", no:"Keep", danger:true }); });
+  document.getElementById("sh_save").addEventListener("click", function(){
+    var name = document.getElementById("sh_name").value.trim(), err = document.getElementById("sh_err");
+    if(!name) return showFieldErr(err, "Give the category a name.", "sh_name");
+    var all = stockShelves();
+    if(all.some(function(s){ return s.k!==(cur && cur.k) && s.n.toLowerCase()===name.toLowerCase(); })) return showFieldErr(err, "There is already a category called “"+name+"”.", "sh_name");
+    var ds = document.getElementById("sh_desc"), ty = document.getElementById("sh_type"), hd = document.getElementById("sh_hide");
+    if(cur){ all.forEach(function(s){ if(s.k!==cur.k) return; s.n = name; s.e = emo; if(ds) s.d = ds.value.trim(); if(ty) s.t = ty.value; if(hd) s.hide = hd.checked; }); }
+    else { var nk = "u_"+uid(); all.push({ k:nk, e:emo, n:name, d: ds ? ds.value.trim() : "", t: ty ? ty.value : "", hide:false, custom:true }); stockSub = nk; }
+    saveShelfList(all); closeForm(); renderAll(); rjToast(cur ? "Category saved" : "Category added — tap + Add to put items in it", { sub:name });
+  });
+}
+function openShelfManager(){
+  var sheet = document.getElementById("sheet");
+  function draw(){
+    var list = stockShelves();
+    var html = '<h2 class="serif">⚙️ Stock categories</h2><div class="backupnote">Your own categories, plus the ready ones. Rename, change the icon, move up / down, or hide the ones you don’t use (a hidden category comes back while something is in it). Each outlet keeps its own list.</div>';
+    html += list.map(function(s, i){ var n = ingredients.filter(function(g){ return ingShelf(g)===s.k; }).length;
+      return '<div class="shelfmg"><span class="se">'+s.e+'</span><div class="sn"><b>'+esc(s.n)+'</b><div class="meta">'+n+' item'+(n!==1?'s':'')+(s.custom?' · your own':'')+(s.hide?' · hidden':'')+'</div></div>'+
+        '<button data-up="'+i+'"'+(i===0?' disabled':'')+' aria-label="move up">↑</button><button data-dn="'+i+'"'+(i===list.length-1?' disabled':'')+' aria-label="move down">↓</button><button data-ed="'+esc(s.k)+'" aria-label="edit">✏️</button></div>'; }).join("");
+    html += '<button class="btn-big green" id="shm_new" style="margin-top:12px;">➕ New category</button>';
+    html += '<button class="btn-additem" id="shm_reset" style="margin-top:4px;">Put the ready categories back in their usual order</button>';
+    html += '<div class="sheetbtns"><button class="btn-cancel" id="shm_close" style="flex:1;">Done</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    function mv(i, d){ var l = stockShelves(), j = i+d; if(j<0 || j>=l.length) return; var t = l[i]; l[i] = l[j]; l[j] = t; saveShelfList(l); renderAll(); draw(); }
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-up]"), function(b){ b.addEventListener("click", function(){ mv(+b.getAttribute("data-up"), -1); }); });
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-dn]"), function(b){ b.addEventListener("click", function(){ mv(+b.getAttribute("data-dn"), 1); }); });
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-ed]"), function(b){ b.addEventListener("click", function(){ openShelfForm(b.getAttribute("data-ed")); }); });
+    sheet.querySelector("#shm_new").addEventListener("click", function(){ openShelfForm(null); });
+    sheet.querySelector("#shm_reset").addEventListener("click", function(){ var l = stockShelves(), own = l.filter(function(s){ return s.custom; });
+      var base = STOCK_SHELVES_DEFAULT.map(function(b){ var x = l.find(function(s){ return s.k===b.k; }); return x; });
+      saveShelfList(base.concat(own)); renderAll(); draw(); rjToast("Usual order back; your own categories at the end"); });
+    sheet.querySelector("#shm_close").addEventListener("click", function(){ closeForm(); renderAll(); });
+  }
+  draw();
+}
 var SHELF_GUESS = [
   ["prep",   /\b(chutney|chatni|batter|roll roti|half fried|half-fried|manchurian|gravy|sambhar|sambar|aloo masala|masala for|filling|stuffing|dough|marinated|boiled)\b/i],
   ["ice",    /\b(ice ?creams?|kulfi|cornetto|cone|sundae)\b/i],
@@ -9446,7 +9524,7 @@ function renderStockSimple(el){
   var html = '<div class="backupnote" style="margin-top:0;">Stock levels (view only). Running low? Ask for it — the manager / owner approves the order, then you receive it here when it arrives.</div>';
   if(canWriteKey(POS_KEY)) html += '<button class="btn-big green" id="ss_req">📝 Ask for stock · सामान मंगाएँ'+(low.length ? ' ('+low.length+' running low)' : '')+'</button>';
   if(!rows.length) html += '<div class="empty">No stock items yet.</div>';
-  html += STOCK_SHELVES.map(function(sh){ var rs = rows.filter(function(r){ return ingShelf(r.ing)===sh.k; }); if(!rs.length) return "";
+  html += stockShelves().map(function(sh){ var rs = rows.filter(function(r){ return ingShelf(r.ing)===sh.k; }); if(!rs.length) return "";
     return '<div class="daygroup">'+sh.e+' '+esc(sh.n)+'</div>'+rs.map(function(r){ var g = r.ing, si = r.si, h = purchaseHistory(g)[0];
     var pill = si.status==="out" ? '<span class="pill bad">out</span>' : si.status==="low" ? '<span class="pill bad">low</span>' : '';
     return '<div class="entry"><div style="flex:1;min-width:0;"><div class="who">'+esc(g.name)+(g.localName?' <span class="muted notr">'+esc(g.localName)+'</span>':'')+' '+pill+'</div>'+
@@ -12468,9 +12546,9 @@ function openIngredientForm(ingId, presetType){
     '<div><label>Photo</label><button class="btn-additem" id="i_photo" style="padding:8px;">'+(iPhoto?'<img src="'+esc(iPhoto)+'" alt="" style="height:26px;vertical-align:middle;border-radius:4px;"> Change':ico("camera")+'Add photo')+'</button></div></div>';
   // presetType is a shelf key (from a shelf's "+ Add") or an old type name
   var preShelf = !g && presetType && shelfInfo(presetType) ? presetType : null;
-  if(preShelf) presetType = SHELF_TYPE[preShelf] || "Raw material";
+  if(preShelf) presetType = shelfType(preShelf) || "Raw material";
   var curShelf = g ? ingShelf(g) : (preShelf || (presetType ? ingShelf({ type:presetType, name:"" }) : "groc"));
-  html += '<div class="field two"><div><label>Category</label><select id="i_shelf">'+STOCK_SHELVES.map(function(s){ return '<option value="'+s.k+'"'+(curShelf===s.k?' selected':'')+'>'+s.e+' '+esc(s.n)+'</option>'; }).join("")+'</select></div>';
+  html += '<div class="field two"><div><label>Category</label><select id="i_shelf">'+stockShelves().filter(function(s){ return !s.hide || s.k===curShelf; }).map(function(s){ return '<option value="'+s.k+'"'+(curShelf===s.k?' selected':'')+'>'+s.e+' '+esc(s.n)+'</option>'; }).join("")+'</select></div>';
   html += '<div><label>Counts as</label><select id="i_type">'+ING_TYPES.map(function(t){ return '<option '+((g&&g.type===t)||(!g&&t===(presetType||"Raw material"))?"selected":"")+'>'+t+'</option>'; }).join("")+'</select></div></div>';
   html += '<div class="backupnote">Use the small unit you actually cook with (g, ml, pcs). Buying in kg or litre is handled automatically. Mark items you cook and store — gravy, boiled potato — as "Cooked / prepared".</div>';
   // Usual vendor: the shops already in the books, as a list and one-tap chips (one spelling per shop).
@@ -12500,8 +12578,8 @@ function openIngredientForm(ingId, presetType){
   p2VendorWire(sheet, "i_vendor");
   // Picking a category picks the matching type (cooked, packaging, cafe use, drink); a name typed first suggests the category.
   var shSel = document.getElementById("i_shelf"), tySel = document.getElementById("i_type"), shTouched = !!g;
-  shSel.addEventListener("change", function(){ shTouched = true; tySel.value = SHELF_TYPE[shSel.value] || (tySel.value===DRINK_TYPE && shSel.value==="ice" ? DRINK_TYPE : "Raw material"); });
-  if(!g && !preShelf) document.getElementById("i_name").addEventListener("input", function(){ if(shTouched) return; var k = ingShelf({ name:this.value, type:tySel.value }); shSel.value = k; if(SHELF_TYPE[k]) tySel.value = SHELF_TYPE[k]; });
+  shSel.addEventListener("change", function(){ shTouched = true; tySel.value = shelfType(shSel.value) || (tySel.value===DRINK_TYPE && shSel.value==="ice" ? DRINK_TYPE : "Raw material"); });
+  if(!g && !preShelf) document.getElementById("i_name").addEventListener("input", function(){ if(shTouched) return; var k = ingShelf({ name:this.value, type:tySel.value }); shSel.value = k; if(shelfType(k)) tySel.value = shelfType(k); });
   document.getElementById("i_cancel").addEventListener("click", closeForm);
   document.getElementById("i_photo").addEventListener("click", function(){ var btn = this; pickPhoto(function(data){ iPhoto = data; btn.innerHTML = '<img src="'+esc(data)+'" alt="" style="height:26px;vertical-align:middle;border-radius:4px;"> Change'; }); });
   if(g) document.getElementById("i_delete").addEventListener("click", function(){

@@ -32,7 +32,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const wrong = got.filter((g, i) => g[1] !== items[i][2]);
   assert(!wrong.length, 'each item lands on the right shelf from its name and type: '+JSON.stringify(wrong));
   // Home screen: search, shelf tiles with counts and low marks, shelves listed in order
-  const tiles = await p.$$eval('.shelftile', ts => ts.map(t => t.innerText.replace(/\s+/g,' ').trim()));
+  const tiles = await p.$$eval('.shelftile[data-shelf]', ts => ts.map(t => t.innerText.replace(/\s+/g,' ').trim()));
   assert(tiles.length === 12 && /Groceries 3 items/.test(tiles[0]) && /Dairy & cheese 3 items 1 low/.test(tiles[2]) && /Cooked & half-cooked 9 items/.test(tiles[9]), '12 shelf tiles with item counts and low marks: '+tiles.slice(0,3).join(' | '));
   assert(await p.$('#stk_q') && await p.$('#ing_add'), 'search box and + Add stock item on top');
   const heads = await p.$$eval('#stk_body .shelfhead', h => h.map(x => x.textContent.replace(/\s+/g,' ').trim()));
@@ -80,6 +80,40 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.screenshot({ path:(process.env.S||'.')+'/stockshelf.png', fullPage:false });
   await p.click('.shelftile[data-shelf="veg"]'); await p.waitForTimeout(150); await E(p, `document.getElementById('stockView').scrollIntoView({block:'start'})`);
   await p.screenshot({ path:(process.env.S||'.')+'/stockshelf2.png', fullPage:false }); await E(p, `stockSub='all'; renderAll();`);
+  // Own categories
+  await E(p, `settings.stockShelfList = null; saveSettings(); stockSub='all'; renderAll();`); await p.waitForTimeout(100);
+  assert(!(await p.$('.shelfgrid .empty')) && !(await p.$('.shelftile .ecta')), 'empty tiles are not styled as empty pages (no stray + / Add buttons inside)');
+  await p.click('#shelf_new'); await p.waitForTimeout(100);
+  await p.fill('#sh_name', 'Chinese items'); await p.click('[data-emo="🍜"]'); await p.fill('#sh_desc', 'noodles, soya sauce'); await p.click('#sh_save'); await p.waitForTimeout(150);
+  let k = await E(p, `stockShelves().find(function(s){ return s.n==='Chinese items'; }).k`);
+  assert(/^u_/.test(k) && await E(p, 'stockSub') === k && /🍜 Chinese items/.test(await p.textContent('#stockView')), 'new category made and opened: '+k);
+  await p.click('#ing_add'); await p.waitForTimeout(100);
+  assert(await E(p, `document.getElementById('i_shelf').value`) === k, 'adding from it: category preset');
+  await p.fill('#i_name', 'Hakka noodles'); await p.click('#i_save'); await p.waitForTimeout(150);
+  assert((await p.$$('#stk_body .entry')).length === 1, 'item shows in the new category');
+  await p.click('#shelf_edit'); await p.fill('#sh_name', 'Chinese'); await p.click('#sh_save'); await p.waitForTimeout(150);
+  assert(await E(p, `shelfInfo('${k}').n`) === 'Chinese', 'renamed');
+  await p.click('#stk_back'); await p.waitForTimeout(100);
+  const last = await p.$$eval('.shelftile[data-shelf]', ts => ts[ts.length-1].innerText.replace(/\s+/g,' '));
+  assert(/Chinese 1 item/.test(last), 'its tile at the end with the count: '+last);
+  // Manage: move up, hide an empty built-in, dup name refused
+  await p.click('#shelf_manage'); await p.waitForTimeout(100);
+  await p.screenshot({ path:(process.env.S||'.')+'/stockshelf3.png' });
+  const n0 = await E(p, 'stockShelves().length');
+  await p.click('[data-up="'+(n0-1)+'"]'); await p.waitForTimeout(100);
+  assert(await E(p, `stockShelves()[${n0-2}].k`) === k, 'moved up one place');
+  await p.click('[data-ed="ice"]'); await p.waitForTimeout(100);
+  await p.check('#sh_hide'); await p.fill('#sh_name', 'Groceries'); await p.click('#sh_save');
+  assert(/already a category/.test(await p.textContent('#sh_err')), 'two categories with one name refused');
+  await p.fill('#sh_name', 'Ice creams'); await p.click('#sh_save'); await p.waitForTimeout(150);
+  assert(await p.$('.shelftile[data-shelf="ice"]'), 'hidden category still shows while it has an item');
+  await E(p, `ingredients = ingredients.filter(function(g){ return ingShelf(g)!=='ice'; }); saveIngredients(); renderAll();`);
+  assert(!(await p.$('.shelftile[data-shelf="ice"]')), 'hidden + empty: tile gone');
+  await E(p, `ingredients = ingredients.filter(function(g){ return ingShelf(g)!=='meat'; }); renderAll(); document.querySelector('.shelfgrid').scrollIntoView()`); await p.screenshot({ path:(process.env.S||'.')+'/stockshelf4.png' });
+  // Delete own category: its items go back to their usual one
+  await E(p, `stockSub='${k}'; renderAll();`); await p.click('#shelf_edit'); await p.click('#sh_del'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(150);
+  assert(!(await E(p, `shelfInfo('${k}')`)) && await E(p, `ingShelf(ingredients.find(function(g){ return g.name==='Hakka noodles'; }))`) === 'groc' && await E(p, 'stockSub') === 'all', 'deleted; Hakka noodles back in Groceries');
+  assert(await E(p, `Array.isArray(settings.stockShelfList) && settings.stockShelfList.some(function(s){ return s.k==='ice' && s.hide; })`), 'list saved in outlet settings');
   // Counter staff view: grouped by shelf too, no prices
   await E(p, `window.__seesCosts = seesCosts; seesCosts = function(){ return false; }; var __cw = canEditKey; canEditKey = function(k){ return k===ING_KEY ? false : __cw(k); }; renderAll();`);
   sv = (await p.textContent('#stockView')).replace(/\s+/g,' ');

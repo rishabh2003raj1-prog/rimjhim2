@@ -199,7 +199,7 @@ const PURCHASE_PUBLIC = ["id", "billId", "date", "vendor", "item", "category", "
 const SETTINGS_PRIVATE = ["bankBalance", "bankDate", "bankReviewed"];
 // Readable by the manager but only the owner / partners can change them.
 const SETTINGS_OWNER = ["poManagerLimit"];
-const SETTINGS_PUBLIC = ["shifts", "mealTypes", "mealWeek", "mealBasics", "mealDays", "defaultFloat", "openingCash", "openingCashDate", "fixedExtra", "noteAliases", "paidLeaveDays", "upiId", "upiName", "upiQrPhoto", "maxDiscountPct", "checklists", "stockCoverDays", "tables", "tableZones", "zones", "waiterService", "serviceStyle", "multiBill", "customPosts", "parkingOn", "storeOn", "parkingRates", "storeMinMargin", "storeOpening", "parkMealMin", "platforms", "deliveryCharge", "takeawaySrc", "tiffinOn", "cateringOn", "hotelsOn", "tiffinCutoff", "billInfo"];
+const SETTINGS_PUBLIC = ["shifts", "mealTypes", "mealWeek", "mealBasics", "mealDays", "defaultFloat", "openingCash", "openingCashDate", "fixedExtra", "noteAliases", "paidLeaveDays", "upiId", "upiName", "upiQrPhoto", "maxDiscountPct", "checklists", "stockCoverDays", "stockShelfList", "tables", "tableZones", "zones", "waiterService", "serviceStyle", "multiBill", "customPosts", "parkingOn", "storeOn", "parkingRates", "storeMinMargin", "storeOpening", "parkMealMin", "platforms", "deliveryCharge", "takeawaySrc", "tiffinOn", "cateringOn", "hotelsOn", "tiffinCutoff", "billInfo"];
 const STAFF_PAY_CATS = ["Staff Salary", "Staff House Rent", "Staff Food Allowance", "Staff Travel Allowance", "Staff Bonus"];
 const CASH_MGR_TYPES = ["counter", "atm", "atmheld", "taken", "pass", "bank"];
 const CASH_BILL_TYPES = ["counter", "atm", "taken"];
