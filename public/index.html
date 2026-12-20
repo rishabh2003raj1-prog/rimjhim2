@@ -443,6 +443,8 @@
   .needb{font-size:11px;padding:1px 6px;border-radius:999px;margin-left:4px;} .needb.ess{background:var(--ok-bg);color:var(--ok);} .needb.opt{background:var(--warn-bg);color:var(--warn);}
   .ucrow{display:grid;grid-template-columns:46px 64px 1fr auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;} .uct{color:var(--ink-soft);}
   .ucadd{padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:12px;color:var(--brand);}
+  .psrow.pswrap{align-items:flex-start;gap:12px;} .psrow.pswrap > span{flex:0 0 auto;} .psrow.pswrap > b{text-align:right;min-width:0;overflow-wrap:anywhere;}
+  .pofound{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px;} .pofound button{padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);text-align:left;} .pofound small{display:block;color:var(--ink-soft);font-size:11px;}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -9329,7 +9331,7 @@ function purchaseAnalysisCard(ing){
   if(a.min && a.max && a.min!==a.max) html += row('Lowest · highest', perPrice(ing, a.min.perUnit)+' <span class="muted">('+esc(fmtD(a.min.date))+')</span> · '+perPrice(ing, a.max.perUnit)+' <span class="muted">('+esc(fmtD(a.max.date))+')</span>');
   html += row('Bought', a.count+' time'+(a.count!==1?'s':'')+(a.qty>0 ? ' · '+niceQty(a.qty, u) : '')+' · '+rupee(a.spent));
   if(a.everyDays!==null) html += row('How often', 'about every '+a.everyDays+' day'+(a.everyDays!==1?'s':''));
-  if(a.vendors.length) html += row('Vendors', a.vendors.slice(0,3).map(function(v){ return esc(v.name)+' '+rupee(v.spent); }).join(' · '));
+  if(a.vendors.length) html += '<div class="psrow pswrap"><span>Vendors</span><b>'+a.vendors.slice(0,3).map(function(v){ return '<span class="notr">'+esc(v.name)+'</span> '+rupee(v.spent); }).join('<br>')+'</b></div>';
   if(a.cheapest) html += '<div class="backupnote" style="margin:4px 0;">💡 Cheapest on average: <b>'+esc(a.cheapest.name)+'</b> at '+perPrice(ing, a.cheapest.avg)+'.</div>';
   html += vendorCompareHtml(ing);
   html += '<div class="dgroup" style="margin-top:8px;">Recent purchases</div>'+a.all.slice(0, 8).map(function(h, i){
@@ -9348,10 +9350,13 @@ function purchItemGroups(q){
     var key = itemWords(p.item).join(" "); if(!key) return;
     var g = by[key] || (by[key] = { key:key, name:p.item, n:0, last:null, units:{} }); g.n++; g.units[p.unit||""] = (g.units[p.unit||""]||0) + 1;
     if(!g.last || p.date > g.last.date){ g.last = p; g.name = p.item; } });
+  var ingFor = {}; ingredients.forEach(function(i){ if(i && i.name) ingFor[itemWords(i.name).join(" ")] = i; });
   return Object.keys(by).map(function(k){ return by[k]; }).filter(function(g){
     if(!words.length) return true;
     var hay = srchNorm(g.name+" "+g.key+" "+((g.last && g.last.category)||"")).split(" ");
-    return words.every(function(w){ return hay.some(function(h){ return h.indexOf(w)===0; }) || srchSkel(w).length >= 3 && hay.some(function(h){ return srchSkel(h).indexOf(srchSkel(w))===0; }); });
+    if(words.every(function(w){ return hay.some(function(h){ return h.indexOf(w)===0; }) || srchSkel(w).length >= 3 && hay.some(function(h){ return srchSkel(h).indexOf(srchSkel(w))===0; }); })) return true;
+    // Hindi / sound-alike (voice in Hindi writes "पनीर", "दूध", "सिलेंडर"): the item's name, its stock item's Hindi name and the automatic Hindi name
+    var st = ingFor[g.key]; return dishSearchScore({ name:g.name, localName: st ? st.localName||"" : "", category:"" }, q) > 0;
   }).sort(function(a,b){ return (b.last.date||"").localeCompare(a.last.date||"") || b.n-a.n; });
 }
 // The stock item that matches, else a stand-in with the most used unit, so the price helpers work for any item.
@@ -9365,7 +9370,7 @@ function priceItemFor(g){
 function openPriceSearch(q0){
   var sheet = document.getElementById("sheet"), q = q0 || "";
   sheet.innerHTML = '<h2 class="serif">🔎 Purchase price · ख़रीद का दाम</h2>'+
-    '<div class="csearch" style="margin-top:0;"><span class="csico">'+ico("search")+'</span><input id="ps_q" type="text" autocomplete="off" placeholder="Item — e.g. paneer, milk, gas, Campa" value="'+esc(q)+'"></div>'+
+    '<div class="csearch" style="margin-top:0;"><span class="csico">'+ico("search")+'</span><input id="ps_q" type="text" autocomplete="off" placeholder="Item — e.g. paneer, milk, gas, Campa" value="'+esc(q)+'">'+(voiceSearchOk() ? '<button id="ps_mic" class="cmic" aria-label="voice search">🎤</button>' : '')+'</div>'+
     '<div id="ps_res"></div><div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="ps_close" style="flex:1;">Close</button></div>';
   document.getElementById("sheetBg").classList.add("on");
   var inp = sheet.querySelector("#ps_q"), box = sheet.querySelector("#ps_res");
@@ -9378,6 +9383,9 @@ function openPriceSearch(q0){
     Array.prototype.forEach.call(box.querySelectorAll("[data-psg]"), function(r){ r.addEventListener("click", function(){ openPriceHistory(gs[+r.getAttribute("data-psg")], q); }); });
   }
   inp.addEventListener("input", fill); fill(); setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 50);
+  var mic = sheet.querySelector("#ps_mic"); if(mic) mic.addEventListener("click", function(){ startVoiceSearch(mic, function(text, alts){
+    var pick = (alts && alts.length ? alts : [text]).find(function(t){ return purchItemGroups(t).length; }) || text;
+    inp.value = srchNorm(pick); fill(); }); });
   sheet.querySelector("#ps_close").addEventListener("click", closeForm);
 }
 function openPriceHistory(g, q){
@@ -10651,6 +10659,7 @@ function openPoForm(id, preset){
     html += '<datalist id="po_vlist">'+vendorNames().map(function(v){ return '<option value="'+esc(v)+'">'; }).join("")+'</datalist>';
     html += '<datalist id="po_ilist">'+items.map(function(v){ return '<option value="'+esc(v)+'">'; }).join("")+'</datalist>';
     html += '<label class="billlabel">Items</label>';
+    html += '<div class="csearch" style="margin-top:0;"><span class="csico">'+ico("search")+'</span><input id="po_find" type="text" autocomplete="off" placeholder="Find an item to add — type or speak"'+(d.find ? ' value="'+esc(d.find)+'"' : '')+'>'+(voiceSearchOk() ? '<button id="po_mic" class="cmic" aria-label="voice search">🎤</button>' : '')+'</div><div id="po_found" class="pofound"></div>';
     html += d.lines.map(function(l, i){
       return '<div class="poline"><input data-pl="'+i+'" data-f="item" list="po_ilist" placeholder="Item" value="'+esc(l.item)+'" class="poitem">'+
         '<input data-pl="'+i+'" data-f="qty" type="number" inputmode="decimal" placeholder="Qty" value="'+esc(l.qty)+'" class="poqty">'+
@@ -10683,10 +10692,44 @@ function openPoForm(id, preset){
       });
     });
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-plrm]"), function(b){ b.addEventListener("click", function(){ sync(); d.lines.splice(+b.getAttribute("data-plrm"),1); draw(); }); });
+    // Find an item (type or speak; Hindi and sound-alike names work), tap to add it; "2 kilo paneer" adds 2 kg.
+    var fi = document.getElementById("po_find"), fb = document.getElementById("po_found");
+    function addFound(c, qty, unit){
+      sync(); var u = unit || (c.unit==="g" ? "kg" : c.unit==="ml" ? "litre" : (PO_UNITS.indexOf(c.unit)>=0 ? c.unit : "kg"));
+      var l = d.lines.find(function(x){ return normItem(x.item)===normItem(c.name); }) || d.lines.find(function(x){ return !(x.item||"").trim(); });
+      if(!l){ l = { id:uid(), ingredientId:"", item:"", qty:"", unit:"kg", rate:"" }; d.lines.push(l); }
+      l.item = c.name; l.ingredientId = c.id || ""; l.unit = u; l.qty = qty || l.qty || "";
+      var lr = lastRate(l.item, l.unit); if(lr!==null) l.rate = Math.round(lr*100)/100;
+      if(!d.vendor && c.vendor) d.vendor = c.vendor;
+      d.find = ""; draw(); rjToast("➕ "+(qty ? qty+" "+u+" " : "")+c.name);
+      var idx = d.lines.indexOf(l), qi = sheet.querySelector('[data-pl="'+idx+'"][data-f="qty"]'); if(qi && !qty) setTimeout(function(){ try{ qi.focus(); }catch(e){} }, 50);
+    }
+    function poCands(){ var seen = {}, out = [];
+      ingredients.forEach(function(g){ if(g && g.name){ seen[itemWords(g.name).join(" ")] = 1; out.push({ id:g.id, name:g.name, localName:g.localName||"", unit:g.unit, vendor:g.vendor||"" }); } });
+      purchItemGroups("").forEach(function(g){ if(!seen[g.key]){ seen[g.key] = 1; out.push({ id:"", name:g.name, localName:"", unit:g.last.unit||"", vendor:g.last.vendor||"" }); } });
+      return out; }
+    function showFound(q){ d.find = q; if(!q){ fb.innerHTML = ""; return; }
+      var res = searchDishes(poCands(), q).slice(0, 8);
+      fb.innerHTML = res.length ? res.map(function(c, i){ var lr = lastRate(c.name, c.unit==="g" ? "kg" : c.unit==="ml" ? "litre" : c.unit);
+        return '<button type="button" data-pof="'+i+'"><b class="notr">'+esc(c.name)+'</b>'+(c.localName ? ' <span class="notr">'+esc(c.localName)+'</span>' : '')+(lr!==null ? '<small>last '+rupeeFine(lr)+'</small>' : '')+'</button>'; }).join("") : '<div class="muted" style="font-size:13px;">No item with that name — type it in an Item box below.</div>';
+      Array.prototype.forEach.call(fb.querySelectorAll("[data-pof]"), function(b){ b.addEventListener("click", function(){ addFound(res[+b.getAttribute("data-pof")]); }); });
+    }
+    if(fi){ fi.addEventListener("input", function(){ showFound(fi.value.trim()); }); if(d.find) showFound(d.find); }
+    var pm = document.getElementById("po_mic"); if(pm) pm.addEventListener("click", function(){ startVoiceSearch(pm, function(text, alts){
+      var UNIT_W = { kg:"kg", kilo:"kg", kilogram:"kg", "किलो":"kg", g:"g", gram:"g", "ग्राम":"g", litre:"litre", liter:"litre", "लीटर":"litre", ml:"ml", packet:"packet", "पैकेट":"packet", pcs:"pcs", piece:"pcs", "पीस":"pcs", dozen:"dozen", "दर्जन":"dozen", box:"box", "डिब्बा":"box", bottle:"bottle", "बोतल":"bottle", tray:"tray", "ट्रे":"tray" };
+      var best = null;
+      (alts && alts.length ? alts : [text]).some(function(t){ var sp = splitQty(t), w = sp.q.split(" "), unit = "";
+        if(sp.qty && UNIT_W[w[0]] && w.length > 1){ unit = UNIT_W[w[0]]; w = w.slice(1); }
+        var q = w.join(" "), r = searchDishes(poCands(), q); if(r.length){ best = { qty:sp.qty, unit:unit, q:q, r:r }; return true; } return false; });
+      if(!best){ fi.value = srchNorm(text); showFound(fi.value); return; }
+      var top = best.r[0], ts = dishSearchScore(top, best.q), ns = best.r.length > 1 ? dishSearchScore(best.r[1], best.q) : 0;
+      if(best.qty && ((ts >= 70 && ns < ts) || (ts >= 55 && ns <= ts - 8))) addFound(top, best.qty, best.unit);
+      else { fi.value = best.q; showFound(best.q); }
+    }); });
     document.getElementById("po_addl").addEventListener("click", function(){ sync(); d.lines.push({ id:uid(), ingredientId:"", item:"", qty:"", unit:"kg", rate:"" }); draw(); });
     document.getElementById("po_cancel").addEventListener("click", closeForm);
     document.getElementById("po_save").addEventListener("click", function(){
-      sync();
+      sync(); delete d.find;
       var e = document.getElementById("po_err"); function bad(m){ e.textContent = m; e.style.display = "block"; }
       d.lines = d.lines.filter(function(l){ return (l.item||"").trim() || +l.qty>0; });
       if(!d.lines.length) { d.lines = [{ id:uid(), item:"", qty:"", unit:"kg", rate:"" }]; draw(); e = document.getElementById("po_err"); return bad("Add at least one item."); }

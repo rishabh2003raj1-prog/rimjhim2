@@ -522,6 +522,12 @@ Tap one for its **price history**: last price and change, average / lowest / hig
 bought, the **vendor price comparison** (cheapest, extra paid elsewhere) and **every purchase** — date, quantity,
 vendor, rate and ▲ / ▼ % against the purchase before. When a stock item matches, all purchases with its name count
 ("Paneer" also finds "Paneer fresh 1kg").
+- **🎤 Voice** in the price finder (Hindi or English: "पनीर", "सिलेंडर"), using the same sound-alike matching as the
+  Counter search.
+- **Purchase order → Find an item to add** (type or 🎤): stock items and anything bought before, matched by English,
+  Hindi and sound-alike names; tap to add it with its unit and last rate (and the usual vendor). Say a quantity and
+  unit — "2 kilo paneer", "2 लीटर दूध", "do kilo paneer" — and it is added (or the existing line gets the quantity)
+  when one item clearly matches.
 
 ### 📲 Check UPI statement (PhonePe) against the bills
 Counter → **Today's bills** (any day's bills from Records) → **📲 Check UPI statement** (owner / partner / manager).
