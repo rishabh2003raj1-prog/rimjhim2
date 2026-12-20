@@ -22,12 +22,12 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.click('#ct_go'); await p.waitForTimeout(150); await p.click('[data-pay="cash"]'); await p.click('#pp_done'); await p.waitForTimeout(200); await E(p, 'closeForm()');
   assert(await E(p, `stockLevel('campa')`)===55, '3 billed at the Counter → 55 left');
   // Stock screen: Drinks & water tab lists it; no old resale screen
-  await E(p, `showView('records'); switchRecordsSub('stock'); stockSub = DRINK_TYPE; renderAll();`); await p.waitForTimeout(200);
+  await E(p, `showView('records'); switchRecordsSub('stock'); stockSub = 'drinks'; renderAll();`); await p.waitForTimeout(200);
   const sv = (await p.textContent('#stockView')).replace(/\s+/g,' ');
   assert(/Campa water/.test(sv) && /drink/.test(sv) && /recipe is 1 bottle/.test(sv), 'Stock → Drinks & water: Campa listed (drink), with how-to');
   assert(!(await p.$('#rt_tally')) && !/Quick tally — tap per bottle sold/.test(sv), 'old "Drinks for resale" tally screen is gone');
   await E(p, `stockSub = 'retail'; renderAll();`); await p.waitForTimeout(100);
-  assert(await E(p, 'stockSub===DRINK_TYPE') && !(await p.$('#rt_tally')), 'an old saved "retail" tab opens the new Drinks & water list');
+  assert(await E(p, "stockSub==='drinks'") && !(await p.$('#rt_tally')), 'an old saved "retail" tab opens the new Drinks & water list');
   assert(await E(p, `ING_TYPES.indexOf(DRINK_TYPE)>=0`), 'stock item type "Drinks & water (sold as is)" offered');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

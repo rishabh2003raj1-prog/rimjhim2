@@ -578,16 +578,36 @@ sale), **⚠️ UPI bills not in the statement** (other QR / account, or cash ma
 payments (not received) and the matched list. The time comes from the PhonePe reference (the PDF's time column is
 cut short). Terminal chips let you untick QR codes that belong to another outlet.
 
+### 🛒 Stock, arranged like shopping (Records → Stock)
+Stock is laid out the way things are bought, not by accounting type:
+- **Top**: 🔎 *Find an item* (type or 🎤 speak; sound-alike spellings work: "pyaz" finds Pyaaj), **+ Add stock item**,
+  and **Running low** with the **Order list** (what to buy, by vendor, sent on WhatsApp or as a purchase order).
+- **12 shelves** as big tiles with the number of items and a red "N low" mark: 🛒 Groceries · 🥔 Vegetables & fruits ·
+  🧀 Dairy & cheese · 🍞 Breads & buns · 🍗 Meat & eggs · 🧊 Frozen items (fries, burger tikki) · 🥫 Sauces &
+  mayonnaise · 🥤 Water, soda & cold drinks · 🍦 Ice creams · 🍲 Cooked & half-cooked (chutneys, dosa batter, roll
+  roti, half-fried chilli potato, manchurian, aloo masala, frozen momos, aloo patties) · 📦 Packaging & disposables
+  (boxes, tissues, spoons, plates, kulhad) · 🔥 Gas & water jars. Below the tiles every item is listed shelf by shelf.
+- **Rows are simple**: name (and Hindi name), **Low / Out**, uses per day and days left, last bought, and the stock in
+  kg / litre (not "16,000 g"). Minimum and cost per gram are inside the item.
+- **Tap a shelf** to see just its items, what belongs there, and **+ Add to <shelf>** (category and type filled in).
+  Cooked & half-cooked has **Log cooking batch** and **Batch analysis** up front; Gas & water jars has **Log usage**.
+- **Less-used tools** are folded under **🧰 More**: Count stock, Log wastage, Log cooking batch, Wastage report,
+  Batch analysis, Set minimums.
+- **Item screen**: **Category** (the shelf) and **Counts as** (raw / cooked / packaging / drink / cafe use). Typing a
+  new name picks the category (e.g. "Amul cheese slice" → Dairy & cheese); picking a category sets the type. Items
+  saved before this are placed by their type and name; open one and change the category to move it.
+- Counter staff see the same shelves (view only, no prices).
+
 ### 🥤 Drinks & water (Campa, Coke, bottled water)
 The separate "Drinks for resale" mode (its own product list, quick tally, the Food vs drinks card and drinks report)
 is removed: drinks are checked through billing and stock like everything else. Old drink entries stay in the backup.
-1. **Stock → + Ingredient**: e.g. `Campa water`, type **Drinks & water (sold as is)**, unit `bottle`, bottles per
+1. **Stock → 🥤 Water, soda & cold drinks → + Add**: e.g. `Campa water`, type **Drinks & water (sold as is)**, unit `bottle`, bottles per
    crate (pack size), opening stock = bottles counted now. One stock item per size (`Campa water 1L`, `… 500ml`).
 2. **Menu**: a dish `Campa water bottle` with its price and recipe **1 bottle** of `Campa water`. Each Counter bill
    takes a bottle off stock.
 3. **Purchases**: item name containing every word of the stock name (`Campa water bottle 1L`), category Cold drinks &
    water, qty in crates or bottles — added to stock.
-4. **Stock → Drinks & water** lists them; **Physical stock count** tallies counted vs expected.
+4. **Stock → 🥤 Water, soda & cold drinks** lists them; **More → 📋 Count stock** tallies counted vs expected.
 
 ### 🧾 Purchases that are expenses — ✅ Essential or 🌿 Optional
 - Purchase categories under **Running the cafe** (gas, drinking water jars, cleaning, stationery, cafe-use supplies,

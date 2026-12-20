@@ -37,7 +37,7 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
   assert(await E(p, `stockLevel('chut')`) === -500 && await E(p, `purchasesOf(ingById('chut')).length`) === 0, 'buying "Coconut" does not count as buying "Coconut Chutney"');
   assert(await E(p, `purchasesOf(ingById('coco')).length`) === 1 && await E(p, `purchaseMatches({item:'Amul Milk 1L'}, {name:'Milk'}) && !purchaseMatches({item:'Green Peas'}, {name:'Green Chilli'})`), 'whole-name match: "Amul Milk 1L" is Milk, "Green Peas" is not Green Chilli');
   // Batch analysis screen
-  await p.click('#batch_an'); await p.waitForTimeout(150);
+  await p.click('.stktools summary'); await p.click('#batch_an'); await p.waitForTimeout(150);
   const list = (await p.textContent('#sheet')).replace(/\s+/g,' ');
   assert(/Coconut Chutney check/.test(list) && /3 batches · 6 kg · ₹98\/batch · ₹49\/kg/.test(list) && /lasts ~2 d/.test(list) && /8% wasted/.test(list), 'list: chutney with batches, cost, how long, waste and a check flag: '+list.slice(0,400));
   assert(/Sambhar.*no batches logged yet/.test(list), 'items without batches say so');

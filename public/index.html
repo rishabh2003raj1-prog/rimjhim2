@@ -430,6 +430,13 @@
   .cgrow{padding:8px 0;border-bottom:1px solid var(--line);} .cgrow:last-child{border-bottom:none;} .cgacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;} .cgacts button{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);} .cgacts button.bad{color:var(--bad);}
   .csearch{display:flex;align-items:center;gap:6px;margin:8px 0 6px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);}
   .csearch .csico{color:var(--ink-soft);display:flex;} .csearch input{flex:1;border:none;background:none;font:inherit;font-size:16px;padding:12px 0;min-width:0;color:var(--ink);outline:none;}
+  .shelfgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px;}
+  .shelftile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;color:var(--ink);text-align:center;cursor:pointer;min-height:92px;}
+  .shelftile .se{font-size:26px;line-height:1.1;} .shelftile b{font-size:12.5px;line-height:1.2;font-weight:600;} .shelftile small{font-size:11px;color:var(--ink-soft);}
+  .shelftile.empty{opacity:.55;} .shelftile .shelflow{position:absolute;top:6px;right:6px;font-style:normal;font-size:10px;font-weight:700;background:var(--bad);color:#fff;border-radius:10px;padding:1px 6px;}
+  .stkback{border:none;background:none;font:inherit;font-size:14px;color:var(--brand-dk);padding:4px 0;margin:0 0 4px;cursor:pointer;}
+  .stkh{margin:0 0 6px;font-size:20px;} .shelfhead{cursor:pointer;}
+  .stktools{margin:16px 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);} .stktools summary{padding:14px;font-weight:600;cursor:pointer;} .stktoolsin{padding:0 12px 10px;}
   .csearch button{border:none;background:none;font-size:18px;width:40px;height:40px;border-radius:50%;color:var(--ink-soft);} .csearch .cmic{background:var(--ok-bg);} .csearch .cmic.on{background:var(--bad);color:#fff;animation:micpulse 1s infinite;}
   @keyframes micpulse{50%{transform:scale(1.08);}}
   .isranges,.issort{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center;} .issort{font-size:13px;color:var(--ink-soft);}
@@ -9193,14 +9200,13 @@ function renderStockView(){
   var today = fmtDate(new Date());
   var mStart = today.slice(0,8)+"01";
 
-  var html = '<div class="segctl recctl5" id="stockCtl" style="margin-bottom:12px;">'+
-    [["all","All"],["Raw material","Raw"],["Cooked / prepared","Cooked"],["Packaging","Packaging"],[DRINK_TYPE,"Drinks & water"],["Cafe use (not sold)","Cafe use"],["waste","Wastage"]].map(function(t){
-      return '<button data-sk="'+t[0]+'" class="'+(stockSub===t[0]?"on":"")+'">'+t[1]+'</button>';
-    }).join("")+'</div>';
-
   // The old "Drinks for resale" screen (its own product list and tally) is gone: drinks are stock items of type
   // "Drinks & water (sold as is)", sold through Counter bills (dish recipe = 1 bottle) and checked with Count stock.
-  if(stockSub==="retail") stockSub = DRINK_TYPE;
+  // Old tab names (Raw / Cooked / Packaging / Drinks / Cafe use) open the matching shelf.
+  var OLD_TABS = { "retail":"drinks", "Cooked / prepared":"prep", "Packaging":"pack", "Cafe use (not sold)":"cons", "Raw material":"all" }; OLD_TABS[DRINK_TYPE] = "drinks";
+  if(OLD_TABS[stockSub]) stockSub = OLD_TABS[stockSub];
+  if(stockSub!=="all" && stockSub!=="waste" && !shelfInfo(stockSub)) stockSub = "all";
+  var html = stockSub==="waste" ? '<button class="stkback" id="stk_back">‹ All stock</button><h3 class="stkh">🗑️ Wastage</h3>' : '';
   if(stockSub==="waste"){
     var wv = wastageValue(mStart, today, null);
     var purchM = purchases.filter(function(p){ return p.date>=mStart && p.date<=today && !p.isDelivery; })
@@ -9244,9 +9250,7 @@ function renderStockView(){
     }).join("");
 
     el.innerHTML = html;
-    Array.prototype.forEach.call(el.querySelectorAll("#stockCtl button"), function(b){
-      b.addEventListener("click", function(){ stockSub = b.getAttribute("data-sk"); renderStockView(); });
-    });
+    document.getElementById("stk_back").addEventListener("click", function(){ stockSub = "all"; renderStockView(); });
     Array.prototype.forEach.call(el.querySelectorAll("[data-delwaste]"), function(b){
       b.addEventListener("click", function(){
         var wid = b.getAttribute("data-delwaste"), wat = -1; wastage.forEach(function(w, i){ if(w.id===wid) wat = i; }); if(wat<0) return;
@@ -9260,67 +9264,177 @@ function renderStockView(){
     return;
   }
 
-  if(stockSub===CAFE_USE_TYPE){
-    var cuM = cafeUseValue(mStart, today);
-    var cuBuy = cafeSupplySpend(mStart, today);
-    html += '<div class="card" style="margin-bottom:12px;"><h3>Cafe use <span class="muted">· this month</span></h3>'+
-      '<div class="psrow"><span>Spent buying these</span><b>'+rupee(cuBuy)+'</b></div>'+
-      '<div class="psrow"><span>Value consumed</span><b>'+rupee(cuM)+'</b></div>'+
-      '<div class="backupnote" style="margin-top:8px;">Things the cafe uses itself — 20L water jars, gas, cleaning. Never sold, so these are kept out of both your food margin and the drinks you resell. They show up as a running cost.</div></div>';
-    html += '<div class="addrow"><button class="sale" id="use_add">Log usage</button><button class="expense" id="ing_add2">+ Add cafe-use item</button></div>';
+  var canEdit = canWriteKey(ING_KEY);
+  var all = ingredients.filter(function(i){ return i && i.name; });
+  var q = String(stockQ||"").trim();
+  var shelf = stockSub==="all" ? null : shelfInfo(stockSub);
+
+  if(!shelf){
+    // Home: find an item, what to buy now, then the shelves like a shopping list.
+    html += stockSearchBox(q);
+    if(canEdit) html += '<button class="btn-big green" id="ing_add" style="margin:0 0 10px;">+ Add stock item</button>';
   }
-  html += '<div class="addrow"><button class="purch" id="waste_add">Log wastage</button><button class="invest" id="prep_add">Log cooking batch</button></div>';
-  html += '<button class="btn-additem" id="batch_an" style="margin-bottom:10px;">🍲 Batch analysis — chutney, sambhar, batter, masala…</button>';
-  html += '<div class="addrow"><button class="sale" id="audit_add">Physical stock count</button><button class="expense" id="ing_add">+ Ingredient</button></div>';
+  var head = html; html = "";
+  var homeTop = "";
+  if(!shelf){
+    {
+      html += smartStockCard();
+      html += '<div class="shelfgrid">'+STOCK_SHELVES.map(function(s){
+        var its = all.filter(function(i){ return ingShelf(i)===s.k; }), low = its.filter(function(i){ return stockInfo(i).status!=="ok"; }).length;
+        return '<button class="shelftile'+(its.length?'':' empty')+'" data-shelf="'+s.k+'"><span class="se">'+s.e+'</span><b>'+esc(s.n)+'</b>'+
+          '<small>'+(its.length ? its.length+' item'+(its.length!==1?'s':'') : 'none yet')+'</small>'+(low?'<i class="shelflow">'+low+' low</i>':'')+'</button>';
+      }).join("")+'</div>';
+      homeTop = html; html = "";
+    }
+  } else {
+    html = head;
+    html += '<button class="stkback" id="stk_back">‹ All stock</button><h3 class="stkh">'+shelf.e+' '+esc(shelf.n)+'</h3><div class="backupnote" style="margin-top:0;">'+esc(shelf.d)+'</div>';
+    if(shelf.k==="cons"){
+      html += '<div class="card" style="margin-bottom:12px;"><h3>Used by the cafe <span class="muted">· this month</span></h3>'+
+        '<div class="psrow"><span>Spent buying these</span><b>'+rupee(cafeSupplySpend(mStart, today))+'</b></div>'+
+        '<div class="psrow"><span>Value used up</span><b>'+rupee(cafeUseValue(mStart, today))+'</b></div>'+
+        '<div class="backupnote" style="margin-top:8px;">Gas, 20 litre water jars: never sold, so they stay out of food cost and show as a running cost.</div></div>';
+      html += '<div class="addrow"><button class="sale" id="use_add">Log usage (1 cylinder / jar used)</button></div>';
+    }
+    if(shelf.k==="prep" && canEdit){
+      html += '<div class="addrow"><button class="invest" id="prep_add">🍳 Log cooking batch</button></div>';
+      html += '<button class="btn-additem" id="batch_an" style="margin-bottom:10px;">🍲 Batch analysis — chutney, sambhar, batter, masala…</button>';
+    }
+    if(shelf.k==="drinks") html += '<div class="backupnote">Campa, Coke, water bottles…: add each here (unit bottle, bottles per crate), and a dish with the same name whose recipe is <b>1 bottle</b> of it. Counter bills take bottles off stock, purchase bills add them, and <b>Count stock</b> tallies it.</div>';
+    html += stockSearchBox(q);
+    if(canEdit) html += '<button class="btn-big green" id="ing_add" style="margin:0 0 10px;">+ Add to '+esc(shelf.n)+'</button>';
+    head = html; html = "";
+  }
+  // Everything below the search box is redrawn while typing (the box itself stays, so the keyboard stays open).
+  function body(q){ var html = "";
 
-  var list = ingredients.filter(function(i){
-    if(stockSub==="all") return true;
-    var t = i.type || "Raw material";
-    return t===stockSub;
-  });
+  // The item list: on the home screen every shelf in turn (or the search results), on a shelf just its items.
+  if(!shelf && !q) html += homeTop;
+  var list = all.filter(function(i){ return !shelf || ingShelf(i)===shelf.k; });
+  if(q) list = searchDishes(list.map(function(i){ return { name:i.name, localName:i.localName, category:shelfInfo(ingShelf(i)).n, ing:i }; }), q).map(function(x){ return x.ing; });
+  function row(i){
+    var si = stockInfo(i), low = si.status!=="ok", wasted = wastedQty(i.id, mStart, today);
+    var pill = si.status==="out" ? '<span class="pill bad">Out</span>' : low ? '<span class="pill bad">Low</span>' : '';
+    var used = i.type===CAFE_USE_TYPE ? cafeUsedQty(i.id, mStart, today) : 0;
+    return '<div class="entry stkrow" data-ing="'+i.id+'"><div style="flex:1;min-width:0;"><div class="who">'+esc(i.name)+(i.localName?' <span class="muted notr">'+esc(i.localName)+'</span>':'')+' '+pill+'</div>'+
+      ((si.use || daysLeftText(si)) ? '<div class="meta">'+(si.use?'uses '+niceQty(si.use, i.unit)+'/day':'')+(si.use && daysLeftText(si)?' · ':'')+(daysLeftText(si)?'<span class="'+(low?"warnline":"")+'">'+daysLeftText(si)+'</span>':'')+'</div>' : '')+
+      '<div class="meta">'+lastBoughtLine(i)+'</div>'+
+      (wasted>0?'<div class="meta warnline">'+niceQty(wasted, i.unit)+' wasted this month</div>':'')+
+      (used>0?'<div class="meta">'+niceQty(used, i.unit)+' used this month</div>':'')+
+      '</div><div class="amt '+(low?"purch":"sale")+'">'+niceQty(Math.max(0, si.level), i.unit)+'</div></div>';
+  }
+  function sortRows(a, b){ var o = { out:0, low:1, ok:2 }; return (o[stockInfo(a).status]-o[stockInfo(b).status]) || String(a.name).localeCompare(String(b.name)); }
+  if(q){
+    html += '<div class="dgroup">'+list.length+' found</div>'+list.map(row).join("");
+    if(!list.length) html += '<div class="empty">Nothing in stock by that name.'+(canEdit?' Tap “+ Add” to add it.':'')+'</div>';
+  } else if(!shelf){
+    STOCK_SHELVES.forEach(function(s){
+      var its = list.filter(function(i){ return ingShelf(i)===s.k; }).sort(sortRows); if(!its.length) return;
+      html += '<div class="daygroup shelfhead" data-shelf="'+s.k+'">'+s.e+' '+esc(s.n)+' <span class="muted">· '+its.length+'</span></div>'+its.map(row).join("");
+    });
+    if(!all.length) html += '<div class="empty">No stock items yet. Tap “+ Add stock item”, or they are made for you from purchase bills.</div>';
+  } else {
+    html += list.sort(sortRows).map(row).join("");
+    if(!list.length) html += '<div class="empty">Nothing on this shelf yet.</div>';
+  }
 
-  var rows = list.map(function(i){
-    var si = stockInfo(i);
-    return { ing:i, level: si.level, low: si.status!=="ok", si:si };
-  }).sort(function(a,b){ return (b.low?1:0)-(a.low?1:0); });
+  // Less-used tools, out of the way at the bottom.
+  if(canEdit){
+    html += '<details class="stktools"'+(stockToolsOpen?' open':'')+'><summary>🧰 More: count stock, wastage, cooking, minimums</summary><div class="stktoolsin">'+
+      '<div class="addrow"><button class="sale" id="audit_add">📋 Count stock</button><button class="purch" id="waste_add">🗑️ Log wastage</button></div>'+
+      (shelf && shelf.k==="prep" ? '' : '<div class="addrow"><button class="invest" id="prep_add">🍳 Log cooking batch</button><button class="expense" id="waste_rep">Wastage report</button></div>'+
+        '<button class="btn-additem" id="batch_an" style="margin-bottom:10px;">🍲 Batch analysis — chutney, sambhar, batter, masala…</button>')+
+      (shelf && shelf.k==="prep" ? '<div class="addrow"><button class="expense" id="waste_rep">Wastage report</button></div>' : '')+
+      (ingredients.length ? '<button class="btn-additem" id="ss_learn" style="margin-bottom:6px;">'+ico("bulb")+'Set minimums from what we actually use</button>' : '')+
+      '</div></details>';
+  }
+  return html; }
 
-  if(stockSub===DRINK_TYPE) html += '<div class="backupnote">Campa, Coke, water bottles…: add each as a stock item of type <b>Drinks &amp; water</b> (unit bottle, bottles per crate), and a dish with the same name whose recipe is <b>1 bottle</b> of it. Counter bills take bottles off stock, purchase bills add them, and <b>Physical stock count</b> tallies it.</div>';
-  if(stockSub!==CAFE_USE_TYPE) html += smartStockCard();
-  if(canWriteKey(ING_KEY) && ingredients.length) html += '<button class="btn-additem" id="ss_learn" style="margin-bottom:12px;">'+ico("bulb")+'Set minimums from what we actually use</button>';
-  html += rows.map(function(r){
-    var pct = (r.ing.minStock||0)>0 ? Math.min(100, Math.round(r.level/(r.ing.minStock*2)*100)) : 100;
-    var c = costPerUnit(r.ing);
-    var t = r.ing.type || "Raw material";
-    var wasted = wastedQty(r.ing.id, mStart, today);
-    return '<div class="entry" data-ing="'+r.ing.id+'"><div style="flex:1;min-width:0;"><div class="who">'+esc(r.ing.name)+
-      ' <span class="pill'+(t==="Cooked / prepared"?" ok":"")+'" style="font-size:11px;">'+(t==="Cooked / prepared"?"cooked":(t==="Packaging"?"packaging":(t===DRINK_TYPE?"drink":"raw")))+'</span></div>'+
-      '<div class="meta">min '+fmtQty(r.ing.minStock||0)+' '+esc(r.ing.unit)+(r.si.use?' · uses '+niceQty(r.si.use, r.ing.unit)+'/day':'')+(daysLeftText(r.si)?' · <span class="'+(r.low?"warnline":"")+'">'+daysLeftText(r.si)+'</span>':'')+(r.ing.vendor?' · '+esc(r.ing.vendor):'')+
-      (c.cost!==null?' · '+rupeeFine(c.cost)+'/'+esc(r.ing.unit):' · no rate yet')+'</div>'+
-      '<div class="meta">'+lastBoughtLine(r.ing)+'</div>'+
-      (wasted>0?'<div class="meta warnline">'+fmtQty(wasted)+' '+esc(r.ing.unit)+' wasted this month</div>':'')+
-      ((r.ing.type===CAFE_USE_TYPE && cafeUsedQty(r.ing.id, mStart, today)>0)?'<div class="meta">'+fmtQty(cafeUsedQty(r.ing.id, mStart, today))+' '+esc(r.ing.unit)+' used this month</div>':'')+
-      '<div class="stockbar"><i style="width:'+pct+'%;background:'+(r.low?"var(--brick)":"var(--brand)")+'"></i></div></div>'+
-      '<div class="amt '+(r.low?"purch":"sale")+'">'+fmtQty(r.level)+'</div></div>';
-  }).join("");
-  if(list.length===0){ html += '<div class="empty">Nothing in this group yet.</div>'; }
-
-  el.innerHTML = html;
-  Array.prototype.forEach.call(el.querySelectorAll("#stockCtl button"), function(b){
-    b.addEventListener("click", function(){ stockSub = b.getAttribute("data-sk"); renderStockView(); });
-  });
-  document.getElementById("ing_add").addEventListener("click", function(){ openIngredientForm(null); });
-  wireSmartStock(el);
-  var sl = document.getElementById("ss_learn"); if(sl) sl.addEventListener("click", function(){ askConfirm("Set each item’s minimum stock from its use over the last "+USE_DAYS+" days (enough until the next delivery, plus a day spare)?", applyLearnedMins, { yes:"Set minimums" }); });
-  var ua = document.getElementById("use_add"); if(ua) ua.addEventListener("click", openCafeUseForm);
-  var ia2 = document.getElementById("ing_add2"); if(ia2) ia2.addEventListener("click", function(){ openIngredientForm(null, CAFE_USE_TYPE); });
-  document.getElementById("waste_add").addEventListener("click", function(){ openWastageForm(); });
-  document.getElementById("prep_add").addEventListener("click", function(){ openPrepForm(); });
-  document.getElementById("batch_an").addEventListener("click", openBatchAnalysis);
-  document.getElementById("audit_add").addEventListener("click", function(){ openAuditForm(); });
-  Array.prototype.forEach.call(el.querySelectorAll("[data-ing]"), function(b){
-    b.addEventListener("click", function(){ openIngredientForm(b.getAttribute("data-ing")); });
-  });
+  el.innerHTML = head+'<div id="stk_body">'+body(q)+'</div>';
+  function on(id, fn){ var b = document.getElementById(id); if(b) b.addEventListener("click", fn); }
+  wireBody();
+  on("stk_back", function(){ stockSub = "all"; stockQ = ""; renderStockView(); });
+  on("ing_add", function(){ openIngredientForm(null, shelf ? shelf.k : null); });
+  on("use_add", openCafeUseForm);
+  wireStockSearch(el, function(nq){ stockQ = nq; var b = document.getElementById("stk_body"); if(!b) return; b.innerHTML = body(String(nq||"").trim()); wireBody(); });
   if(recSub==="stock") updateRecordsTotal();
+  if(shelf && shelf.k==="prep"){ on("prep_add", function(){ openPrepForm(); }); on("batch_an", openBatchAnalysis); }
+  function wireBody(){
+    var bd = document.getElementById("stk_body"); if(!bd) return;
+    function onB(id, fn){ var b = bd.querySelector("#"+id); if(b) b.addEventListener("click", fn); }
+    Array.prototype.forEach.call(bd.querySelectorAll("[data-shelf]"), function(b){
+      b.addEventListener("click", function(){ stockSub = b.getAttribute("data-shelf"); stockQ = ""; renderStockView(); try{ el.scrollIntoView({ block:"start" }); }catch(e){} });
+    });
+    wireSmartStock(bd);
+    onB("ss_learn", function(){ askConfirm("Set each item’s minimum stock from its use over the last "+USE_DAYS+" days (enough until the next delivery, plus a day spare)?", applyLearnedMins, { yes:"Set minimums" }); });
+    onB("waste_add", function(){ openWastageForm(); });
+    onB("waste_rep", function(){ stockSub = "waste"; renderStockView(); });
+    onB("prep_add", function(){ openPrepForm(); });
+    onB("batch_an", openBatchAnalysis);
+    onB("audit_add", function(){ openAuditForm(); });
+    var tl = bd.querySelector(".stktools"); if(tl) tl.addEventListener("toggle", function(){ stockToolsOpen = tl.open; });
+    Array.prototype.forEach.call(bd.querySelectorAll("[data-ing]"), function(b){
+      b.addEventListener("click", function(){ openIngredientForm(b.getAttribute("data-ing")); });
+    });
+  }
+}
+
+// ---- Stock shelves: items grouped the way they are bought (a shopping list), not by accounting type ----
+// Each item keeps its type (raw / cooked / packaging / drink / cafe use: that drives food cost and the cooking
+// screens); the shelf is only how it is shown. ing.shelf is set when picked; otherwise guessed from type and name.
+var STOCK_SHELVES = [
+  { k:"groc",   e:"🛒", n:"Groceries",              d:"Atta, maida, rice, dal, sugar, oil, ghee, masala, besan…" },
+  { k:"veg",    e:"🥔", n:"Vegetables & fruits",    d:"Aloo, pyaaz, tamatar, carrot, shimla mirch, lemon, dhaniya…" },
+  { k:"dairy",  e:"🧀", n:"Dairy & cheese",         d:"Milk, paneer, curd, butter, cream, cheese…" },
+  { k:"bread",  e:"🍞", n:"Breads & buns",          d:"Bread, burger buns, pav, pizza base…" },
+  { k:"meat",   e:"🍗", n:"Meat & eggs",            d:"Chicken, mutton, fish, eggs…" },
+  { k:"frozen", e:"🧊", n:"Frozen items",           d:"French fries, veg burger tikki, nuggets, frozen snacks bought ready…" },
+  { k:"sauce",  e:"🥫", n:"Sauces & mayonnaise",    d:"Ketchup, mayonnaise, schezwan, soya, vinegar, syrups…" },
+  { k:"drinks", e:"🥤", n:"Water, soda & cold drinks", d:"Packaged water bottles, soda, Campa, Coke… sold as they are." },
+  { k:"ice",    e:"🍦", n:"Ice creams",             d:"Ice cream tubs, cups, cones…" },
+  { k:"prep",   e:"🍲", n:"Cooked & half-cooked",   d:"Made in the kitchen and stored: chutneys, dosa batter, roll roti, half-fried chilli potato, manchurian, aloo masala, frozen momos, aloo patties…" },
+  { k:"pack",   e:"📦", n:"Packaging & disposables", d:"Consumables: boxes, bags, tissues, spoons, forks, plates, kulhad…" },
+  { k:"cons",   e:"🔥", n:"Gas & water jars",       d:"Consumables the cafe uses up: gas cylinders, 20 litre water jars…" }
+];
+// Picking a shelf for a new item also picks its type (changeable under the shelf).
+var SHELF_TYPE = { prep:"Cooked / prepared", pack:"Packaging", cons:CAFE_USE_TYPE, drinks:DRINK_TYPE };
+function shelfInfo(k){ return STOCK_SHELVES.find(function(s){ return s.k===k; }) || null; }
+var SHELF_GUESS = [
+  ["prep",   /\b(chutney|chatni|batter|roll roti|half fried|half-fried|manchurian|gravy|sambhar|sambar|aloo masala|masala for|filling|stuffing|dough|marinated|boiled)\b/i],
+  ["ice",    /\b(ice ?creams?|kulfi|cornetto|cone|sundae)\b/i],
+  ["cons",   /\b(gas|lpg|cylinders?|water jars?|jar|20 ?l(itre|iter)?|camper)\b/i],
+  ["drinks", /\b(water bottles?|bisleri|kinley|aquafina|soda|coke|pepsi|thums ?up|sprite|fanta|limca|maaza|frooti|campa|cold ?drinks?|red ?bull|sting|mountain dew|7 ?up|mineral water)\b/i],
+  ["frozen", /\b(frozen|fries|french fries|tikki|patty|patties|petis|nuggets?|smiles|momos?|spring rolls?)\b/i],
+  ["sauce",  /\b(sauces?|ketchup|mayo|mayonnaise|schezwan|soya|vinegar|dressing|syrups?|crush|dips?|mustard|peri ?peri|tandoori mayo)\b/i],
+  ["pack",   /\b(box|boxes|container|carry ?bags?|bags?|foil|tissues?|napkins?|spoons?|forks?|plates?|cups?|straws?|kulhad|kulhar|kullad|butter paper|pouch|lids?|toothpicks?|disposable|packing|parcel)\b/i],
+  ["bread",  /\b(bread|buns?|pav|pao|pizza base|kulcha|rusk|tortilla)\b/i],
+  ["meat",   /\b(chicken|mutton|fish|prawns?|eggs?|anda|ande|keema|murga|murgi)\b/i],
+  ["dairy",  /\b(milk|doodh|dudh|paneer|panir|curd|dahi|butter|makhan|cream|malai|cheese|mozzarella|khoa|mawa|amul)\b/i]
+];
+function ingShelf(i){
+  if(!i) return "groc";
+  if(i.shelf && shelfInfo(i.shelf)) return i.shelf;
+  var t = i.type || "Raw material", n = String(i.name||"");
+  if(t==="Cooked / prepared") return "prep";
+  if(t==="Packaging") return "pack";
+  if(t===CAFE_USE_TYPE) return "cons";
+  if(t===DRINK_TYPE) return /\b(ice ?creams?|kulfi|cornetto|cone)\b/i.test(n) ? "ice" : "drinks";
+  for(var k=0;k<SHELF_GUESS.length;k++){ if(SHELF_GUESS[k][0]==="prep" && !/\b(chutney|batter|half.fried|manchurian|gravy|aloo masala|roll roti)\b/i.test(n)) continue; if(SHELF_GUESS[k][1].test(n)) return SHELF_GUESS[k][0]; }
+  var pc = guessPurchCat(n);
+  return pc==="Vegetables & fruits" ? "veg" : pc==="Dairy" ? "dairy" : pc==="Meat, chicken & eggs" ? "meat" : pc==="Bakery" ? "bread" : pc==="Frozen & ready-to-cook" ? "frozen" : pc==="Sauces, syrups & spreads" ? "sauce" : "groc";
+}
+var stockQ = "", stockToolsOpen = false;
+function stockSearchBox(q){
+  return '<div class="csearch" style="margin:0 0 10px;"><span class="csico">'+ico("search")+'</span><input id="stk_q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Find an item — aloo, paneer, fries, gas…" value="'+esc(q)+'">'+(voiceSearchOk() ? '<button id="stk_mic" class="cmic" aria-label="voice search">🎤</button>' : '')+'</div>';
+}
+function wireStockSearch(el, onQ){
+  var inp = el.querySelector("#stk_q"); if(!inp) return;
+  var t = null;
+  inp.addEventListener("input", function(){ clearTimeout(t); t = setTimeout(function(){ onQ(inp.value); }, 150); });
+  var mic = el.querySelector("#stk_mic"); if(mic) mic.addEventListener("click", function(){ startVoiceSearch(mic, function(text, alts){
+    var pool = ingredients.map(function(i){ return { name:i.name, localName:i.localName }; });
+    var pick = (alts && alts.length ? alts : [text]).find(function(a){ return searchDishes(pool, a).length; }) || text;
+    inp.value = srchNorm(pick); onQ(inp.value); }); });
 }
 
 // Counter staff: stock to look at — levels, low / out, days left, when last bought (no prices) — and a quick
@@ -9332,11 +9446,12 @@ function renderStockSimple(el){
   var html = '<div class="backupnote" style="margin-top:0;">Stock levels (view only). Running low? Ask for it — the manager / owner approves the order, then you receive it here when it arrives.</div>';
   if(canWriteKey(POS_KEY)) html += '<button class="btn-big green" id="ss_req">📝 Ask for stock · सामान मंगाएँ'+(low.length ? ' ('+low.length+' running low)' : '')+'</button>';
   if(!rows.length) html += '<div class="empty">No stock items yet.</div>';
-  html += rows.map(function(r){ var g = r.ing, si = r.si, h = purchaseHistory(g)[0];
+  html += STOCK_SHELVES.map(function(sh){ var rs = rows.filter(function(r){ return ingShelf(r.ing)===sh.k; }); if(!rs.length) return "";
+    return '<div class="daygroup">'+sh.e+' '+esc(sh.n)+'</div>'+rs.map(function(r){ var g = r.ing, si = r.si, h = purchaseHistory(g)[0];
     var pill = si.status==="out" ? '<span class="pill bad">out</span>' : si.status==="low" ? '<span class="pill bad">low</span>' : '';
     return '<div class="entry"><div style="flex:1;min-width:0;"><div class="who">'+esc(g.name)+(g.localName?' <span class="muted notr">'+esc(g.localName)+'</span>':'')+' '+pill+'</div>'+
       '<div class="meta">min '+fmtQty(g.minStock||0)+' '+esc(g.unit)+(daysLeftText(si)?' · '+daysLeftText(si):'')+(h ? ' · last bought '+esc(fmtD(h.date))+(h.vendor?' ('+esc(h.vendor)+')':'') : '')+'</div></div>'+
-      '<div class="amt '+(si.status!=="ok"?"purch":"sale")+'">'+niceQty(Math.max(0, si.level), g.unit)+'</div></div>'; }).join("");
+      '<div class="amt '+(si.status!=="ok"?"purch":"sale")+'">'+niceQty(Math.max(0, si.level), g.unit)+'</div></div>'; }).join(""); }).join("");
   el.innerHTML = html;
   var rq = document.getElementById("ss_req"); if(rq) rq.addEventListener("click", function(){
     var lines = low.map(function(r){ return { id:uid(), ingredientId:r.ing.id, item:r.ing.name, qty: Math.max(1, Math.ceil(r.si.order||0)), unit:r.ing.unit, rate:"" }; });
@@ -11957,6 +12072,7 @@ var HI = {
   "Exact money":"पूरे पैसे","✔ Done":"✔ हो गया","Money received":"पैसे मिल गए","Save udhaar":"उधार सेव करें","Next customer":"अगला ग्राहक","Before discount":"छूट से पहले",
   "Quick tally — tap as you serve":"जल्दी गिनती — परोसते समय दबाएँ","Type counts":"गिनती लिखें","Estimate from takings":"कमाई से अंदाज़ा","Dish":"डिश","Today’s prep list":"आज की तैयारी सूची",
   "Recipe & SOP book (PDF)":"रेसिपी किताब (PDF)","Menu analysis":"मेन्यू विश्लेषण","Off the menu":"मेन्यू से हटे","Ingredient stock":"सामग्री स्टॉक","Running low":"कम हो रहा है","Use first or throw":"पहले इस्तेमाल करें या फेंकें",
+  "Groceries":"किराना","Vegetables & fruits":"सब्ज़ी और फल","Dairy & cheese":"दूध, पनीर, चीज़","Breads & buns":"ब्रेड और बन","Meat & eggs":"मीट और अंडे","Frozen items":"फ़्रोज़न सामान","Sauces & mayonnaise":"सॉस और मेयोनीज़","Water, soda & cold drinks":"पानी, सोडा, कोल्ड ड्रिंक","Ice creams":"आइसक्रीम","Cooked & half-cooked":"पका और आधा पका","Packaging & disposables":"पैकिंग और डिस्पोज़ेबल","Gas & water jars":"गैस और पानी के जार","‹ All stock":"‹ सारा स्टॉक","+ Add stock item":"+ स्टॉक आइटम जोड़ें","📋 Count stock":"📋 स्टॉक गिनें","🗑️ Log wastage":"🗑️ बर्बादी लिखें","🍳 Log cooking batch":"🍳 पकाया हुआ लिखें","Wastage report":"बर्बादी रिपोर्ट","🧰 More: count stock, wastage, cooking, minimums":"🧰 और: स्टॉक गिनती, बर्बादी, पकाना, न्यूनतम","Category":"श्रेणी","Counts as":"गिना जाता है","none yet":"अभी कुछ नहीं",
   "Log wastage":"बर्बादी लिखें","Log cooking batch":"पकाया हुआ लिखें","Physical stock count":"स्टॉक गिनती","Ingredient":"सामग्री","Wastage":"बर्बादी","Raw":"कच्चा","Cooked":"पका हुआ","Packaging":"पैकिंग","Drinks & water":"ड्रिंक और पानी","Cafe use":"कैफ़े उपयोग",
   "Today’s checks":"आज की जाँच","Start":"शुरू","Again":"फिर से","Opening":"खोलते समय","Closing":"बंद करते समय","Weekly deep clean":"हफ़्ते की गहरी सफ़ाई","Edit checklists":"जाँच सूची बदलें","Add asset":"सामान जोड़ें","Equipment":"उपकरण",
   "Working":"चालू","Needs repair":"मरम्मत चाहिए","Broken":"ख़राब","Check condition now":"अभी हालत जाँचें","Maintenance history":"मरम्मत का इतिहास",
@@ -12350,7 +12466,12 @@ function openIngredientForm(ingId, presetType){
   var iPhoto = g ? (g.photo||null) : null;
   html += '<div class="field two"><div><label>Name in Hindi (Kitchen screen)</label><input type="text" id="i_local" placeholder="e.g. पनीर" value="'+esc(g&&g.localName||"")+'">'+hiBtn("i_local", "i_name")+'</div>'+
     '<div><label>Photo</label><button class="btn-additem" id="i_photo" style="padding:8px;">'+(iPhoto?'<img src="'+esc(iPhoto)+'" alt="" style="height:26px;vertical-align:middle;border-radius:4px;"> Change':ico("camera")+'Add photo')+'</button></div></div>';
-  html += '<div class="field"><label>Type</label><select id="i_type">'+ING_TYPES.map(function(t){ return '<option '+((g&&g.type===t)||(!g&&t===(presetType||"Raw material"))?"selected":"")+'>'+t+'</option>'; }).join("")+'</select></div>';
+  // presetType is a shelf key (from a shelf's "+ Add") or an old type name
+  var preShelf = !g && presetType && shelfInfo(presetType) ? presetType : null;
+  if(preShelf) presetType = SHELF_TYPE[preShelf] || "Raw material";
+  var curShelf = g ? ingShelf(g) : (preShelf || (presetType ? ingShelf({ type:presetType, name:"" }) : "groc"));
+  html += '<div class="field two"><div><label>Category</label><select id="i_shelf">'+STOCK_SHELVES.map(function(s){ return '<option value="'+s.k+'"'+(curShelf===s.k?' selected':'')+'>'+s.e+' '+esc(s.n)+'</option>'; }).join("")+'</select></div>';
+  html += '<div><label>Counts as</label><select id="i_type">'+ING_TYPES.map(function(t){ return '<option '+((g&&g.type===t)||(!g&&t===(presetType||"Raw material"))?"selected":"")+'>'+t+'</option>'; }).join("")+'</select></div></div>';
   html += '<div class="backupnote">Use the small unit you actually cook with (g, ml, pcs). Buying in kg or litre is handled automatically. Mark items you cook and store — gravy, boiled potato — as "Cooked / prepared".</div>';
   // Usual vendor: the shops already in the books, as a list and one-tap chips (one spelling per shop).
   html += '<div class="field"><label>Usual vendor</label><input type="text" id="i_vendor" list="i_vlist" autocomplete="off" value="'+esc(g?g.vendor:"")+'">'+p2VendorPick("i_vlist", g && g.vendor)+'</div>';
@@ -12377,6 +12498,10 @@ function openIngredientForm(ingId, presetType){
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
   p2VendorWire(sheet, "i_vendor");
+  // Picking a category picks the matching type (cooked, packaging, cafe use, drink); a name typed first suggests the category.
+  var shSel = document.getElementById("i_shelf"), tySel = document.getElementById("i_type"), shTouched = !!g;
+  shSel.addEventListener("change", function(){ shTouched = true; tySel.value = SHELF_TYPE[shSel.value] || (tySel.value===DRINK_TYPE && shSel.value==="ice" ? DRINK_TYPE : "Raw material"); });
+  if(!g && !preShelf) document.getElementById("i_name").addEventListener("input", function(){ if(shTouched) return; var k = ingShelf({ name:this.value, type:tySel.value }); shSel.value = k; if(SHELF_TYPE[k]) tySel.value = SHELF_TYPE[k]; });
   document.getElementById("i_cancel").addEventListener("click", closeForm);
   document.getElementById("i_photo").addEventListener("click", function(){ var btn = this; pickPhoto(function(data){ iPhoto = data; btn.innerHTML = '<img src="'+esc(data)+'" alt="" style="height:26px;vertical-align:middle;border-radius:4px;"> Change'; }); });
   if(g) document.getElementById("i_delete").addEventListener("click", function(){
@@ -12396,7 +12521,7 @@ function openIngredientForm(ingId, presetType){
     if(!name) return showFieldErr(errEl, "Enter the ingredient name.", "i_name");
     var co = document.getElementById("i_cost").value;
     var rec = { id: g?g.id:uid(), name:name, unit:document.getElementById("i_unit").value,
-                type: document.getElementById("i_type").value,
+                type: document.getElementById("i_type").value, shelf: document.getElementById("i_shelf").value,
                 minStock: parseFloat(document.getElementById("i_min").value)||0,
                 vendor: document.getElementById("i_vendor").value.trim(),
                 openingStock: parseFloat(document.getElementById("i_open").value)||0,
@@ -16210,6 +16335,8 @@ function dishSearchScore(m, q){
   if(name.indexOf(q)>=0 || loc.indexOf(q)>=0 || hi.indexOf(q)>=0) return 85;
   if(toks.every(function(t){ return words.some(function(w){ return w.indexOf(t)===0; }); })) return 70;
   var sq = srchSkel(q), sn = srchSkel(m.name);
+  var sw = sq.length >= 2 ? words.filter(function(w){ return srchSkel(w)===sq; }) : [];   // a whole word sounds the same: "pyaz" → Pyaaj (closer spelling first, before Pizza box)
+  if(sw.length) return 58 - Math.min(4, Math.min.apply(null, sw.map(function(w){ return editDist(w, q); })));
   if(sq.length >= 2 && sn.indexOf(sq)>=0) return 50;
   if(toks.every(function(t){ var st = srchSkel(t); return st.length>=2 && words.some(function(w){ return srchSkel(w).indexOf(st)===0; }); })) return 45;
   var qs = srchSoundWords(q), sm = Math.max(soundMatch(qs, srchSoundWords(m.name)), soundMatch(qs, srchSoundWords(m.localName||"")), soundMatch(qs, srchSoundWords(autoHindi(m.name)||"")));

@@ -47,7 +47,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(/Milk — 6 litre/.test(r) && !/Paneer/.test(r), 'WhatsApp list for Dairy: '+r);
   await E(p, 'closeForm()');
   // learned minimums
-  await p.click('#ss_learn'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(200); await dis();
+  await p.click('.stktools summary'); await p.click('#ss_learn'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(200); await dis();
   r = await E(p, `ingById('milk').minStock`);
   assert(r===12000, 'learned minimum for milk = 3 litre × (3+1 days): '+r);
   // sold out on counter
