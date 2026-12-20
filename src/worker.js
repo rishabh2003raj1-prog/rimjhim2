@@ -48,6 +48,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS login_fails_ip ON login_fails (ip, ts)",
   "CREATE TABLE IF NOT EXISTS cust_codes (outlet TEXT NOT NULL, customer_id TEXT NOT NULL, phone TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, ver INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (outlet, customer_id))",
   "CREATE INDEX IF NOT EXISTS cust_codes_phone ON cust_codes (phone)",
+  "CREATE TABLE IF NOT EXISTS owner_devices (id TEXT PRIMARY KEY, hash TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '')",
   "CREATE TABLE IF NOT EXISTS client_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, who TEXT NOT NULL, msg TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', view TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '')"
 ];
 
@@ -557,6 +558,91 @@ function canUseOutlet(who, outlet) {
   return who.role === "owner" || outlet === who.outlet || (who.outlet === "*" && (outlet !== "_global" || who.access === "partner"));
 }
 
+// ---- owner phones: the PIN alone is not enough ----
+// Owner sign-in needs the PIN AND a phone the owner has approved. Each phone gets a long random device key in its own
+// HttpOnly cookie (rj_dev, 5 years; only its SHA-256 is stored). A new phone with the right PIN is put on a waiting
+// list: the owner approves or refuses it from an approved phone (Settings → Owner security). Phones already signed in
+// as owner are approved on their next start, and the very first owner phone of a new install is approved by itself.
+// Lost phone: a one-time recovery code (made by the owner, only its hash is kept) approves the phone it is typed on.
+const DEV_COOKIE = "rj_dev";
+async function sha256Hex(s) { return hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s)))); }
+function devCookie(req, val) {
+  const secure = new URL(req.url).protocol === "https:" ? "; Secure" : "";
+  return `${DEV_COOKIE}=${val}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${5 * 365 * 86400}${secure}`;
+}
+function devNameOf(ua) {
+  ua = String(ua || "");
+  const a = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(ua), model = a ? a[1].trim() : /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Windows/.test(ua) ? "Windows PC" : /Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Phone";
+  const br = /SamsungBrowser/.test(ua) ? "Samsung Internet" : /EdgA?\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  return (model === "K" ? "Android phone" : model) + (br ? " · " + br : "");
+}
+async function deviceOf(req, env) {
+  const m = /^d\.([a-f0-9]{16})\.([a-f0-9]{48})$/.exec(readCookie(req, DEV_COOKIE) || "");
+  if (!m) return null;
+  const row = await env.DB.prepare("SELECT id, hash, name, status, created_at, last_seen FROM owner_devices WHERE id = ?").bind(m[1]).first();
+  return row && safeEqual(row.hash, await sha256Hex(m[2])) ? row : null;
+}
+async function addDevice(req, env, status) {
+  const id = hexOf(crypto.getRandomValues(new Uint8Array(8))), secret = hexOf(crypto.getRandomValues(new Uint8Array(24))), now = Date.now();
+  const cf = req.cf || {}, place = [cf.city, cf.region].filter(Boolean).join(", ");
+  await env.DB.prepare("INSERT INTO owner_devices (id, hash, name, status, created_at, last_seen, ip, place, ua) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256Hex(secret), devNameOf(req.headers.get("User-Agent")), status, now, now, req.headers.get("CF-Connecting-IP") || "", place, String(req.headers.get("User-Agent") || "").slice(0, 200)).run();
+  return { id, cookie: devCookie(req, "d." + id + "." + secret) };
+}
+async function trustedCount(env) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'trusted'").first(); return r ? r.n : 0; }
+// After the PIN is right: { ok, cookie } or { wait, cookie, name } or { refused }.
+async function ownerDeviceGate(req, env, recovery) {
+  const now = Date.now(), dev = await deviceOf(req, env);
+  if (dev && dev.status === "trusted") { await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
+  if (recovery) {
+    const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery'").first();
+    const code = String(recovery).toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (r && code.length >= 12 && safeEqual(String(r.v), await sha256Hex("rec|" + code))) {
+      await env.DB.prepare("DELETE FROM meta WHERE k = 'owner_recovery'").run();   // one use only
+      if (dev) { await env.DB.prepare("UPDATE owner_devices SET status = 'trusted', last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true, recovered: true }; }
+      const d = await addDevice(req, env, "trusted"); return { ok: true, cookie: d.cookie, recovered: true };
+    }
+    return { badRecovery: true };
+  }
+  if (!(await trustedCount(env))) {   // a new install: the first owner phone is approved by itself
+    if (dev) { await env.DB.prepare("UPDATE owner_devices SET status = 'trusted', last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
+    const d = await addDevice(req, env, "trusted"); return { ok: true, cookie: d.cookie };
+  }
+  if (dev && dev.status === "refused") return { refused: true };
+  if (dev) { await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { wait: true, name: dev.name }; }
+  await env.DB.prepare("DELETE FROM owner_devices WHERE status != 'trusted' AND last_seen < ?").bind(now - 3 * 86400000).run();
+  const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending'").first();
+  if (pend && pend.n >= 10) return { busy: true };
+  const d = await addDevice(req, env, "pending");
+  return { wait: true, cookie: d.cookie, name: devNameOf(req.headers.get("User-Agent")) };
+}
+async function handleDevices(req, env, url, path, who) {
+  if (who.role !== "owner") return json({ error: "Only the owner can manage owner phones." }, 403);
+  const me = await deviceOf(req, env);
+  if (path === "/api/devices/recovery" && req.method === "POST") {
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(12));
+    const code = [...b].map((x) => A[x % A.length]).join("");
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('owner_recovery', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(await sha256Hex("rec|" + code)).run();
+    await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('owner_recovery_at', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(Date.now())).run();
+    return json({ code: code.match(/.{4}/g).join("-") });
+  }
+  if (req.method === "POST") {
+    let b = {}; try { b = await req.json(); } catch (e) { /* empty */ }
+    const id = String(b.id || "");
+    if (!/^[a-f0-9]{16}$/.test(id)) return json({ error: "bad device" }, 400);
+    if (b.action === "approve") await env.DB.prepare("UPDATE owner_devices SET status = 'trusted' WHERE id = ?").bind(id).run();
+    else if (b.action === "refuse") await env.DB.prepare("UPDATE owner_devices SET status = 'refused' WHERE id = ?").bind(id).run();
+    else if (b.action === "remove") {
+      if (me && me.id === id && (await trustedCount(env)) <= 1) return json({ error: "This is the only approved owner phone. Approve another phone first." }, 400);
+      await env.DB.prepare("DELETE FROM owner_devices WHERE id = ?").bind(id).run();
+    } else if (b.action === "rename") await env.DB.prepare("UPDATE owner_devices SET name = ? WHERE id = ?").bind(String(b.name || "").trim().slice(0, 40) || "Phone", id).run();
+    else return json({ error: "bad action" }, 400);
+  }
+  const rows = await env.DB.prepare("SELECT id, name, status, created_at, last_seen, ip, place FROM owner_devices ORDER BY status DESC, last_seen DESC").all();
+  const rec = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery_at'").first(), recOn = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery'").first();
+  return json({ devices: (rows.results || []).map((d) => Object.assign({}, d, { me: !!(me && me.id === d.id) })), recoveryAt: recOn && rec ? +rec.v : 0 });
+}
+
 async function handleLogin(req, env) {
   const ip = req.headers.get("CF-Connecting-IP") || "unknown";
   const since = Date.now() - LOGIN_WINDOW_MS;
@@ -568,11 +654,20 @@ async function handleLogin(req, env) {
   try { body = await req.json(); } catch (e) { /* empty */ }
   const login = cleanLogin(body.login);
   const password = String(body.password !== undefined ? body.password : (body.pin || ""));
-  let token = null, who = null;
+  let token = null, who = null, devSet = null;
   const exp = sessionExpiry(Date.now()), gen = await sessionGen(env);
   if (!login || login === "owner" || login === "admin") {
     if (safeEqual(await hmacHex("pin-check", password), await hmacHex("pin-check", env.APP_PIN))) {
+      const g = await ownerDeviceGate(req, env, body.recovery);
+      if (g.badRecovery) {
+        await env.DB.prepare("INSERT INTO login_fails (ip, ts) VALUES (?, ?)").bind(ip, Date.now()).run();
+        return json({ error: "That recovery code is not right (or was already used).", needApproval: true }, 403);
+      }
+      if (g.refused) return json({ error: "The owner refused this phone. Owner sign-in is not allowed here.", refused: true }, 403);
+      if (g.busy) return json({ error: "Too many phones are waiting for approval. Try later." }, 429);
+      if (g.wait) return json({ error: "This phone is not approved for owner sign-in yet.", needApproval: true, device: g.name }, 403, g.cookie ? { "Set-Cookie": g.cookie } : {});
       token = await ownerToken(env, exp, gen); who = { role: "owner", exp, access: "owner", perms: { "*": "rw" } };
+      if (g.cookie) devSet = g.cookie;
     }
   } else {
     const row = await env.DB.prepare("SELECT login, outlet, name, salt, hash, ver, access FROM users WHERE login = ?").bind(login).first();
@@ -594,7 +689,9 @@ async function handleLogin(req, env) {
   }
   // Failed attempts are not cleared on success (they age out after 15 minutes): otherwise anyone with
   // one valid login could reset the limit and keep guessing the owner PIN or other customers' codes.
-  return json(Object.assign({ ok: true }, who), 200, { "Set-Cookie": sessionCookie(req, token, exp) });
+  const res = json(Object.assign({ ok: true }, who), 200, { "Set-Cookie": sessionCookie(req, token, exp) });
+  if (devSet) res.headers.append("Set-Cookie", devSet);
+  return res;
 }
 
 // ---- customer accounts: completely separate from staff logins ----
@@ -1421,7 +1518,17 @@ export default {
       if (path === "/api/session") {
         if (who) { who.access = accessOf(who); who.features = who.feat; who.perms = permsFor(who); }
         if (who && who.role === "store") who.outletName = await outletNameOf(env, who.outlet);
-        return json(Object.assign({ ok: !!who, ai: aiAvailable(env) }, who || {}), who ? 200 : 401);
+        let setDev = null;
+        if (who && who.role === "owner") {
+          // A phone already signed in as owner (before phone approval existed) is approved on its next start.
+          const dev = await deviceOf(req, env);
+          if (!dev) setDev = (await addDevice(req, env, "trusted")).cookie;
+          else if (dev.status !== "trusted" && !(await trustedCount(env))) await env.DB.prepare("UPDATE owner_devices SET status = 'trusted' WHERE id = ?").bind(dev.id).run();
+          else await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(Date.now(), dev.id).run();
+          const pn = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending'").first();
+          who.pendingPhones = pn ? pn.n : 0;
+        }
+        return json(Object.assign({ ok: !!who, ai: aiAvailable(env) }, who || {}), who ? 200 : 401, setDev ? { "Set-Cookie": setDev } : {});
       }
       if (!who) return json({ error: "login required" }, 401);
 
@@ -1431,6 +1538,7 @@ export default {
       if (path === "/api/checkin" && req.method === "POST") return await handleCheckin(req, env, url, who);
       if (path === "/api/billinfo" && req.method === "POST") return await handleBillInfo(req, env, url, who);
       if (path === "/api/menucopy" && req.method === "POST") return await handleMenuCopy(req, env, url, who);
+      if (path === "/api/devices" || path === "/api/devices/recovery") return await handleDevices(req, env, url, path, who);
       if (path === "/api/logout-all" && req.method === "POST") {
         if (who.role !== "owner") return json({ error: "Only the owner can sign out every phone." }, 403);
         return await handleLogoutAll(env);

@@ -529,6 +529,21 @@ vendor, rate and ▲ / ▼ % against the purchase before. When a stock item matc
   unit — "2 kilo paneer", "2 लीटर दूध", "do kilo paneer" — and it is added (or the existing line gets the quantity)
   when one item clearly matches.
 
+### 🔐 Owner security — approved phones
+Knowing the owner PIN is no longer enough: **owner sign-in needs the PIN and an approved phone.**
+- Each phone gets its own long random key in an HttpOnly cookie (`rj_dev`, 5 years; the server keeps only its
+  SHA-256 in `owner_devices`). A new phone with the right PIN is **not signed in**: it shows "This phone needs the
+  owner's approval" and waits (it tries again every 5 seconds, for 15 minutes, and opens by itself once approved).
+- The owner gets an alert ("A phone wants owner access" — checked on start and every minute) and, in **Settings →
+  🔐 Owner security**, sees each waiting phone (model, browser, city / IP, time) with **Approve** / **Refuse**,
+  the approved phones (this phone marked; rename / remove — the last approved phone can't remove itself) and refused
+  ones. A refused phone can't sign in as owner even with the PIN.
+- **Recovery code** (Owner security → Make a recovery code): shown once, works once — on a new phone type the PIN,
+  then "Lost the owner phone?" and the code. Only its hash is stored; making a new one cancels the old.
+- Rollout: phones already signed in as owner are approved on their next start; on a new install the first owner
+  phone is approved by itself. Counter / partner logins are unchanged. Wrong PINs stay limited to 10 per 15 minutes,
+  and changing APP_PIN still signs every phone out (approved phones stay approved).
+
 ### 💵 | 📱 Cash and UPI bills apart (Today's bills)
 - Each bill shows its payment as a coloured tag: 💵 Cash green, 📱 UPI blue, 📒 Udhaar amber, ➗ Split purple.
 - Filter chips with count and total: **All · 💵 Cash · 📱 UPI · 📒 Udhaar** (a split bill appears under each of its
