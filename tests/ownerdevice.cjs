@@ -70,5 +70,37 @@ const login = (p, body) => p.evaluate(b => fetch('/api/login', { method:'POST', 
   r = await login(G.p, { login:'bill-1', password:'secret123' });
   const g2 = await G.p.evaluate(() => fetch('/api/devices').then(r => r.status));
   assert(r.status===200 && g2===403, 'a counter login signs in as before and cannot see owner phones');
+  // Where to find it: More → Settings, and Counter → Settings
+  await E(A.p, 'closeForm(); openMoreSheet()'); await A.p.waitForTimeout(150);
+  assert(await A.p.$('[data-more="security"]') && /Owner security/.test(await A.p.textContent('[data-more="security"]')), 'More → Settings: "Owner security · approved phones"');
+  await A.p.click('[data-more="security"]'); await A.p.waitForSelector('#dv_close');
+  await E(A.p, "closeForm(); showView('counter'); openUpiSettings()"); await A.p.waitForTimeout(200);
+  assert(await A.p.$('#up_security'), 'Counter → Settings: Owner security button');
+  await E(A.p, 'closeForm()');
+  // Partner logins need an approved phone too
+  await A.p.evaluate(() => fetch('/api/users', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:'rishabh', outlet:'rimjhim', name:'Rishabh', access:'partner', password:'partner123' }) }));
+  const P1 = await phone(b, 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36');
+  r = await login(P1.p, { login:'rishabh', password:'partner123' });
+  assert(r.status===200, "partner's first phone is approved by itself (new partner login)");
+  const P2 = await phone(b, 'Mozilla/5.0 (Linux; Android 13; OnePlus 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36');
+  await P2.p.fill('#loginId', 'rishabh'); await P2.p.fill('#loginPin', 'partner123'); await P2.p.click('#loginGo'); await P2.p.waitForTimeout(600);
+  assert(await P2.p.isVisible('#loginWait') && /new for this login/.test(await P2.p.textContent('#loginWaitTxt')) && !(await P2.p.isVisible('#loginWait details')), 'partner on a new phone: waits ("new for this login"), no recovery-code option');
+  r = await login(P1.p, { login:'rishabh', password:'wrong' });
+  assert(r.status===401, 'wrong partner password still 401');
+  const pl = await P1.p.evaluate(() => fetch('/api/devices').then(r => r.json()));
+  assert(!pl.owner && pl.devices.length===2 && pl.devices.every(d => d.account==='rishabh'), 'partner sees only their own phones (2)');
+  const pend = pl.devices.find(d => d.status==='pending'), ownerDev = list.devices[0];
+  const cross = await P1.p.evaluate(id => fetch('/api/devices', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'remove', id }) }).then(r => r.status), ownerDev.id);
+  assert(cross===403, "partner cannot touch the owner's phones");
+  const all = await A.p.evaluate(() => fetch('/api/devices').then(r => r.json()));
+  assert(all.devices.some(d => d.account==='rishabh' && d.accountName==='Rishabh' && d.status==='pending'), 'owner sees the partner phone waiting (Rishabh)');
+  await P1.p.evaluate(id => fetch('/api/devices', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'approve', id }) }), pend.id);
+  await P2.p.waitForFunction(() => !document.querySelector('#loginBg.on'), null, { timeout:15000 }).catch(()=>{});
+  assert(!(await P2.p.$('#loginBg.on')), 'partner approves their own new phone from the approved one → it opens');
+  // owner and partner on the same phone keep separate keys
+  r = await login(A.p, { login:'rishabh', password:'partner123' });
+  assert(r.status===403 && r.d.needApproval, "partner signing in on the owner's phone still needs approval for the partner login");
+  r = await login(A.p, { password:'1234' });
+  assert(r.status===200, "…and the owner's own key on that phone still works");
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

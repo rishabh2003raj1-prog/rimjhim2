@@ -543,6 +543,14 @@ Knowing the owner PIN is no longer enough: **owner sign-in needs the PIN and an 
 - Rollout: phones already signed in as owner are approved on their next start; on a new install the first owner
   phone is approved by itself. Counter / partner logins are unchanged. Wrong PINs stay limited to 10 per 15 minutes,
   and changing APP_PIN still signs every phone out (approved phones stay approved).
+- **Where**: **More → Settings → 🔐 Owner security · approved phones**, **Counter → ⚙️ Settings → 🔐 Owner security**,
+  and the outlet menu (tap the outlet name).
+- **Partner (and full) logins** need an approved phone too: a partner's password on a new phone waits the same way.
+  Each account has its own key on a phone (`rj_dev` owner, `rj_dev_<login>` partner), so sharing a phone loses
+  nothing. A partner sees **More → My approved phones** (their own phones only) and can approve / refuse their own new
+  phone from an approved one; the owner sees and manages every account's phones (marked Owner / partner name). A new
+  partner login's first phone, and phones already signed in, are approved by themselves. The recovery code is the
+  owner's only — a partner who loses their phone is approved by the owner.
 - **Emergency switch**: the Cloudflare variable `OWNER_PHONE_CHECK = off` turns phone approval off (if every
   approved phone and the recovery code are lost). The automatic tests run with it off, except `tests/ownerdevice.cjs`.
 

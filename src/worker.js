@@ -48,7 +48,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS login_fails_ip ON login_fails (ip, ts)",
   "CREATE TABLE IF NOT EXISTS cust_codes (outlet TEXT NOT NULL, customer_id TEXT NOT NULL, phone TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, ver INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (outlet, customer_id))",
   "CREATE INDEX IF NOT EXISTS cust_codes_phone ON cust_codes (phone)",
-  "CREATE TABLE IF NOT EXISTS owner_devices (id TEXT PRIMARY KEY, hash TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '')",
+  "CREATE TABLE IF NOT EXISTS owner_devices (id TEXT PRIMARY KEY, hash TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '', account TEXT NOT NULL DEFAULT 'owner')",
   "CREATE TABLE IF NOT EXISTS client_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, who TEXT NOT NULL, msg TEXT NOT NULL, src TEXT NOT NULL DEFAULT '', ver TEXT NOT NULL DEFAULT '', view TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '')"
 ];
 
@@ -58,6 +58,8 @@ function ensureSchema(env) {
     schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)))
       // Older databases: add the role column once (SQLite has no "ADD COLUMN IF NOT EXISTS").
       .then(() => env.DB.prepare("ALTER TABLE users ADD COLUMN access TEXT NOT NULL DEFAULT 'full'").run().catch(() => null))
+      // Approved phones per account: "owner", or a partner / full login's ID.
+      .then(() => env.DB.prepare("ALTER TABLE owner_devices ADD COLUMN account TEXT NOT NULL DEFAULT 'owner'").run().catch(() => null))
       .catch((e) => {
         schemaReady = null;
         throw e;
@@ -566,9 +568,13 @@ function canUseOutlet(who, outlet) {
 // Lost phone: a one-time recovery code (made by the owner, only its hash is kept) approves the phone it is typed on.
 const DEV_COOKIE = "rj_dev";
 async function sha256Hex(s) { return hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s)))); }
-function devCookie(req, val) {
+// Partner / full logins need an approved phone too. Each account has its own key cookie on a phone (rj_dev for the
+// owner, rj_dev_<login> for a partner), so the owner and a partner can share a phone without losing each other's key.
+function devCookieName(account) { return account === "owner" ? DEV_COOKIE : DEV_COOKIE + "_" + account; }
+function needsPhone(access) { return access === "partner" || access === "full"; }
+function devCookie(req, val, account) {
   const secure = new URL(req.url).protocol === "https:" ? "; Secure" : "";
-  return `${DEV_COOKIE}=${val}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${5 * 365 * 86400}${secure}`;
+  return `${devCookieName(account || "owner")}=${val}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${5 * 365 * 86400}${secure}`;
 }
 function devNameOf(ua) {
   ua = String(ua || "");
@@ -576,56 +582,61 @@ function devNameOf(ua) {
   const br = /SamsungBrowser/.test(ua) ? "Samsung Internet" : /EdgA?\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
   return (model === "K" ? "Android phone" : model) + (br ? " · " + br : "");
 }
-async function deviceOf(req, env) {
-  const m = /^d\.([a-f0-9]{16})\.([a-f0-9]{48})$/.exec(readCookie(req, DEV_COOKIE) || "");
+async function deviceOf(req, env, account) {
+  account = account || "owner";
+  const m = /^d\.([a-f0-9]{16})\.([a-f0-9]{48})$/.exec(readCookie(req, devCookieName(account)) || "");
   if (!m) return null;
-  const row = await env.DB.prepare("SELECT id, hash, name, status, created_at, last_seen FROM owner_devices WHERE id = ?").bind(m[1]).first();
+  const row = await env.DB.prepare("SELECT id, hash, name, status, created_at, last_seen, account FROM owner_devices WHERE id = ? AND account = ?").bind(m[1], account).first();
   return row && safeEqual(row.hash, await sha256Hex(m[2])) ? row : null;
 }
-async function addDevice(req, env, status) {
+async function addDevice(req, env, status, account) {
+  account = account || "owner";
   const id = hexOf(crypto.getRandomValues(new Uint8Array(8))), secret = hexOf(crypto.getRandomValues(new Uint8Array(24))), now = Date.now();
   const cf = req.cf || {}, place = [cf.city, cf.region].filter(Boolean).join(", ");
-  await env.DB.prepare("INSERT INTO owner_devices (id, hash, name, status, created_at, last_seen, ip, place, ua) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, await sha256Hex(secret), devNameOf(req.headers.get("User-Agent")), status, now, now, req.headers.get("CF-Connecting-IP") || "", place, String(req.headers.get("User-Agent") || "").slice(0, 200)).run();
-  return { id, cookie: devCookie(req, "d." + id + "." + secret) };
+  await env.DB.prepare("INSERT INTO owner_devices (id, hash, name, status, created_at, last_seen, ip, place, ua, account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256Hex(secret), devNameOf(req.headers.get("User-Agent")), status, now, now, req.headers.get("CF-Connecting-IP") || "", place, String(req.headers.get("User-Agent") || "").slice(0, 200), account).run();
+  return { id, cookie: devCookie(req, "d." + id + "." + secret, account) };
 }
-async function trustedCount(env) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'trusted'").first(); return r ? r.n : 0; }
+async function trustedCount(env, account) { const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'trusted' AND account = ?").bind(account || "owner").first(); return r ? r.n : 0; }
 // After the PIN is right: { ok, cookie } or { wait, cookie, name } or { refused }.
-async function ownerDeviceGate(req, env, recovery) {
-  const now = Date.now(), dev = await deviceOf(req, env);
+async function ownerDeviceGate(req, env, recovery, account) {
+  account = account || "owner";
+  const now = Date.now(), dev = await deviceOf(req, env, account);
   // OWNER_PHONE_CHECK = "off" (a Cloudflare variable) turns phone approval off: an emergency switch if the owner is
   // locked out, and how the automatic tests run (except the one that tests this).
   if (env.OWNER_PHONE_CHECK === "off") {
     if (dev) { await env.DB.prepare("UPDATE owner_devices SET status = 'trusted', last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
-    const d = await addDevice(req, env, "trusted"); return { ok: true, cookie: d.cookie };
+    const d = await addDevice(req, env, "trusted", account); return { ok: true, cookie: d.cookie };
   }
   if (dev && dev.status === "trusted") { await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
-  if (recovery) {
+  if (recovery && account === "owner") {
     const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery'").first();
     const code = String(recovery).toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (r && code.length >= 12 && safeEqual(String(r.v), await sha256Hex("rec|" + code))) {
       await env.DB.prepare("DELETE FROM meta WHERE k = 'owner_recovery'").run();   // one use only
       if (dev) { await env.DB.prepare("UPDATE owner_devices SET status = 'trusted', last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true, recovered: true }; }
-      const d = await addDevice(req, env, "trusted"); return { ok: true, cookie: d.cookie, recovered: true };
+      const d = await addDevice(req, env, "trusted", account); return { ok: true, cookie: d.cookie, recovered: true };
     }
     return { badRecovery: true };
   }
-  if (!(await trustedCount(env))) {   // a new install: the first owner phone is approved by itself
+  if (!(await trustedCount(env, account))) {   // the account's first phone (a new install / a new partner login) is approved by itself
     if (dev) { await env.DB.prepare("UPDATE owner_devices SET status = 'trusted', last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
-    const d = await addDevice(req, env, "trusted"); return { ok: true, cookie: d.cookie };
+    const d = await addDevice(req, env, "trusted", account); return { ok: true, cookie: d.cookie };
   }
   if (dev && dev.status === "refused") return { refused: true };
   if (dev) { await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { wait: true, name: dev.name }; }
   await env.DB.prepare("DELETE FROM owner_devices WHERE status != 'trusted' AND last_seen < ?").bind(now - 3 * 86400000).run();
-  const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending'").first();
+  const pend = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending' AND account = ?").bind(account).first();
   if (pend && pend.n >= 10) return { busy: true };
-  const d = await addDevice(req, env, "pending");
+  const d = await addDevice(req, env, "pending", account);
   return { wait: true, cookie: d.cookie, name: devNameOf(req.headers.get("User-Agent")) };
 }
 async function handleDevices(req, env, url, path, who) {
-  if (who.role !== "owner") return json({ error: "Only the owner can manage owner phones." }, 403);
-  const me = await deviceOf(req, env);
+  const owner = who.role === "owner", acct = owner ? "owner" : who.login;
+  if (!owner && !needsPhone(accessOf(who))) return json({ error: "Only the owner and partners have approved phones." }, 403);
+  const me = await deviceOf(req, env, acct);
   if (path === "/api/devices/recovery" && req.method === "POST") {
+    if (!owner) return json({ error: "Only the owner makes the recovery code." }, 403);
     const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(12));
     const code = [...b].map((x) => A[x % A.length]).join("");
     await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('owner_recovery', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(await sha256Hex("rec|" + code)).run();
@@ -636,17 +647,22 @@ async function handleDevices(req, env, url, path, who) {
     let b = {}; try { b = await req.json(); } catch (e) { /* empty */ }
     const id = String(b.id || "");
     if (!/^[a-f0-9]{16}$/.test(id)) return json({ error: "bad device" }, 400);
+    const tgt = await env.DB.prepare("SELECT account FROM owner_devices WHERE id = ?").bind(id).first();
+    if (!tgt) return json({ error: "That phone is not on the list any more." }, 404);
+    if (!owner && tgt.account !== acct) return json({ error: "You can only manage your own phones." }, 403);
     if (b.action === "approve") await env.DB.prepare("UPDATE owner_devices SET status = 'trusted' WHERE id = ?").bind(id).run();
     else if (b.action === "refuse") await env.DB.prepare("UPDATE owner_devices SET status = 'refused' WHERE id = ?").bind(id).run();
     else if (b.action === "remove") {
-      if (me && me.id === id && (await trustedCount(env)) <= 1) return json({ error: "This is the only approved owner phone. Approve another phone first." }, 400);
+      if (me && me.id === id && (await trustedCount(env, acct)) <= 1) return json({ error: "This is the only approved phone of this account. Approve another phone first." }, 400);
       await env.DB.prepare("DELETE FROM owner_devices WHERE id = ?").bind(id).run();
     } else if (b.action === "rename") await env.DB.prepare("UPDATE owner_devices SET name = ? WHERE id = ?").bind(String(b.name || "").trim().slice(0, 40) || "Phone", id).run();
     else return json({ error: "bad action" }, 400);
   }
-  const rows = await env.DB.prepare("SELECT id, name, status, created_at, last_seen, ip, place FROM owner_devices ORDER BY status DESC, last_seen DESC").all();
+  const rows = owner ? await env.DB.prepare("SELECT id, name, status, created_at, last_seen, ip, place, account FROM owner_devices ORDER BY status DESC, last_seen DESC").all()
+    : await env.DB.prepare("SELECT id, name, status, created_at, last_seen, ip, place, account FROM owner_devices WHERE account = ? ORDER BY status DESC, last_seen DESC").bind(acct).all();
+  const names = {}; ((await env.DB.prepare("SELECT login, name FROM users").all()).results || []).forEach((u) => { names[u.login] = u.name || u.login; });
   const rec = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery_at'").first(), recOn = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery'").first();
-  return json({ devices: (rows.results || []).map((d) => Object.assign({}, d, { me: !!(me && me.id === d.id) })), recoveryAt: recOn && rec ? +rec.v : 0 });
+  return json({ owner, devices: (rows.results || []).map((d) => Object.assign({}, d, { me: !!(me && me.id === d.id), accountName: d.account === "owner" ? "Owner" : (names[d.account] || d.account) })), recoveryAt: owner && recOn && rec ? +rec.v : 0 });
 }
 
 async function handleLogin(req, env) {
@@ -679,6 +695,13 @@ async function handleLogin(req, env) {
     const row = await env.DB.prepare("SELECT login, outlet, name, salt, hash, ver, access FROM users WHERE login = ?").bind(login).first();
     // Hash even when the login doesn't exist, so timing doesn't reveal valid IDs.
     const h = await hashPassword(password, row ? row.salt : "00000000000000000000000000000000");
+    if (row && safeEqual(h, row.hash) && needsPhone(row.access || "full")) {
+      const g = await ownerDeviceGate(req, env, null, row.login);
+      if (g.refused) return json({ error: "The owner refused this phone for this login.", refused: true }, 403);
+      if (g.busy) return json({ error: "Too many phones are waiting for approval. Try later." }, 429);
+      if (g.wait) return json({ error: "This phone is not approved for this login yet.", needApproval: true, partner: true, device: g.name }, 403, g.cookie ? { "Set-Cookie": g.cookie } : {});
+      if (g.cookie) devSet = g.cookie;
+    }
     if (row && safeEqual(h, row.hash)) {
       token = await storeToken(env, row.login, row.ver, exp, gen);
       who = { role: "store", outlet: row.outlet, login: row.login, name: row.name, access: row.access || "full", exp, outletName: await outletNameOf(env, row.outlet) };
@@ -1525,13 +1548,14 @@ export default {
         if (who) { who.access = accessOf(who); who.features = who.feat; who.perms = permsFor(who); }
         if (who && who.role === "store") who.outletName = await outletNameOf(env, who.outlet);
         let setDev = null;
-        if (who && who.role === "owner") {
-          // A phone already signed in as owner (before phone approval existed) is approved on its next start.
-          const dev = await deviceOf(req, env);
-          if (!dev) setDev = (await addDevice(req, env, "trusted")).cookie;
-          else if (dev.status !== "trusted" && !(await trustedCount(env))) await env.DB.prepare("UPDATE owner_devices SET status = 'trusted' WHERE id = ?").bind(dev.id).run();
+        if (who && (who.role === "owner" || needsPhone(who.access))) {
+          // A phone already signed in (before phone approval existed) is approved on its next start.
+          const acct = who.role === "owner" ? "owner" : who.login, dev = await deviceOf(req, env, acct);
+          if (!dev) setDev = (await addDevice(req, env, "trusted", acct)).cookie;
+          else if (dev.status !== "trusted" && !(await trustedCount(env, acct))) await env.DB.prepare("UPDATE owner_devices SET status = 'trusted' WHERE id = ?").bind(dev.id).run();
           else await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(Date.now(), dev.id).run();
-          const pn = await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending'").first();
+          const pn = who.role === "owner" ? await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending'").first()
+            : await env.DB.prepare("SELECT COUNT(*) AS n FROM owner_devices WHERE status = 'pending' AND account = ?").bind(acct).first();
           who.pendingPhones = pn ? pn.n : 0;
         }
         return json(Object.assign({ ok: !!who, ai: aiAvailable(env) }, who || {}), who ? 200 : 401, setDev ? { "Set-Cookie": setDev } : {});

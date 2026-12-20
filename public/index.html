@@ -1993,7 +1993,7 @@
     <div class="err" id="loginErr" style="display:block;"></div>
     <div class="loginwait" id="loginWait" hidden>
       <b>🔐 This phone needs the owner's approval</b>
-      <div id="loginWaitTxt">The PIN is right, but this phone is new. On the owner's phone: <b>Settings → 🔐 Owner security → Approve</b>. This screen opens by itself once approved.</div>
+      <div id="loginWaitTxt">The PIN is right, but this phone is new. On the owner's phone: <b>More → 🔐 Owner security → Approve</b>. This screen opens by itself once approved.</div>
       <div class="muted" id="loginWaitDev" style="font-size:12px;margin-top:4px;"></div>
       <details style="margin-top:8px;"><summary class="muted">Lost the owner phone? Use the recovery code</summary>
         <div class="field" style="margin-top:6px;"><input id="loginRecovery" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></div>
@@ -2955,6 +2955,7 @@ function isOwner(){ return !cloud.who || cloud.who.role!=="store"; }
 // ---- what this login may see and change (the server enforces it; screens follow) ----
 // owner (PIN), partner and full logins: everything. manager, chef, billing: their job only.
 var RO_RULES = ["r","staffpub","settingspub","cashbill"];
+function hasApprovedPhones(){ var a = myAccess(); return !!cloud.who && (a==="owner" || a==="partner" || a==="full"); }
 function myAccess(){ var w = cloud.who; if(!w) return "owner"; return w.role==="store" ? (w.access || "full") : "owner"; }
 function isFullAccess(){ var a = myAccess(); return a==="owner" || a==="partner" || a==="full"; }
 function keyRule(key){ var p = (cloud.who && cloud.who.perms) || { "*":"rw" }; return p["*"] ? "rw" : (p[key] || null); }
@@ -3156,6 +3157,9 @@ var ownerWaitT = null, loginRecTry = false;
 function ownerWait(lid, pin, d){
   var box = document.getElementById("loginWait"); if(!box) return;
   box.hidden = false; document.getElementById("loginWaitDev").textContent = d.device ? "This phone: "+d.device : "";
+  document.getElementById("loginWaitTxt").innerHTML = d.partner ? "The password is right, but this phone is new for this login. Approve it from your approved phone (More → My approved phones) or ask the owner (More → Owner security). This screen opens by itself once approved."
+    : "The PIN is right, but this phone is new. On the owner's phone: <b>More → 🔐 Owner security → Approve</b>. This screen opens by itself once approved.";
+  var rcd = box.querySelector("details"); if(rcd) rcd.style.display = d.partner ? "none" : "";
   var go = document.getElementById("loginGo"); go.textContent = "Waiting for approval…";
   if(ownerWaitT) return;
   var until = Date.now() + 15*60000;
@@ -3172,18 +3176,20 @@ function openOwnerSecurity(){
   api("GET", "/api/devices").then(function(r){
     if(!r.ok){ sheet.innerHTML = '<div class="err" style="display:block;">'+esc((r.data && r.data.error) || "Couldn’t load.")+'</div><button class="btn-cancel" onclick="closeForm()">Close</button>'; return; }
     var ds = r.data.devices || [], pend = ds.filter(function(d){ return d.status==="pending"; }), ok = ds.filter(function(d){ return d.status==="trusted"; }), no = ds.filter(function(d){ return d.status==="refused"; });
+    var own = !!r.data.owner, acc = function(d){ return own && d.account!=="owner" ? ' <span class="pill">'+esc(d.accountName||d.account)+' · partner</span>' : (own ? ' <span class="pill ok">Owner</span>' : ''); };
     function when(t){ return t ? new Date(t).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—"; }
     function where(d){ return [d.place, d.ip].filter(Boolean).join(" · "); }
-    var html = '<h2 class="serif">🔐 Owner security</h2><div class="backupnote">Owner sign-in needs the PIN <b>and</b> an approved phone. A new phone with the right PIN waits here until you approve it, so knowing the PIN is not enough.</div>';
-    html += '<div class="dgroup">Waiting for approval · '+pend.length+'</div>'+(pend.length ? pend.map(function(d){ return '<div class="card devrow pend"><b class="notr">'+esc(d.name)+'</b><div class="muted" style="font-size:12px;">asked '+esc(when(d.last_seen))+(where(d) ? ' · '+esc(where(d)) : '')+'</div>'+
+    var html = '<h2 class="serif">🔐 '+(own ? 'Owner security' : 'My approved phones')+'</h2><div class="backupnote">'+(own ? 'Owner and partner sign-in need the PIN / password <b>and</b> an approved phone. A new phone waits here until it is approved, so knowing the PIN or password is not enough. You approve phones for every account; a partner can approve their own.' : 'Your sign-in needs your password <b>and</b> an approved phone. A new phone waits until you (from an approved phone) or the owner approve it.')+'</div>';
+    html += '<div class="dgroup">Waiting for approval · '+pend.length+'</div>'+(pend.length ? pend.map(function(d){ return '<div class="card devrow pend"><b class="notr">'+esc(d.name)+'</b>'+acc(d)+'<div class="muted" style="font-size:12px;">asked '+esc(when(d.last_seen))+(where(d) ? ' · '+esc(where(d)) : '')+'</div>'+
       '<div class="cgacts"><button data-dva="approve" data-id="'+d.id+'">✓ Approve — it’s my phone</button><button data-dva="refuse" data-id="'+d.id+'" class="bad">✗ Refuse</button></div></div>'; }).join("") : '<div class="muted">No phone is waiting.</div>');
-    html += '<div class="dgroup">Approved owner phones · '+ok.length+'</div>'+ok.map(function(d){ return '<div class="card devrow"><b class="notr">'+esc(d.name)+'</b>'+(d.me ? ' <span class="pill ok">this phone</span>' : '')+
+    html += '<div class="dgroup">Approved phones · '+ok.length+'</div>'+ok.map(function(d){ return '<div class="card devrow"><b class="notr">'+esc(d.name)+'</b>'+acc(d)+(d.me ? ' <span class="pill ok">this phone</span>' : '')+
       '<div class="muted" style="font-size:12px;">last used '+esc(when(d.last_seen))+' · added '+esc(when(d.created_at))+(where(d) ? ' · '+esc(where(d)) : '')+'</div>'+
       '<div class="cgacts"><button data-dva="rename" data-id="'+d.id+'">Rename</button><button data-dva="remove" data-id="'+d.id+'" class="bad">Remove</button></div></div>'; }).join("");
     if(no.length) html += '<div class="dgroup">Refused · '+no.length+'</div>'+no.map(function(d){ return '<div class="psrow"><span class="notr">'+esc(d.name)+' <small class="muted">'+esc(when(d.last_seen))+(where(d) ? ' · '+esc(where(d)) : '')+'</small></span><button class="pbtn small" data-dva="remove" data-id="'+d.id+'">Forget</button></div>'; }).join("");
-    html += '<div class="dgroup">Recovery code</div><div class="backupnote" style="margin-top:0;">If you lose every approved phone, the recovery code approves a new one (once). '+(r.data.recoveryAt ? 'A code was made on '+esc(when(r.data.recoveryAt))+'.' : '<b>No code made yet.</b>')+'</div>'+
+    if(own) html += '<div class="dgroup">Recovery code</div><div class="backupnote" style="margin-top:0;">If you lose every approved phone, the recovery code approves a new one (once). '+(r.data.recoveryAt ? 'A code was made on '+esc(when(r.data.recoveryAt))+'.' : '<b>No code made yet.</b>')+'</div>'+
       '<button class="btn-additem" id="dv_rec">'+(r.data.recoveryAt ? 'Make a new recovery code (the old one stops working)' : 'Make a recovery code')+'</button>';
-    html += '<div class="backupnote">Also: a hard-to-guess PIN (not 1234, birthdays or the phone number) — change it in Cloudflare (APP_PIN), which signs every phone out. Wrong PINs are limited to 10 per 15 minutes.</div>';
+    if(own) html += '<div class="backupnote">Partners who lose their phone: approve their new phone here (it shows as waiting once they sign in on it).</div>';
+    if(own) html += '<div class="backupnote">Also: a hard-to-guess PIN (not 1234, birthdays or the phone number) — change it in Cloudflare (APP_PIN), which signs every phone out. Wrong PINs are limited to 10 per 15 minutes.</div>';
     html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="dv_close" style="flex:1;">Close</button></div>';
     sheet.innerHTML = html;
     sheet.querySelector("#dv_close").addEventListener("click", closeForm);
@@ -3196,7 +3202,7 @@ function openOwnerSecurity(){
       else if(a==="refuse") askConfirm("Refuse "+(d ? d.name : "this phone")+"? It can’t sign in as owner, even with the PIN.", function(){ send(); }, { yes:"Refuse", danger:true });
       else send();
     }); });
-    sheet.querySelector("#dv_rec").addEventListener("click", function(){
+    var dvr = sheet.querySelector("#dv_rec"); if(dvr) dvr.addEventListener("click", function(){
       askConfirm("Make a new recovery code? Write it on paper and keep it safe — it is shown only once.", function(){
         api("POST", "/api/devices/recovery").then(function(r3){ if(!r3.ok) return appAlert("Couldn’t make a code.");
           sheet.innerHTML = '<h2 class="serif">Recovery code</h2><div class="reccode notr">'+esc(r3.data.code)+'</div><div class="backupnote">Write this down now and keep it away from the cafe. It is shown only this once, and works one time: on a new phone, type the PIN, then “Lost the owner phone?” and this code.</div><button class="btn-save" id="dv_recok" style="width:100%;">I wrote it down</button>';
@@ -3208,14 +3214,14 @@ function openOwnerSecurity(){
 // The owner hears about a phone asking for approval: on start, and every minute while the app is open.
 var pendPhonesSeen = 0;
 function checkPendingPhones(n){
-  if(!isOwner()) return;
+  if(!hasApprovedPhones()) return;
   if(n===undefined){ api("GET", "/api/devices").then(function(r){ if(r.ok) checkPendingPhones((r.data.devices||[]).filter(function(d){ return d.status==="pending"; }).length); }).catch(function(){}); return; }
   if(cloud.who) cloud.who.pendingPhones = n;
-  if(n > 0 && n !== pendPhonesSeen) rjToast("🔐 A phone wants owner access", { sub:"Approve it only if it is yours", kind:"warn", undo: openOwnerSecurity, undoLabel:"Open", ms:12000 });
+  if(n > 0 && n !== pendPhonesSeen) rjToast(isOwner() ? "🔐 A phone wants owner / partner access" : "🔐 A new phone wants to use your login", { sub:"Approve it only if it is yours", kind:"warn", undo: openOwnerSecurity, undoLabel:"Open", ms:12000 });
   pendPhonesSeen = n;
 }
-setInterval(function(){ try{ if(cloud.who && cloud.who.role==="owner" && !cloud.who.cached && !document.hidden) checkPendingPhones(); }catch(e){} }, 60000);
-setTimeout(function(){ try{ if(cloud.who && cloud.who.role==="owner") checkPendingPhones(); }catch(e){} }, 8000);
+setInterval(function(){ try{ if(hasApprovedPhones() && !cloud.who.cached && !document.hidden) checkPendingPhones(); }catch(e){} }, 60000);
+setTimeout(function(){ try{ if(hasApprovedPhones() && !cloud.who.cached) checkPendingPhones(); }catch(e){} }, 8000);
 function ownerWaitStop(){ if(ownerWaitT){ clearInterval(ownerWaitT); ownerWaitT = null; } var box = document.getElementById("loginWait"); if(box) box.hidden = true; }
 function submitLogin(){
   var btn = document.getElementById("loginGo"), LOGIN_BTN = "Sign in · खोलें";
@@ -16431,6 +16437,7 @@ function openUpiSettings(){
       [["customer","🧍 Customer — name and phone on the bill"],["zomato","🔴 Zomato — order ID, commission, payout"],["swiggy","🟠 Swiggy — order ID, commission, payout"]].map(function(x){
         return '<label class="poclose"><input type="checkbox" id="up_ts_'+x[0]+'"'+(takeSrcOn(x[0])?' checked':'')+'> '+x[1]+'</label>'+
           (x[0]!=="customer" ? '<div class="field two" style="margin:-2px 0 8px 28px;"><div><label>Commission %</label><input id="up_pc_'+x[0]+'" type="number" inputmode="decimal" value="'+esc(platformCfg(x[0]).commission)+'"></div><div><label>Packing ₹</label><input id="up_pp_'+x[0]+'" type="number" inputmode="decimal" value="'+esc(platformCfg(x[0]).packing)+'"></div></div>' : ''); }).join("");
+    if(hasApprovedPhones()) html += '<button class="btn-additem" id="up_security" style="margin-top:8px;">🔐 '+(isOwner() ? 'Owner security · approved phones' : 'My approved phones')+(cloud.who && cloud.who.pendingPhones ? ' · <span class="bad">'+cloud.who.pendingPhones+' waiting</span>' : '')+'</button>';
     html += '<div class="err" id="up_err"></div><div class="sheetbtns"><button class="btn-cancel" id="up_cancel">Cancel</button><button class="btn-save" id="up_save">Save</button></div>';
     var keep = {}; ["up_id","up_name","up_max","of_name","of_val","of_kind","up_dcharge","up_style","up_waiter","up_park","up_store","up_tiffin","up_cater","up_hotels","up_bname","up_baddr","up_bphone","up_bgst","up_bfoot","up_pc_zomato","up_pp_zomato","up_pc_swiggy","up_pp_swiggy"].forEach(function(k){ var e = document.getElementById(k); if(e) keep[k] = e.value; });
     sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
@@ -16470,6 +16477,7 @@ function openUpiSettings(){
       offs.push({ id:uid(), name:n, kind:k, value:v, active:true });
       document.getElementById("of_name").value = ""; document.getElementById("of_val").value = ""; draw();
     });
+    var ups = document.getElementById("up_security"); if(ups) ups.addEventListener("click", function(){ openOwnerSecurity(); });
     document.getElementById("up_save").addEventListener("click", function(){
       var id = document.getElementById("up_id").value.trim(), nm = document.getElementById("up_name").value.trim(), mx = parseFloat(document.getElementById("up_max").value);
       if(id && !/^[\w.\-]{2,}@[\w.\-]{2,}$/.test(id)) return err("That doesn\u2019t look like a UPI ID (name@bank).");
@@ -24161,6 +24169,7 @@ function openMoreSheet(){
   var bb = document.getElementById("backupBtn");
   if(bb && bb.style.display!=="none") rows.push(row("backup", "cloud", "Backup & restore"));
   if(cloud.who && isOwner()) rows.push(row("logins", "key", "Logins & roles"));
+  if(hasApprovedPhones()) rows.push(row("security", "lock", isOwner() ? "Owner security · approved phones" : "My approved phones", cloud.who && cloud.who.pendingPhones ? cloud.who.pendingPhones+" waiting" : ""));
   if(canSwitchStores()) rows.push(row("activity", "clock", "Activity"));
   rows.push(canSwitchStores() ? row("outlets", "store", "Outlets", OUTLET.name) : row("account", "user", "My account"));
   if(cloud.who && cloud.who.role==="store") rows.push(row("pw", "lock", "Change my password"));
@@ -24174,7 +24183,7 @@ function openMoreSheet(){
   document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morev]"), function(b){ b.addEventListener("click", function(){ closeForm(); showView(b.getAttribute("data-morev")); window.scrollTo(0, 0); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morer]"), function(b){ b.addEventListener("click", function(){ closeForm(); goRec(b.getAttribute("data-morer")); }); });
-  var acts = { lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
+  var acts = { security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-more]"), function(b){ b.addEventListener("click", function(){ var f = acts[b.getAttribute("data-more")]; if(f) f(); }); });
   document.getElementById("more_signout").addEventListener("click", function(){ closeForm(); signOut(); });
   document.getElementById("more_close").addEventListener("click", closeForm);
