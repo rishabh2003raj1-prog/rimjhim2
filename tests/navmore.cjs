@@ -30,7 +30,8 @@ const shown = (p) => p.$$eval('nav.tabs button', a => a.filter(x => x.offsetPare
   const dataUrl = u => u.pathname.startsWith('/api/data/');
   await O.route(dataUrl, refuse);
   await E(O, `sales.push({id:'nm-pend',date:fmtDate(new Date()),customer:'NAVMORE',amount:5,mode:'Cash'}); saveSales();`);
-  await O.waitForTimeout(1500);
+  // wait for the refused save to show (a fixed 1.5 s was sometimes read just before it did, on a busy machine)
+  await O.waitForFunction(() => /Server did not take 1 change/.test((document.getElementById('saveStatus')||{}).textContent||''), null, { timeout:10000 }).catch(()=>{});
   assert(/Server did not take 1 change/.test(await O.textContent('#saveStatus')), 'status says the server refused, not "offline": '+await O.textContent('#saveStatus'));
   await E(O, 'signOut()'); await O.waitForTimeout(3000);
   assert(/not on the server yet/.test(await O.textContent('#dlgMsg')) && /Try upload again/.test(await O.textContent('#dlgBtns .dlgno')), 'sign out with an unsent change warns; keeping it is the safe button');
