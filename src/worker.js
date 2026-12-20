@@ -593,6 +593,12 @@ async function trustedCount(env) { const r = await env.DB.prepare("SELECT COUNT(
 // After the PIN is right: { ok, cookie } or { wait, cookie, name } or { refused }.
 async function ownerDeviceGate(req, env, recovery) {
   const now = Date.now(), dev = await deviceOf(req, env);
+  // OWNER_PHONE_CHECK = "off" (a Cloudflare variable) turns phone approval off: an emergency switch if the owner is
+  // locked out, and how the automatic tests run (except the one that tests this).
+  if (env.OWNER_PHONE_CHECK === "off") {
+    if (dev) { await env.DB.prepare("UPDATE owner_devices SET status = 'trusted', last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
+    const d = await addDevice(req, env, "trusted"); return { ok: true, cookie: d.cookie };
+  }
   if (dev && dev.status === "trusted") { await env.DB.prepare("UPDATE owner_devices SET last_seen = ? WHERE id = ?").bind(now, dev.id).run(); return { ok: true }; }
   if (recovery) {
     const r = await env.DB.prepare("SELECT v FROM meta WHERE k = 'owner_recovery'").first();

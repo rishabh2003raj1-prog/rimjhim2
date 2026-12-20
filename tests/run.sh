@@ -19,7 +19,9 @@ PY
 start_server(){
   ps -eo pid,args | grep -E "workerd|wrangler dev" | grep -v grep | awk '{print $1}' | xargs -r kill 2>/dev/null; sleep 1
   rm -rf .wrangler/state
-  (npx wrangler dev -c wrangler.test.jsonc --port 8787 > "$OUT/dev.log" 2>&1 &)
+  # Owner phone approval is off for every suite except the one that tests it (each suite opens fresh browsers).
+  local pc="off"; [ "${1:-}" = "tests/ownerdevice.cjs" ] && pc="on"
+  (npx wrangler dev -c wrangler.test.jsonc --port 8787 --var "OWNER_PHONE_CHECK:$pc" > "$OUT/dev.log" 2>&1 &)
   for i in $(seq 1 45); do sleep 2; c=$(curl -s -m 5 -o /dev/null -w "%{http_code}" http://127.0.0.1:8787/api/session); [ "$c" != "000" ] && return 0; done
   echo "server did not start"; tail -20 "$OUT/dev.log"; return 1
 }
@@ -27,7 +29,7 @@ if [ $# -gt 0 ]; then files=""; for n in "$@"; do files="$files tests/${n%.cjs}.
 fails=0; count=0
 for f in $files; do
   count=$((count+1))
-  start_server || { fails=$((fails+1)); continue; }
+  start_server "$f" || { fails=$((fails+1)); continue; }
   out=$(S="$OUT" timeout 600 node "$f" 2>&1); code=$?
   # A suite fails on a FAIL line, a crash (non-zero exit / timeout), or page errors it reports (ERRORS [...] not empty).
   bad=$(echo "$out" | grep -E '^FAIL|TimeoutError|triggerUncaughtException|^ERRORS \[.+\]' | head -6)

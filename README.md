@@ -543,6 +543,8 @@ Knowing the owner PIN is no longer enough: **owner sign-in needs the PIN and an 
 - Rollout: phones already signed in as owner are approved on their next start; on a new install the first owner
   phone is approved by itself. Counter / partner logins are unchanged. Wrong PINs stay limited to 10 per 15 minutes,
   and changing APP_PIN still signs every phone out (approved phones stay approved).
+- **Emergency switch**: the Cloudflare variable `OWNER_PHONE_CHECK = off` turns phone approval off (if every
+  approved phone and the recovery code are lost). The automatic tests run with it off, except `tests/ownerdevice.cjs`.
 
 ### 💵 | 📱 Cash and UPI bills apart (Today's bills)
 - Each bill shows its payment as a coloured tag: 💵 Cash green, 📱 UPI blue, 📒 Udhaar amber, ➗ Split purple.
