@@ -5920,10 +5920,19 @@ function renderSalesList(){
       mk.map(function(k){ return '<div class="psrow" style="font-size:12px;padding:4px 0;"><span>'+esc(k)+'</span><b>'+rupee(modes[k])+(tot>0?' · '+Math.round(modes[k]/tot*100)+'%':'')+'</b></div>'; }).join("")+'</div></details>';
   html += channelCard(list);
   html += billsByStaffHtml(list);
+  // Cash / UPI / Udhaar filter: only that payment (a split bill shows just its part); the day's counter bills open filtered too.
+  var MV = [["all","All"],["Cash","💵 Cash"],["UPI","📱 UPI"],["Card","💳 Card"],["Credit","📒 Udhaar"]];
+  if(list.length) html += '<div class="cbviews">'+MV.map(function(v){
+      var n = v[0]==="all" ? list.length : list.filter(function(x){ return modeAmt(x, v[0]) > 0.005; }).length; if(v[0]!=="all" && !n) return '';
+      var t = v[0]==="all" ? tot : list.reduce(function(a,x){ return a+modeAmt(x, v[0]); },0);
+      return '<button data-rsm="'+v[0]+'" class="'+(recSaleMode===v[0]?'on':'')+'">'+v[1]+' · '+n+'<small>'+rupee(t).replace(/\.00$/,"")+'</small></button>'; }).join("")+'</div>';
+  if(recSaleMode!=="all") list = list.filter(function(x){ return modeAmt(x, recSaleMode) > 0.005; }).map(function(x){
+    var part = modeAmt(x, recSaleMode), c = Object.assign({}, x, { amount: part / (1 + (+x.gst||0)/100), mode: recSaleMode }); delete c.split; return c; });
   html += recGrouped(collapseCounterSales(list), { word:"sales", one:"sale", date:function(x){ return x.date; }, amt:function(x){ return x.counterDay ? x.t : saleTotal(x); }, cls:function(){ return "sale"; }, row:function(x){ return x.counterDay ? counterDayRow(x) : entryRow(x,"sale"); } });
   var anc = recAnchorTake(el); el.innerHTML = html; recAnchorPut(el, anc);
   var pmd = el.querySelector("details.paymodes"); if(pmd) pmd.addEventListener("toggle", function(){ recPayOpen = pmd.open; });
   wireCounterDayRows(el);
+  Array.prototype.forEach.call(el.querySelectorAll("[data-rsm]"), function(b){ b.addEventListener("click", function(){ recSaleMode = b.getAttribute("data-rsm"); renderSalesList(); }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-payout]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openPayoutForm(a.getAttribute("data-payout")); }); });
   wireRecPeriodBar(el);
   wireEntryClicks(el);
@@ -17280,7 +17289,10 @@ function counterDayRow(g){
   return '<div class="entry" data-cbills="'+g.date+'"><div><div class="who">🧾 Counter bills · '+g.n+'</div><div class="meta">'+
     Object.keys(g.modes).map(function(k){ return esc(k)+' '+rupee(g.modes[k]); }).join(" · ")+' · tap to see</div></div><div class="amt sale">'+rupee(g.t)+'</div></div>';
 }
-function wireCounterDayRows(el){ Array.prototype.forEach.call(el.querySelectorAll("[data-cbills]"), function(r){ r.addEventListener("click", function(){ openCounterBills(r.getAttribute("data-cbills")); }); }); }
+var recSaleMode = "all";   // Records → Sales: all, or one payment mode (Cash / UPI / Card / Credit)
+function wireCounterDayRows(el){ Array.prototype.forEach.call(el.querySelectorAll("[data-cbills]"), function(r){ r.addEventListener("click", function(){
+  if(el.id==="salesList") cbView = ["Cash","UPI","Credit"].indexOf(recSaleMode)>=0 ? recSaleMode : "all";
+  openCounterBills(r.getAttribute("data-cbills")); }); }); }
 function saleRowsHtml(list){ return collapseCounterSales(list).map(function(x){ return x.counterDay ? counterDayRow(x) : entryRow(x,"sale"); }).join(""); }
 
 // Rush-hour tally: one tap per item, no typing, no menu navigation.

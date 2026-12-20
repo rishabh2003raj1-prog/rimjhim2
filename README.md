@@ -536,6 +536,9 @@ vendor, rate and ▲ / ▼ % against the purchase before. When a stock item matc
 - **⇆ Cash | UPI**: the day's cash bills and UPI bills side by side (bill no, time, amount; a split bill shows its
   part "of ₹137"), with each column's total at the bottom — tally the cash drawer with the left column and the
   PhonePe app with the right. Udhaar and other bills are listed under the table.
+- **Records → Sales** has the same chips — **All · 💵 Cash · 📱 UPI · 💳 Card · 📒 Udhaar** with count and total for
+  the period (day / week / month / custom). A filter shows only that payment (a split bill only its part, sales
+  typed in Records too); tapping a day's "Counter bills" row opens Today's bills already filtered the same way.
 
 ### 📲 Check UPI statement (PhonePe) against the bills
 Counter → **Today's bills** (any day's bills from Records) → **📲 Check UPI statement** (owner / partner / manager).

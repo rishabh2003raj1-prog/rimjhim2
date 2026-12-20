@@ -32,5 +32,16 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/Cash · 3 \|\| 📱 UPI · 3/.test(tbl[0]) && /#28 16:10 ₹100 of ₹137 \|\| #28 16:10 ₹37 of ₹137/.test(tbl[1]) && /₹298.00 \|\| ₹345.00|₹298 \|\| ₹345/.test(tbl[tbl.length-1]), 'side by side: Cash | UPI columns, split parts, totals ₹298 | ₹345');
   assert(/Not in these columns: #29 Udhaar/.test(await p.textContent('#sheet')) && !(await p.$('.entry.cbill')), 'udhaar bill noted below; bill cards hidden in this view');
   await p.screenshot({ path: (process.env.S||'.')+'/billfilter_side.png' });
+  // Records → Sales: same filter
+  await E(p, `closeForm(); sales.push({id:'m1',date:fmtDate(new Date()),customer:'Party',desc:'Catering advance',amount:500,gst:0,mode:'UPI'}); saveSales(); recSaleMode='all'; recPeriod='day'; showView('records'); switchRecordsSub('sales'); renderAll();`);
+  await p.waitForTimeout(200);
+  const rc = await p.$$eval('#salesList [data-rsm]', a => a.map(x => x.innerText.replace(/\s+/g,' ')));
+  console.log('   '+JSON.stringify(rc));
+  assert(/All · 7 ₹1,203/.test(rc[0]) && /Cash · 3 ₹298/.test(rc[1]) && /UPI · 4 ₹845/.test(rc[2]) && /Udhaar · 1 ₹60/.test(rc[3]), 'Records → Sales chips: All 7 · Cash 3 ₹298 · UPI 4 ₹845 · Udhaar 1');
+  await p.click('#salesList [data-rsm="UPI"]'); await p.waitForTimeout(150);
+  const lt = (await p.textContent('#salesList')).replace(/\s+/g,' ');
+  assert(/Counter bills · 3/.test(lt) && /UPI ₹345/.test(lt) && /Catering advance/.test(lt) && !/Cash ₹/.test(lt.split('Counter bills')[1]||''), 'UPI filter: counter bills row shows 3 UPI bills ₹345 + the ₹500 UPI sale');
+  await p.click('#salesList [data-cbills]'); await p.waitForTimeout(150);
+  assert(await p.$('[data-cbv="UPI"].on') && (await p.$$('.entry.cbill')).length===3, 'tapping the day opens Today\'s bills filtered to UPI');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
