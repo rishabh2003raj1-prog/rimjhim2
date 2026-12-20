@@ -445,6 +445,12 @@
   .ucadd{padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:12px;color:var(--brand);}
   .psrow.pswrap{align-items:flex-start;gap:12px;} .psrow.pswrap > span{flex:0 0 auto;} .psrow.pswrap > b{text-align:right;min-width:0;overflow-wrap:anywhere;}
   .pofound{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px;} .pofound button{padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);text-align:left;} .pofound small{display:block;color:var(--ink-soft);font-size:11px;}
+  .cbviews{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;} .cbviews button{padding:6px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);text-align:left;}
+  .cbviews button small{display:block;font-size:11px;color:var(--ink-soft);} .cbviews button.on{background:var(--brand);border-color:var(--brand);color:#fff;} .cbviews button.on small{color:#fff;}
+  .cbside{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;margin-bottom:6px;} .cbside th{padding:8px 6px;text-align:left;border-bottom:2px solid var(--line);}
+  .cbside th:first-child,.cbside td:first-child{border-right:1px solid var(--line);} .cbside td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top;}
+  .cbside .cbsamt{float:right;font-weight:600;} .cbside tfoot td{font-weight:700;font-size:15px;text-align:right;border-bottom:none;}
+  .modeb{padding:1px 7px;border-radius:999px;font-size:12px;font-weight:600;} .modeb.m-cash{background:var(--ok-bg);color:var(--ok);} .modeb.m-upi{background:#E8F0FE;color:#1A56C9;} .modeb.m-credit{background:var(--warn-bg);color:var(--warn);} .modeb.m-split{background:#F1E8FD;color:#6B3FB5;} .modeb.m-card{background:#E8F0FE;color:#1A56C9;}
   .pnotes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
   .pnotes button{height:58px;border:none;border-radius:var(--r-md);font:inherit;font-size:22px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 2px rgba(0,0,0,.08);}
   .pgot{margin:16px 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;} .pgot b{font-size:22px;}
@@ -17110,6 +17116,7 @@ function voidLinked(s){
     saveParking();
   }
 }
+var cbView = "all";   // Today's bills: all / Cash / UPI / Credit, or "side" (Cash | UPI side by side)
 function openCounterBills(dateStr){
   var list = counterBills(dateStr), sheet = document.getElementById("sheet");
   var modes = {}; list.forEach(function(s){ saleParts(s).forEach(function(p){ var m = modeLabel(p.mode); modes[m] = (modes[m]||0) + p.amt; }); });
@@ -17124,8 +17131,29 @@ function openCounterBills(dateStr){
   html += billsByStaffHtml(list);
   if(!list.length) html += '<div class="empty">No bills yet.</div>';
   var canCancel = canWriteKey(SALES_KEY);
-  html += list.map(function(s){
-    return '<div class="entry cbill"><div><div class="who">'+chMark(s.order.type)+'#'+s.order.no+(s.order.table?' · '+esc(s.order.table):'')+(s.order.pid?' · '+esc(CHANNELS[s.order.platform].t)+' #'+esc(s.order.pid):'')+' · '+esc(s.order.time||"")+' · '+(s.mode==="Credit"?"Udhaar ("+esc(s.customer)+")":esc(saleModeText(s))+(hasCredit(s)?" ("+esc(s.customer)+")":""))+'</div>'+
+  // Cash / UPI / Udhaar filter, and Cash | UPI side by side for tallying. A split bill counts in each of its parts.
+  function partOf(s, m){ return r2(modeAmt(s, m)); }
+  var VIEWS = [["all","All"],["Cash","💵 Cash"],["UPI","📱 UPI"],["Credit","📒 Udhaar"]];
+  if(list.length){
+    html += '<div class="cbviews">'+VIEWS.map(function(v){ var n = v[0]==="all" ? list.length : list.filter(function(s){ return partOf(s, v[0]) > 0; }).length;
+      if(v[0]!=="all" && !n) return ''; var t = v[0]==="all" ? list.reduce(function(a,s){ return a+saleTotal(s); },0) : list.reduce(function(a,s){ return a+partOf(s, v[0]); },0);
+      return '<button data-cbv="'+v[0]+'" class="'+(cbView===v[0]?'on':'')+'">'+v[1]+' · '+n+'<small>'+rupee(t).replace(/\.00$/,"")+'</small></button>'; }).join("")+
+      '<button data-cbv="side" class="'+(cbView==="side"?'on':'')+'">⇆ Cash | UPI</button></div>';
+  }
+  if(cbView==="side" && list.length){
+    var cs = list.filter(function(s){ return partOf(s, "Cash") > 0; }), us = list.filter(function(s){ return partOf(s, "UPI") > 0; }), rowsN = Math.max(cs.length, us.length);
+    function cell(s, m){ if(!s) return '<td></td>'; var a = partOf(s, m), whole = r2(saleTotal(s));
+      return '<td><b>#'+esc(s.order.no)+'</b> <span class="muted">'+esc(s.order.time||"")+'</span><span class="cbsamt">'+rupee(a).replace(/\.00$/,"")+'</span>'+(a < whole - 0.5 ? '<small class="muted"> of '+rupee(whole).replace(/\.00$/,"")+'</small>' : '')+'</td>'; }
+    var tr = []; for(var ri=0; ri<rowsN; ri++) tr.push('<tr>'+cell(cs[ri], "Cash")+cell(us[ri], "UPI")+'</tr>');
+    html += '<table class="cbside"><thead><tr><th>💵 Cash · '+cs.length+'</th><th>📱 UPI · '+us.length+'</th></tr></thead><tbody>'+tr.join("")+'</tbody>'+
+      '<tfoot><tr><td>'+rupee(cs.reduce(function(a,s){ return a+partOf(s, "Cash"); },0))+'</td><td>'+rupee(us.reduce(function(a,s){ return a+partOf(s, "UPI"); },0))+'</td></tr></tfoot></table>';
+    var other = list.filter(function(s){ return partOf(s, "Cash") + partOf(s, "UPI") < saleTotal(s) - 0.5; });
+    if(other.length) html += '<div class="muted" style="font-size:12px;margin:6px 0;">Not in these columns: '+other.map(function(s){ return '#'+esc(s.order.no)+' '+esc(saleModeText(s)); }).join(" · ")+'</div>';
+    html += '<div class="muted" style="font-size:12px;margin-bottom:8px;">A split bill shows its cash part and its UPI part (“of ₹137” = the whole bill).</div>';
+  }
+  var shown = cbView==="side" ? [] : cbView==="all" ? list : list.filter(function(s){ return partOf(s, cbView) > 0; });
+  html += shown.map(function(s){
+    return '<div class="entry cbill"><div><div class="who">'+chMark(s.order.type)+'#'+s.order.no+(s.order.table?' · '+esc(s.order.table):'')+(s.order.pid?' · '+esc(CHANNELS[s.order.platform].t)+' #'+esc(s.order.pid):'')+' · '+esc(s.order.time||"")+' · <span class="modeb m-'+esc(String(s.mode||"").toLowerCase())+'">'+(s.mode==="Credit"?"Udhaar ("+esc(s.customer)+")":esc(saleModeText(s))+(hasCredit(s)?" ("+esc(s.customer)+")":""))+'</span></div>'+
       '<div class="meta">'+esc(billText(s))+'</div>'+
       (canSeeBiller() ? '<div class="meta billby">🧾 Billed by '+esc(billerName(s) || "— (not recorded)")+'</div>' : '')+
       billEditsHtml(s)+
@@ -17141,6 +17169,7 @@ function openCounterBills(dateStr){
   var cbu = document.getElementById("cb_upi"); if(cbu) cbu.addEventListener("click", function(){ openUpiCheck(dateStr, function(){ openCounterBills(dateStr); }); });
   p2HideVoids(sheet);
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-billpdf]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openBillPdf(a.getAttribute("data-billpdf"), function(){ openCounterBills(dateStr); }); }); });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-cbv]"), function(b){ b.addEventListener("click", function(){ cbView = b.getAttribute("data-cbv"); openCounterBills(dateStr); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-bedit]"), function(a){ a.addEventListener("click", function(ev){ ev.preventDefault(); openBillEdit(a.getAttribute("data-bedit"), function(){ openCounterBills(dateStr); }); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-share]"), function(a){ a.addEventListener("click", function(ev){
     ev.preventDefault(); var s = sales.find(function(x){ return x.id===a.getAttribute("data-share"); }); if(!s) return;

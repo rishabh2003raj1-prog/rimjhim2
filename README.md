@@ -529,6 +529,14 @@ vendor, rate and ▲ / ▼ % against the purchase before. When a stock item matc
   unit — "2 kilo paneer", "2 लीटर दूध", "do kilo paneer" — and it is added (or the existing line gets the quantity)
   when one item clearly matches.
 
+### 💵 | 📱 Cash and UPI bills apart (Today's bills)
+- Each bill shows its payment as a coloured tag: 💵 Cash green, 📱 UPI blue, 📒 Udhaar amber, ➗ Split purple.
+- Filter chips with count and total: **All · 💵 Cash · 📱 UPI · 📒 Udhaar** (a split bill appears under each of its
+  parts).
+- **⇆ Cash | UPI**: the day's cash bills and UPI bills side by side (bill no, time, amount; a split bill shows its
+  part "of ₹137"), with each column's total at the bottom — tally the cash drawer with the left column and the
+  PhonePe app with the right. Udhaar and other bills are listed under the table.
+
 ### 📲 Check UPI statement (PhonePe) against the bills
 Counter → **Today's bills** (any day's bills from Records) → **📲 Check UPI statement** (owner / partner / manager).
 Upload the PhonePe Business statement of received payments — **PDF** (read in the phone with pdf.js, `vendor/pdf.min.js`)
