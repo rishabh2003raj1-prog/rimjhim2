@@ -430,6 +430,8 @@
   .cgrow{padding:8px 0;border-bottom:1px solid var(--line);} .cgrow:last-child{border-bottom:none;} .cgacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;} .cgacts button{padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:13px;color:var(--ink);} .cgacts button.bad{color:var(--bad);}
   .csearch{display:flex;align-items:center;gap:6px;margin:8px 0 6px;padding:0 6px 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);}
   .csearch .csico{color:var(--ink-soft);display:flex;} .csearch input{flex:1;border:none;background:none;font:inherit;font-size:16px;padding:12px 0;min-width:0;color:var(--ink);outline:none;}
+  .invbills{display:flex;flex-wrap:wrap;gap:8px;} .invbill{position:relative;} .invbill img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:pointer;display:block;}
+  .invbill button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:none;background:var(--bad);color:#fff;font-size:15px;line-height:1;}
   .shelfgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px;}
   .shelftile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;color:var(--ink);text-align:center;cursor:pointer;min-height:92px;}
   .shelftile .se{font-size:26px;line-height:1.1;} .shelftile b{font-size:12.5px;line-height:1.2;font-weight:600;} .shelftile small{font-size:11px;color:var(--ink-soft);}
@@ -2387,7 +2389,7 @@ var SYNC_KEYS = [SALES_KEY, PURCH_KEY, NOTES_KEY, INVEST_KEY, EXPENSE_KEY, PARTN
   PAYROLL_KEY, CASHMOVE_KEY, LOANS_KEY, RETAIL_KEY, RSALE_KEY, WASTE_KEY, PREP_KEY, AUDIT_KEY, CUST_KEY, CUSTPAY_KEY, OFFERS_KEY, CREDPAY_KEY, ASSETS_KEY,
   VENDORS_KEY, MENU_KEY, ING_KEY, DISH_KEY, SETTINGS_KEY, STAFF_KEY, ROSTER_KEY, ATTEND_KEY, TASKS_KEY, CONDUCT_KEY, CHECKS_KEY, POS_KEY, LIVE_KEY, PARK_KEY, STORE_ITEMS_KEY, STORE_SALES_KEY, STORE_BUYS_KEY,
   "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1", "changebook_v1", "partnerdues_v1"];
-var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
+var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[INVEST_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
 // Every place in a list that can hold a photo: the item's own field, and for menu
 // items each SOP step's photo too.
 function photoSlots(key, list){
@@ -2399,6 +2401,7 @@ function photoSlots(key, list){
     if(key===MENU_KEY && Array.isArray(x.sop)) x.sop.forEach(function(st){ if(st) out.push([st, "photo"]); });
     if(key===STAFF_KEY){ out.push([x, "idPhoto2"]); out.push([x, "facePhoto"]); }
     if(key===PARK_KEY && Array.isArray(x.pics)) x.pics.forEach(function(pc){ if(pc) out.push([pc, "src"]); });
+    if(key===INVEST_KEY && Array.isArray(x.bills)) x.bills.forEach(function(bl){ if(bl) out.push([bl, "src"]); });
   });
   return out;
 }
@@ -5709,7 +5712,7 @@ function entryRow(item, type){
   } else if(type==="investment"){
     var neg = !invIsIn(item), kk = invKind(item);
     var kl = {capital:"Capital", loan:"Loan to cafe", repay:"Loan repaid", withdraw:"Withdrawal"}[kk];
-    return '<div class="entry" data-type="investment" data-id="'+item.id+'"><div><div class="who">'+esc(item.partner)+' · '+kl+'</div><div class="meta">'+esc(invCategory(item))+' · '+esc(invDestLabel(item))+(item.notes?' · '+esc(item.notes):'')+'</div></div><div class="amt '+(neg?"purch":"sale")+'">'+rupeeSigned(investAmt(item))+'</div></div>';
+    return '<div class="entry" data-type="investment" data-id="'+item.id+'"><div><div class="who">'+esc(item.partner)+' · '+kl+'</div><div class="meta">'+esc(invCategory(item))+' · '+esc(invDestLabel(item))+(item.notes?' · '+esc(item.notes):'')+(item.fundedBy?' · paid by '+esc(item.fundedBy):'')+(Array.isArray(item.bills) && item.bills.length ? ' · 🧾 '+item.bills.length+' bill'+(item.bills.length!==1?'s':'') : '')+'</div></div><div class="amt '+(neg?"purch":"sale")+'">'+rupeeSigned(investAmt(item))+'</div></div>';
   } else {
     var pp = payerIsPersonal(item.paidBy);
     var fmk = expenseMonth(item), fmTag = (item.date && fmk!==item.date.slice(0,7)) ? ' · <span class="pill">for '+esc(monthLabel(fmk))+' · paid '+esc(fmtD(item.date))+'</span>' : '';
@@ -18953,7 +18956,7 @@ function exportPartnerStatement(holder, btn){
           body: lb });
         y = doc.lastAutoTable.finalY + 10;
       }
-      var ent = mine.map(function(v){ return { d:v.date, r:[pdfDate(v.date), kindL[invKind(v)], pdfClean(invCategory(v)), pdfClean(invDestLabel(v)+(v.fundedBy ? " - paid by "+v.fundedBy+" on "+n+"'s behalf" : "")+(v.notes?" - "+v.notes:"")), (invIsIn(v)?"":"-")+pdfMoneyP(v.amount)] }; })
+      var ent = mine.map(function(v){ return { d:v.date, r:[pdfDate(v.date), kindL[invKind(v)], pdfClean(invCategory(v)), pdfClean(invDestLabel(v)+(v.fundedBy ? " - paid by "+v.fundedBy+" on "+n+"'s behalf" : "")+(v.notes?" - "+v.notes:"")+(Array.isArray(v.bills) && v.bills.length ? " - "+v.bills.length+" bill photo"+(v.bills.length!==1?"s":"")+" in the app" : "")), (invIsIn(v)?"":"-")+pdfMoneyP(v.amount)] }; })
         .concat(drawn.map(function(c){ return { d:c.date, r:[pdfDate(c.date), "Withdrawal", "Profit share", pdfClean("kept from handover cash"+(c.note?" - "+c.note:"")), "-"+pdfMoneyP(c.amount)] }; }))
         .sort(function(a,b){ return a.d.localeCompare(b.d); });
       if(ent.length){
@@ -22195,6 +22198,7 @@ function openPaySheet(s, pay, mKey, cb, fromFixed){
 // ---------- FORM SHEET ----------
 var TYPE_LABEL = {sale:"sale", purchase:"purchase", investment:"partner investment", expense:"expense"};
 
+var formInvBills = [];   // the investment form's bill photos (open form → submit)
 function openForm(type, item, defaultDate, prefill){
   if(type==="purchase"){ return openBillForm(item ? (item.billId || item.id) : null, defaultDate); }
   var isEdit = !!item;
@@ -22235,6 +22239,10 @@ function openForm(type, item, defaultDate, prefill){
     html += '<div class="field"><label>Paid by (mode)</label><select id="f_mode">'+["Cash","UPI","Bank Transfer"].map(function(m){return '<option '+((item ? item.mode===m : (pfi.mode||"Bank Transfer")===m)?"selected":"")+'>'+m+'</option>';}).join("")+'</select></div>';
     html += '<div class="field"><label id="f_vialbl">Where the money went</label><select id="f_via"></select></div>';
     html += '<div class="field"><label>Notes</label><input type="text" id="f_notes" placeholder="Optional" value="'+esc(item?item.notes:"")+'"></div>';
+    // Bills / receipts for what the money paid for (shop purchase, renovation, equipment…): several photos.
+    formInvBills = item && Array.isArray(item.bills) ? item.bills.map(function(b){ return { src:b.src, at:b.at }; }) : [];
+    html += '<div class="field"><label>Bills / receipts · बिल की फ़ोटो</label><div id="f_invbills" class="invbills"></div>'+
+      '<button type="button" class="btn-additem" id="f_invbill" style="margin-top:6px;">'+ico("camera")+'Add bill photo</button></div>';
     html += dateHtml;
   } else {
     var pf = prefill || {};
@@ -22343,6 +22351,13 @@ function openForm(type, item, defaultDate, prefill){
     ffu.addEventListener("change", function(){ syncFund(false); });
     document.getElementById("f_amount").addEventListener("input", function(){ syncFund(false); });
     syncFund(true);
+    var drawBills = function(){ var box = document.getElementById("f_invbills"); if(!box) return;
+      box.innerHTML = formInvBills.map(function(b, i){ return '<span class="invbill"><img src="'+esc(b.src)+'" alt="Bill '+(i+1)+'" data-ibv="'+i+'"><button type="button" data-ibx="'+i+'" aria-label="Remove bill">×</button></span>'; }).join("");
+      Array.prototype.forEach.call(box.querySelectorAll("[data-ibv]"), function(im){ im.addEventListener("click", function(){ viewPhoto(formInvBills[+im.getAttribute("data-ibv")].src, "Bill "+(+im.getAttribute("data-ibv")+1)); }); });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-ibx]"), function(x){ x.addEventListener("click", function(){ formInvBills.splice(+x.getAttribute("data-ibx"), 1); drawBills(); }); });
+      document.getElementById("f_invbill").innerHTML = ico("camera")+(formInvBills.length ? "Add another bill" : "Add bill photo"); };
+    document.getElementById("f_invbill").addEventListener("click", function(){ pickPhoto(function(data){ formInvBills.push({ src:data, at:Date.now() }); drawBills(); }); });
+    drawBills();
     syncInv(true);
   }
   var fms = document.getElementById("f_formonth");
@@ -22447,8 +22462,9 @@ function submitForm(type, item){
     var rec3 = {id: item?item.id:uid(), date:date, partner:partner, invType:invType, purpose:purpose, amount:amount3, mode:mode3, notes:vnotes,
                 via: document.getElementById("f_via").value, cashTo:""};
     var fund3 = (invType==="Investment" || invType==="Loan") ? (document.getElementById("f_fund").value||"") : "";
+    if(formInvBills.length) rec3.bills = formInvBills.slice();
     if(fund3 && fund3!==partner) rec3.fundedBy = fund3;
-    if(item){ var idx3 = investments.findIndex(function(x){return x.id===item.id;}); investments[idx3]=Object.assign({}, item, rec3); if(!rec3.fundedBy) delete investments[idx3].fundedBy; }
+    if(item){ var idx3 = investments.findIndex(function(x){return x.id===item.id;}); investments[idx3]=Object.assign({}, item, rec3); if(!rec3.fundedBy) delete investments[idx3].fundedBy; if(!rec3.bills) delete investments[idx3].bills; }
     else { investments.push(rec3); }
     saveInvest();
     done = [item ? "Partner entry updated" : "Partner entry saved", rupee(amount3)+" · "+partner+" · "+((P2_INV[invType]||[])[1] || invType)+(rec3.fundedBy ? " · paid by "+rec3.fundedBy : "")];
