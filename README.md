@@ -749,6 +749,19 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
   first — "2 masala chai", "do idli", "दो चाय" — and it is added straight to the bill when one dish clearly matches
   (if two match, e.g. "3 chai" with Masala and Ginger Chai, it only shows them to pick).
 
+### 🤝 Between partners (Records → Partners)
+Partners can owe each other, outside the cafe's books:
+- **Paying on another partner's behalf**: in **+ Add money** (capital or loan to the cafe), **Whose money was it?** →
+  "Paid by Rishabh on Amit's behalf". It counts as **Amit's** capital / loan (his share), and **Amit owes Rishabh**
+  that amount.
+- **+ Partner owes partner**: any other money one partner owes another (e.g. a personal loan for their share).
+- **Settle / + Paid back**: one partner paying another back (cash, UPI, bank, or adjusted against profit share).
+  Part payments are fine.
+- The **🤝 Between partners** card shows the net per pair ("Amit owes Rishabh ₹30,000"; debts both ways cancel out),
+  with **History** (tap an entry to change or delete it). Each partner's card shows what they owe / are owed.
+- None of it touches cafe cash, bank, profit or capital totals. Kept in `partnerdues_v1` (owner / partner logins only,
+  like the rest of partner money). A partner with entries here can't be removed.
+
 ### 🍽️ Items sold (owner / partner / manager)
 - Dashboard → **Items sold** card: the top dishes for the dashboard's period; **All menu items ›** opens the report.
 - The report lists **every menu item**, including those not sold, for **Today, Yesterday, This week, 7 days, This

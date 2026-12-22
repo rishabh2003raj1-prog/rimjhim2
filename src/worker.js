@@ -286,7 +286,7 @@ const FEATURES = {
   dashboard: { from: "manager", keys: [] },
   calendar:  { from: "manager", keys: [] },
   notes:     { from: "chef", keys: ["notes_v1"] },
-  money:     { fullOnly: true, keys: ["investments_v1", "loans_v1"] },
+  money:     { fullOnly: true, keys: ["investments_v1", "loans_v1", "partnerdues_v1"] },
   salary:    { fullOnly: true, keys: ["payroll_v1", "expenses_v1"] },
   backup:    { fullOnly: true, keys: [] }
 };
