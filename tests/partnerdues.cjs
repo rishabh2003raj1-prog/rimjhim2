@@ -59,6 +59,15 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(await E(p, `PARTNERS.indexOf('Dashrath')>=0`), 'partner with between-partner entries is kept'); await E(p, 'closeForm()').catch(()=>{});
   await E(p, `investments[0].fundedBy=''; delete investments[0].fundedBy; saveInvest(); renderAll();`);
   assert(await E(p, `partnerBalances().some(function(b){ return b.from==='Rishabh' && b.to==='Amit' && b.amount===20000; })`), 'without the on-behalf entry the ₹20,000 paid back now shows Rishabh owing Amit');
+  // Partner statement PDF: the between-partner net and each partner's entries
+  await E(p, `investments[0].fundedBy='Rishabh'; saveInvest(); window.__pdf=null; sharePdf=function(doc, f){ window.__pdf={ name:f, txt: doc.output() }; }; renderAll();`);
+  await E(p, `exportPartnerStatement(null, null)`); await p.waitForFunction(() => window.__ev('!!window.__pdf'), null, { timeout:30000 });
+  let pdf = await E(p, 'window.__pdf.txt');
+  assert(/Between partners \(not cafe money\)/.test(pdf) && /Amit owes Rishabh/.test(pdf) && /30,000/.test(pdf), 'all-partner PDF: Between partners table with the net (Amit owes Rishabh 30,000)');
+  assert(/Rishabh paid capital for Amit/.test(pdf) && /Amit paid back Rishabh \(UPI\)/.test(pdf) && /paid by Rishabh on Amit's behalf/.test(pdf), 'entries listed: paid on behalf, paid back; capital row says paid by Rishabh');
+  await E(p, `window.__pdf=null; exportPartnerStatement('Dashrath', null)`); await p.waitForFunction(() => window.__ev('!!window.__pdf'), null, { timeout:30000 });
+  pdf = await E(p, 'window.__pdf.txt');
+  assert(/Dashrath owes Amit/.test(pdf) && !/Amit owes Rishabh/.test(pdf) && /Now: Dashrath owes Amit/.test(pdf), 'one partner\'s PDF: only their own dues, with where it stands now');
   await p.waitForFunction(() => window.__ev(`!cloud.dirty['partnerdues_v1'] && cloud.base['partnerdues_v1']!==undefined`), null, { timeout:20000 }).catch(()=>{});
   assert(await E(p, `JSON.parse(cloud.base['partnerdues_v1']||'[]').length`) === 2, 'between-partner entries saved on the server');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();

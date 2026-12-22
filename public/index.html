@@ -18866,7 +18866,18 @@ function exportPartnerStatement(holder, btn){
       didParseCell: function(d){ if(d.section==="body" && d.row.index===3) d.cell.styles.fontStyle = "bold"; },
       body:[["Cafe profit so far (all time)", pdfMoneyP(profit)], ["- Loans repaid so far", pdfMoneyP(repAll)], ["- Withdrawals so far", pdfMoneyP(wdAll)],
             ["Profit available to repay loans", pdfMoneyP(profit - repAll - wdAll)], ["Working capital loans still owed", pdfMoneyP(outAll)]] });
-    y = doc.lastAutoTable.finalY + 20;
+    y = doc.lastAutoTable.finalY + 14;
+
+    // Between partners: what one partner owes another (not cafe money), net per pair, up to today.
+    var pdEv = partnerDueEvents().filter(function(e){ return e.date && e.date <= today; });
+    var pdBal = partnerBalances().filter(function(b){ return !holder || b.from===holder || b.to===holder; });
+    if(pdEv.length || PARTNERS.length > 1){
+      if(y > 700){ doc.addPage(); y = 46; }
+      doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:"plain", head:[["Between partners (not cafe money)" + (holder ? " - "+pdfClean(holder) : ""), ""]], headStyles:{ fontStyle:"bold", textColor:teal },
+        styles:{ fontSize:9.5, cellPadding:3.5 }, columnStyles:{ 1:{ halign:"right" } },
+        body: pdBal.length ? pdBal.map(function(b){ return [pdfClean(b.from)+" owes "+pdfClean(b.to), pdfMoneyP(b.amount)]; }) : [["No partner owes another", ""]] });
+      y = doc.lastAutoTable.finalY + 20;
+    }
 
     names.forEach(function(n){
       var m = partnerMoney(n);
@@ -18896,7 +18907,7 @@ function exportPartnerStatement(holder, btn){
           body: lb });
         y = doc.lastAutoTable.finalY + 10;
       }
-      var ent = mine.map(function(v){ return { d:v.date, r:[pdfDate(v.date), kindL[invKind(v)], pdfClean(invCategory(v)), pdfClean(invDestLabel(v)+(v.notes?" - "+v.notes:"")), (invIsIn(v)?"":"-")+pdfMoneyP(v.amount)] }; })
+      var ent = mine.map(function(v){ return { d:v.date, r:[pdfDate(v.date), kindL[invKind(v)], pdfClean(invCategory(v)), pdfClean(invDestLabel(v)+(v.fundedBy ? " - paid by "+v.fundedBy+" on "+n+"'s behalf" : "")+(v.notes?" - "+v.notes:"")), (invIsIn(v)?"":"-")+pdfMoneyP(v.amount)] }; })
         .concat(drawn.map(function(c){ return { d:c.date, r:[pdfDate(c.date), "Withdrawal", "Profit share", pdfClean("kept from handover cash"+(c.note?" - "+c.note:"")), "-"+pdfMoneyP(c.amount)] }; }))
         .sort(function(a,b){ return a.d.localeCompare(b.d); });
       if(ent.length){
@@ -18905,6 +18916,28 @@ function exportPartnerStatement(holder, btn){
           columnStyles:{ 0:{ cellWidth:66 }, 1:{ cellWidth:66 }, 2:{ cellWidth:110 }, 4:{ halign:"right", cellWidth:78 } },
           didParseCell: function(d){ if(d.section==="head" && d.column.index===4) d.cell.styles.halign = "right"; },
           body: ent.map(function(e){ return e.r; }) });
+        y = doc.lastAutoTable.finalY;
+      }
+      // This partner's between-partner entries: what they came to owe / be owed, and paying back.
+      var myDues = pdEv.filter(function(e){ return e.from===n || e.to===n; }).sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
+      if(myDues.length){
+        y += 10; if(y > 700){ doc.addPage(); y = 46; }
+        var db = myDues.map(function(e){ var d = e.rec, txt;
+          if(e.inv) txt = e.inv.fundedBy+" paid "+(invKind(e.inv)==="loan" ? "a loan to the cafe" : "capital")+" for "+e.inv.partner;
+          else if(d.kind==="paid") txt = d.from+" paid back "+d.to+(d.mode ? " ("+d.mode+")" : "");
+          else txt = d.from+" owes "+d.to;
+          if((e.inv && e.inv.notes) || (d && d.note)) txt += " - "+(e.inv ? e.inv.notes : d.note);
+          return [pdfDate(e.date), pdfClean(txt), e.from===n ? pdfMoneyP(e.amount) : "", e.to===n ? pdfMoneyP(e.amount) : ""]; });
+        partnerBalances().filter(function(b){ return b.from===n || b.to===n; }).forEach(function(b){
+          db.push(["", pdfClean(b.from===n ? "Now: "+n+" owes "+b.to : "Now: "+b.from+" owes "+n), b.from===n ? pdfMoneyP(b.amount) : "", b.to===n ? pdfMoneyP(b.amount) : ""]); });
+        if(!partnerBalances().some(function(b){ return b.from===n || b.to===n; })) db.push(["", "Now: all settled", "", ""]);
+        var nEv = myDues.length;
+        doc.autoTable({ startY:y, margin:{left:M,right:M}, head:[["Date","Between partners (not cafe money)", pdfClean(n)+" owes", "Owed to "+pdfClean(n)]], headStyles:head,
+          styles:{ fontSize:8.3, cellPadding:3.3, overflow:"linebreak" }, alternateRowStyles:{ fillColor:[246,244,236] },
+          columnStyles:{ 0:{ cellWidth:66 }, 2:{ halign:"right", cellWidth:80 }, 3:{ halign:"right", cellWidth:80 } },
+          didParseCell: function(d){ if(d.section==="head" && d.column.index>=2) d.cell.styles.halign = "right";
+                                     if(d.section==="body" && d.row.index>=nEv) d.cell.styles.fontStyle = "bold"; },
+          body: db });
         y = doc.lastAutoTable.finalY;
       }
       y += 24;
