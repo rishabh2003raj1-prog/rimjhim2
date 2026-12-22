@@ -37,6 +37,6 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await E(p, `showReportOnScreen({from:'2026-07-01',to:'2026-08-31',label:'Custom'}, ['summary','funding'])`);
   await p.screenshot({ path: process.env.S + '/funding_screen.png', fullPage: false });
   const txt = await p.textContent('.rpscreen');
-  assert(/How the cafe met its needs/.test(txt) && /Loan from Uncle/.test(txt) && /Kept going with/.test(txt), 'screen shows funding');
+  assert(/How the loss was covered|Where the profit went/.test(txt) && /Loan from Uncle/.test(txt) && /Kept going with/.test(txt), 'screen shows funding');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

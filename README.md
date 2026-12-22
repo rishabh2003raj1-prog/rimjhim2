@@ -194,8 +194,14 @@ The same switch is on the Dashboard: the date buttons (☀️ Today, 🌙 Yester
 
 ### How the cafe got by (monthly funding)
 Reports → **Profit & loss + how the cafe got by (PDF)**, or tick *How the cafe got by, month by month* in the report list.
-The profit & loss summary now has a **How the cafe met its needs** table: for each month, the profit or loss, loans (net),
-partner money (net), udhaar & unpaid bills, and the resulting change in the cafe's own cash & bank. The detailed section
+The report starts with a **simple Profit & loss**: Sales − Purchases − Expenses (− salaries earned, not paid yet)
+= **PROFIT** or **LOSS** for the period, in one highlighted line. Partner capital and loans are never in it (the report
+says so). Then **Loans**: for each lender (partners, bank, relatives…) what the cafe owed on the first day, took, repaid,
+and owes on the last day — and loans the cafe gave, the same way. Then **How the loss was covered** (or **Where the
+profit went**): the loss, then one line per loan / partner money / udhaar / unpaid bills, ending "Cafe cash & bank went
+UP / DOWN by". The **Partner investment report** shows capital put in (all time, with shares), a **Working capital loans
+from partners** table for the period (owed at start → lent → repaid → owed at end), and no longer prints the all-time
+cafe profit next to partner money (it read as if investments were profit). The detailed section
 explains every month in words, lists each loan (by lender), partner capital, own-pocket bills, repayments, withdrawals,
 customer udhaar and unpaid vendor bills, notes capital paid straight to a seller, and ends with the loans still open.
 
