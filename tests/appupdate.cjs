@@ -14,7 +14,9 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: served }));
   await p.route('**/build.json*', r => r.fulfill({ status:200, contentType:'application/json', body: JSON.stringify({ build: live }) }));
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await p.waitForTimeout(1500);
-  await p.click('#refreshBtn'); await p.waitForTimeout(1500);
+  await p.click('#refreshBtn');
+  // the data reload can take a few seconds on a cold server: wait for the message instead of a fixed 1.5 s
+  await p.waitForFunction(() => /Refreshed/.test((document.getElementById('saveStatus')||{}).textContent||''), null, { timeout:15000 }).catch(()=>{});
   assert(await E(p, 'APP_BUILD') === 'v1' && /Refreshed/.test(await p.textContent('#saveStatus')), 'same version: refresh just reloads data');
   // a new version is deployed
   live = 'v2'; served = HTML.replace('var APP_BUILD = "dev";', 'var APP_BUILD = "v2";');
