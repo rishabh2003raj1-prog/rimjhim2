@@ -70,5 +70,25 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/Dashrath owes Amit/.test(pdf) && !/Amit owes Rishabh/.test(pdf) && /Now: Dashrath owes Amit/.test(pdf), 'one partner\'s PDF: only their own dues, with where it stands now');
   await p.waitForFunction(() => window.__ev(`!cloud.dirty['partnerdues_v1'] && cloud.base['partnerdues_v1']!==undefined`), null, { timeout:20000 }).catch(()=>{});
   assert(await E(p, `JSON.parse(cloud.base['partnerdues_v1']||'[]').length`) === 2, 'between-partner entries saved on the server');
+  // On a partner's own phone: My partner money card (matched by login name), pay back, own PDF, More entry
+  await E(p, `cloud.who = Object.assign({}, cloud.who, { role:'store', access:'partner', name:'Amit Kumar', login:'amit', perms:{'*':'rw'} }); p2Mem('my_partner_v1', null); renderAll(); window.scrollTo(0,0);`);
+  let mc = (await p.textContent('#mp_card')).replace(/\s+/g,' ');
+  assert(/My partner money · Amit/.test(mc) && /My capital in the cafe ?₹50,000/.test(mc), 'partner login "Amit Kumar" sees their own card: capital ₹50,000');
+  assert(/I owe Rishabh ?₹30,000/.test(mc) && /Dashrath owes me ?₹10,000/.test(mc), 'what I owe and what is owed to me');
+  await p.screenshot({ path:(process.env.S||'.')+'/mypartner.png' });
+  await p.click('[data-mppay="Rishabh"]'); await p.waitForTimeout(100);
+  assert(await p.inputValue('#pd_from') === 'Amit' && await p.inputValue('#pd_to') === 'Rishabh' && await p.inputValue('#pd_amt') === '30000', 'Pay back prefilled: me → Rishabh ₹30,000');
+  await p.click('#pd_s'); await p.waitForTimeout(150);
+  mc = (await p.textContent('#mp_card')).replace(/\s+/g,' ');
+  assert(!/I owe/.test(mc) && /Dashrath owes me/.test(mc), 'after paying back: nothing owed to Rishabh');
+  await E(p, `window.__pdf=null;`); await p.click('#mp_pdf'); await p.waitForFunction(() => window.__ev('!!window.__pdf'), null, { timeout:30000 });
+  assert(/Amit/.test(await E(p, 'window.__pdf.name')) && /Dashrath owes Amit/.test(await E(p, 'window.__pdf.txt')), 'My statement PDF is Amit\'s, with the dues');
+  await E(p, 'openMoreSheet()'); assert(/My partner money/.test(await p.textContent('#sheet')), 'More has My partner money'); await E(p, 'closeForm()');
+  await p.click('#mp_notme'); await p.waitForTimeout(100);
+  assert(await p.$('[data-mpme="Dashrath"]'), '"Not Amit?" asks which partner');
+  await p.click('[data-mpme="Dashrath"]'); await p.waitForTimeout(100);
+  assert(/My partner money · Dashrath/.test(await p.textContent('#mp_card')) && /I owe Amit/.test(await p.textContent('#mp_card')), 'picked Dashrath: his card');
+  await E(p, `cloud.who = Object.assign({}, cloud.who, { role:'owner', access:undefined }); renderAll();`);
+  assert(!(await p.$('#mp_card')), 'owner screen has no My partner money card');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

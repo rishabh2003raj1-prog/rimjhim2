@@ -6485,6 +6485,7 @@ function renderPartnersView(){
   var upto = R.to < today ? R.to : today;          // balances "as at" the end of the period (or today)
   function inR(d){ return !!d && d>=R.from && d<=R.to; }
   var html = recPeriodBar("investment", "partner money");
+  html += myPartnerCard();
   if(PARTNERS.length===0){
     html += '<button class="btn-save" id="partnerAddBtn" style="width:100%;margin-bottom:16px;">+ Add partner</button><div class="empty">No partners yet.</div>';
   } else {
@@ -6567,7 +6568,7 @@ function renderPartnersView(){
   Array.prototype.forEach.call(el.querySelectorAll("[data-delpartner]"), function(b){
     b.addEventListener("click", function(){ deletePartner(b.getAttribute("data-delpartner")); });
   });
-  wireBetweenPartners(el);
+  wireBetweenPartners(el); wireMyPartnerCard(el);
   var pmr = document.getElementById("pm_review"); if(pmr) pmr.addEventListener("click", function(){ openSettlementReview(); });
   var pmp = document.getElementById("pm_pdf");
   if(pmp) pmp.addEventListener("click", function(){ exportPartnerStatement(null, pmp); });
@@ -6656,6 +6657,51 @@ function openPartnerDueForm(rec, pre){
     var left = partnerBalances().find(function(b){ return (b.from===f && b.to===t) || (b.from===t && b.to===f); });
     rjToast(kind==="paid" ? "Paid back saved" : "Saved", { sub: left ? left.from+" owes "+left.to+" "+rupee(left.amount) : "All settled between "+f+" and "+t });
   });
+}
+
+// ---- A partner's own money, on their own phone ----
+// A partner login is matched to a partner by its name (or picked once on the phone). The card at the top of
+// Records → Partners shows their capital, loan, withdrawals, and what they owe other partners / are owed, with
+// "Pay back" and their own statement PDF. The owner's screen is unchanged.
+function myPartnerName(){
+  if(myAccess()!=="partner" || !cloud.who) return null;
+  var saved = p2Mem("my_partner_v1"); if(saved && PARTNERS.indexOf(saved)>=0) return saved; if(saved==="__pick") return null;   // "Not me": ask instead of guessing
+  var nm = String(cloud.who.name || cloud.who.login || "").trim().toLowerCase();
+  var exact = PARTNERS.filter(function(x){ return x.toLowerCase()===nm; });
+  if(exact.length===1) return exact[0];
+  return matchPerson(nm, PARTNERS) || null;
+}
+function myPartnerCard(){
+  if(myAccess()!=="partner" || !PARTNERS.length) return "";
+  var me = myPartnerName();
+  if(!me) return '<div class="card" id="mp_card" style="margin-bottom:12px;"><h3>👤 My partner money</h3><div class="backupnote" style="margin-top:0;">Which partner are you? (This phone remembers it.)</div>'+
+    '<div class="billbtns">'+PARTNERS.map(function(x){ return '<button class="btn-additem" data-mpme="'+esc(x)+'">'+esc(x)+'</button>'; }).join("")+'</div></div>';
+  var m = partnerMoney(me), capAll = PARTNERS.reduce(function(a,x){ return a+partnerMoney(x).capital; },0);
+  var owed = pendingReimbursements().filter(function(g){ return g.partner===me; }).reduce(function(a,g){ return a+g.amount; },0);
+  var bal = partnerBalances().filter(function(b){ return b.from===me || b.to===me; });
+  var ev = partnerDueEvents().filter(function(e){ return e.from===me || e.to===me; }).slice(0, 5);
+  var h = '<div class="card" id="mp_card" style="margin-bottom:12px;border-color:var(--brand);"><h3>👤 My partner money <span class="muted">· '+esc(me)+'</span></h3>';
+  h += '<div class="psrow"><span>My capital in the cafe</span><b>'+rupee(m.capital)+(capAll>0 ? ' <span class="muted">· '+Math.round(m.capital/capAll*100)+'%</span>' : '')+'</b></div>';
+  if(m.loan) h += '<div class="psrow"><span>My loan to the cafe, still owed to me</span><b class="'+(m.outstanding>0?"warnamt":"ok")+'">'+rupee(m.outstanding)+'</b></div>';
+  if(m.withdrawn) h += '<div class="psrow"><span>Withdrawn so far</span><b>'+rupee(m.withdrawn)+'</b></div>';
+  if(owed) h += '<div class="psrow"><span>Cafe owes me for bills I paid</span><b class="bad">'+rupee(owed)+'</b></div>';
+  h += '<div class="daygroup" style="margin:10px 0 2px;">🤝 With other partners</div>';
+  h += bal.length ? bal.map(function(b){ var mine = b.from===me, other = mine ? b.to : b.from;
+      return '<div class="psrow"><span>'+(mine ? 'I owe <b>'+esc(other)+'</b>' : '<b>'+esc(other)+'</b> owes me')+'</span><span style="display:flex;gap:8px;align-items:center;"><b class="'+(mine?"bad":"ok")+'">'+rupee(b.amount)+'</b>'+
+        (mine && canWriteKey(PDUES_KEY) ? '<button class="btn-additem" data-mppay="'+esc(other)+'" data-amt="'+b.amount+'" style="width:auto;padding:6px 10px;">Pay back</button>' : '')+'</span></div>'; }).join("")
+    : '<div class="backupnote" style="margin:0;">✅ I don’t owe any partner, and no partner owes me.</div>';
+  if(ev.length) h += '<details style="margin-top:6px;"><summary class="muted" style="cursor:pointer;">Recent ('+ev.length+')</summary>'+ev.map(function(e){
+      return '<div class="psrow"><span>'+e.text+'<br><small class="muted">'+esc(fmtD(e.date))+'</small></span><b class="'+(e.from===me?"bad":"ok")+'">'+(e.from===me?"":"+")+rupee(e.amount)+'</b></div>'; }).join("")+'</details>';
+  h += '<button class="btn-save" id="mp_pdf" style="width:100%;margin-top:12px;">📄 My statement PDF</button>';
+  h += '<button class="stkback" id="mp_notme" style="margin-top:6px;font-size:12.5px;">Not '+esc(me)+'? Change</button></div>';
+  return h;
+}
+function wireMyPartnerCard(el){
+  Array.prototype.forEach.call(el.querySelectorAll("[data-mpme]"), function(b){ b.addEventListener("click", function(){ p2Mem("my_partner_v1", b.getAttribute("data-mpme")); renderPartnersView(); }); });
+  var nm = el.querySelector("#mp_notme"); if(nm) nm.addEventListener("click", function(){ p2Mem("my_partner_v1", "__pick"); renderPartnersView(); });
+  var pdf = el.querySelector("#mp_pdf"); if(pdf) pdf.addEventListener("click", function(){ exportPartnerStatement(myPartnerName(), pdf); });
+  Array.prototype.forEach.call(el.querySelectorAll("[data-mppay]"), function(b){ b.addEventListener("click", function(){
+    openPartnerDueForm(null, { kind:"paid", from:myPartnerName(), to:b.getAttribute("data-mppay"), amount:+b.getAttribute("data-amt") }); }); });
 }
 
 function openPartnerForm(){
@@ -24502,6 +24548,7 @@ function openMoreSheet(){
   var bb = document.getElementById("backupBtn");
   if(bb && bb.style.display!=="none") rows.push(row("backup", "cloud", "Backup & restore"));
   if(cloud.who && isOwner()) rows.push(row("logins", "key", "Logins & roles"));
+  if(myAccess()==="partner" && PARTNERS.length) rows.push(row("mymoney", "user", "My partner money", (function(){ var me = myPartnerName(); if(!me) return ""; var o = partnerBalances().filter(function(b){ return b.from===me; }).reduce(function(a,b){ return a+b.amount; },0); return o ? "I owe "+rupee(o) : ""; })()));
   if(hasApprovedPhones()) rows.push(row("security", "lock", isOwner() ? "Owner security · approved phones" : "My approved phones", cloud.who && cloud.who.pendingPhones ? cloud.who.pendingPhones+" waiting" : ""));
   if(canSwitchStores()) rows.push(row("activity", "clock", "Activity"));
   rows.push(canSwitchStores() ? row("outlets", "store", "Outlets", OUTLET.name) : row("account", "user", "My account"));
@@ -24516,7 +24563,7 @@ function openMoreSheet(){
   document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morev]"), function(b){ b.addEventListener("click", function(){ closeForm(); showView(b.getAttribute("data-morev")); window.scrollTo(0, 0); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morer]"), function(b){ b.addEventListener("click", function(){ closeForm(); goRec(b.getAttribute("data-morer")); }); });
-  var acts = { security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
+  var acts = { mymoney:function(){ closeForm(); goRec("partners"); setTimeout(function(){ var c = document.getElementById("mp_card"); if(c) try{ c.scrollIntoView({ block:"start" }); }catch(e){} }, 60); }, security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-more]"), function(b){ b.addEventListener("click", function(){ var f = acts[b.getAttribute("data-more")]; if(f) f(); }); });
   document.getElementById("more_signout").addEventListener("click", function(){ closeForm(); signOut(); });
   document.getElementById("more_close").addEventListener("click", closeForm);
