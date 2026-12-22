@@ -761,6 +761,13 @@ Partners can owe each other, outside the cafe's books:
   with **History** (tap an entry to change or delete it). Each partner's card shows what they owe / are owed.
 - None of it touches cafe cash, bank, profit or capital totals. Kept in `partnerdues_v1` (owner / partner logins only,
   like the rest of partner money). A partner with entries here can't be removed.
+- **Statement PDF** (all partners, or one partner's): a **Between partners** table with who owes whom now, and in each
+  partner's section their entries (paid on their behalf, owes, paid back) with **"<name> owes"** and **"Owed to
+  <name>"** columns and where it stands now. Capital paid on someone's behalf says "paid by … on …'s behalf".
+- **On a partner's own phone** (partner login): **👤 My partner money** at the top of Records → Partners, and in
+  **More**. It shows the partner's capital and share, loan still owed to them, withdrawals, bills the cafe owes them,
+  and **I owe … / … owes me** with a **Pay back** button, recent entries, and **📄 My statement PDF**. The login is
+  matched to the partner by name; if not, the phone asks once ("Which partner are you?", changeable via "Not …?").
 
 ### 🍽️ Items sold (owner / partner / manager)
 - Dashboard → **Items sold** card: the top dishes for the dashboard's period; **All menu items ›** opens the report.

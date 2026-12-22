@@ -66,7 +66,8 @@ const SEED = `(function(){ var t = fmtDate(new Date()); sales = []; purchases = 
   assert(await p.$('#todayBox #hero_go') && /Welcome/.test(await p.textContent('#todayBox')), 'no sales yet: welcome card with a next step');
   // Calendar: real buttons with names; month arrows named
   await E(p, `${SEED} showView('calendar'); renderAll();`); await p.waitForTimeout(200);
-  const cell = await p.$eval('#calGrid .daycell[data-date]', e => e.tagName+' '+e.getAttribute('aria-label'));
+  // (any day with entries: the first of the month may have none, depending on today's date)
+  const cell = await p.$$eval('#calGrid .daycell[data-date]', es => { const c = es.find(e => /: /.test(e.getAttribute('aria-label')||'')) || es[0]; return c.tagName+' '+c.getAttribute('aria-label'); });
   assert(/^BUTTON .+: /.test(cell), 'day cells are buttons with a spoken summary: '+cell);
   assert(await p.getAttribute('#calPrev', 'aria-label')==='Previous month' && (await p.$$('#calLegend span')).length > 0, 'month arrows named; legend shown');
   // Day stepper (Attendance): named arrows, 44px
