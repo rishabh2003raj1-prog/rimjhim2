@@ -2389,7 +2389,7 @@ var SYNC_KEYS = [SALES_KEY, PURCH_KEY, NOTES_KEY, INVEST_KEY, EXPENSE_KEY, PARTN
   PAYROLL_KEY, CASHMOVE_KEY, LOANS_KEY, RETAIL_KEY, RSALE_KEY, WASTE_KEY, PREP_KEY, AUDIT_KEY, CUST_KEY, CUSTPAY_KEY, OFFERS_KEY, CREDPAY_KEY, ASSETS_KEY,
   VENDORS_KEY, MENU_KEY, ING_KEY, DISH_KEY, SETTINGS_KEY, STAFF_KEY, ROSTER_KEY, ATTEND_KEY, TASKS_KEY, CONDUCT_KEY, CHECKS_KEY, POS_KEY, LIVE_KEY, PARK_KEY, STORE_ITEMS_KEY, STORE_SALES_KEY, STORE_BUYS_KEY,
   "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1", "changebook_v1", "partnerdues_v1"];
-var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[INVEST_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
+var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[INVEST_KEY] = "photo"; PHOTO_FIELDS[EXPENSE_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
 // Every place in a list that can hold a photo: the item's own field, and for menu
 // items each SOP step's photo too.
 function photoSlots(key, list){
@@ -2401,7 +2401,7 @@ function photoSlots(key, list){
     if(key===MENU_KEY && Array.isArray(x.sop)) x.sop.forEach(function(st){ if(st) out.push([st, "photo"]); });
     if(key===STAFF_KEY){ out.push([x, "idPhoto2"]); out.push([x, "facePhoto"]); }
     if(key===PARK_KEY && Array.isArray(x.pics)) x.pics.forEach(function(pc){ if(pc) out.push([pc, "src"]); });
-    if(key===INVEST_KEY && Array.isArray(x.bills)) x.bills.forEach(function(bl){ if(bl) out.push([bl, "src"]); });
+    if((key===INVEST_KEY || key===EXPENSE_KEY) && Array.isArray(x.bills)) x.bills.forEach(function(bl){ if(bl) out.push([bl, "src"]); });
   });
   return out;
 }
@@ -5718,7 +5718,7 @@ function entryRow(item, type){
     var fmk = expenseMonth(item), fmTag = (item.date && fmk!==item.date.slice(0,7)) ? ' · <span class="pill">for '+esc(monthLabel(fmk))+' · paid '+esc(fmtD(item.date))+'</span>' : '';
     var pst = isStaffPayCat(item.category) && !item.redacted ? staffPayStaff(item) : null;
     var mgTag = item.mgrPaid ? (item.okBy ? ' <span class="pill ok">confirmed</span>' : ' <span class="pill bad">'+(isOwner() ? 'recorded by '+esc(item.byName||item.by||"manager")+' · tap to confirm' : 'waiting for owner OK')+'</span>') : '';
-    return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+(pst ? ' · '+esc(pst.name) : '')+mgTag+(expNeed(item)==="optional" ? needBadge("optional") : '')+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+
+    return '<div class="entry" data-type="expense" data-id="'+item.id+'"><div><div class="who">'+esc(item.category)+(pst ? ' · '+esc(pst.name) : '')+mgTag+(expNeed(item)==="optional" ? needBadge("optional") : '')+'</div><div class="meta">'+esc(item.description||"")+' · '+esc(item.mode)+fmTag+(Array.isArray(item.bills) && item.bills.length ? ' · 🧾 '+item.bills.length+' bill'+(item.bills.length!==1?'s':'') : '')+
       (item.takenBy && item.paidBy==="Cafe cash" ? ' · cash taken from counter by '+esc(item.takenBy) : item.takenBy && item.paidBy==="Cafe UPI/bank" ? ' · sent by '+esc(item.takenBy)+' (UPI / bank)' : '')+
       (pst ? '<br><b>Paid to:</b> '+esc(pst.name)+' · <b>Paid by:</b> '+esc(payPersonOf(item) || "not noted") : '')+
       (pp ? ' · paid by '+esc(payerPartner(item.paidBy))+' (own) '+(item.settled?'<span class="pill ok">'+({bank:"repaid by UPI/bank",cash:"repaid in cash",held:"repaid from handover cash",invest:"counted as their loan"}[item.settleMode]||"settled")+'</span>':'<span class="pill bad">owed</span>') : '')+
@@ -22198,7 +22198,22 @@ function openPaySheet(s, pay, mKey, cb, fromFixed){
 // ---------- FORM SHEET ----------
 var TYPE_LABEL = {sale:"sale", purchase:"purchase", investment:"partner investment", expense:"expense"};
 
-var formInvBills = [];   // the investment form's bill photos (open form → submit)
+var formInvBills = [];   // the open investment / expense form's bill photos (open form → submit)
+function formBillsHtml(item){
+  formInvBills = item && Array.isArray(item.bills) ? item.bills.map(function(b){ return { src:b.src, at:b.at }; }) : [];
+  return '<div class="field"><label>Bills / receipts · बिल की फ़ोटो</label><div id="f_invbills" class="invbills"></div>'+
+    '<button type="button" class="btn-additem" id="f_invbill" style="margin-top:6px;">'+ico("camera")+'Add bill photo</button></div>';
+}
+function wireFormBills(){
+  if(!document.getElementById("f_invbill")) return;
+    var drawBills = function(){ var box = document.getElementById("f_invbills"); if(!box) return;
+      box.innerHTML = formInvBills.map(function(b, i){ return '<span class="invbill"><img src="'+esc(b.src)+'" alt="Bill '+(i+1)+'" data-ibv="'+i+'"><button type="button" data-ibx="'+i+'" aria-label="Remove bill">×</button></span>'; }).join("");
+      Array.prototype.forEach.call(box.querySelectorAll("[data-ibv]"), function(im){ im.addEventListener("click", function(){ viewPhoto(formInvBills[+im.getAttribute("data-ibv")].src, "Bill "+(+im.getAttribute("data-ibv")+1)); }); });
+      Array.prototype.forEach.call(box.querySelectorAll("[data-ibx]"), function(x){ x.addEventListener("click", function(){ formInvBills.splice(+x.getAttribute("data-ibx"), 1); drawBills(); }); });
+      document.getElementById("f_invbill").innerHTML = ico("camera")+(formInvBills.length ? "Add another bill" : "Add bill photo"); };
+    document.getElementById("f_invbill").addEventListener("click", function(){ pickPhoto(function(data){ formInvBills.push({ src:data, at:Date.now() }); drawBills(); }); });
+    drawBills();
+}
 function openForm(type, item, defaultDate, prefill){
   if(type==="purchase"){ return openBillForm(item ? (item.billId || item.id) : null, defaultDate); }
   var isEdit = !!item;
@@ -22240,9 +22255,7 @@ function openForm(type, item, defaultDate, prefill){
     html += '<div class="field"><label id="f_vialbl">Where the money went</label><select id="f_via"></select></div>';
     html += '<div class="field"><label>Notes</label><input type="text" id="f_notes" placeholder="Optional" value="'+esc(item?item.notes:"")+'"></div>';
     // Bills / receipts for what the money paid for (shop purchase, renovation, equipment…): several photos.
-    formInvBills = item && Array.isArray(item.bills) ? item.bills.map(function(b){ return { src:b.src, at:b.at }; }) : [];
-    html += '<div class="field"><label>Bills / receipts · बिल की फ़ोटो</label><div id="f_invbills" class="invbills"></div>'+
-      '<button type="button" class="btn-additem" id="f_invbill" style="margin-top:6px;">'+ico("camera")+'Add bill photo</button></div>';
+    html += formBillsHtml(item);
     html += dateHtml;
   } else {
     var pf = prefill || {};
@@ -22273,6 +22286,7 @@ function openForm(type, item, defaultDate, prefill){
     html += takenFieldHtml("f_takenby", curPaid, item ? (item.takenBy || "") : (myName() || "Owner"));
     html += '<div class="backupnote" id="f_paidnote" style="margin-top:-4px;display:'+(payerIsPersonal(curPaid)?"block":"none")+';">Paid from a partner’s own pocket - the cafe owes this back. It shows under <b>Money owed to partners</b> until settled, and it does not come out of the cash counter.</div>';
     html += '<div class="field"><label>Description</label><input type="text" id="f_desc" placeholder="e.g. Rent - September 2026" value="'+esc(item?item.description:(pf.description||""))+'"></div>';
+    html += formBillsHtml(item);
     html += dateHtml;
   }
 
@@ -22311,6 +22325,7 @@ function openForm(type, item, defaultDate, prefill){
     if(okb) okb.addEventListener("click", function(){ confirmMgrPay(item.id); closeForm(); });
   }
 
+  wireFormBills();
   if(type==="investment"){
     var fit = document.getElementById("f_invtype"), fpu = document.getElementById("f_purpose"), fvia = document.getElementById("f_via"), fmi = document.getElementById("f_mode");
     var curVia = item ? invDest(item) : (pfi.via || "");
@@ -22351,13 +22366,7 @@ function openForm(type, item, defaultDate, prefill){
     ffu.addEventListener("change", function(){ syncFund(false); });
     document.getElementById("f_amount").addEventListener("input", function(){ syncFund(false); });
     syncFund(true);
-    var drawBills = function(){ var box = document.getElementById("f_invbills"); if(!box) return;
-      box.innerHTML = formInvBills.map(function(b, i){ return '<span class="invbill"><img src="'+esc(b.src)+'" alt="Bill '+(i+1)+'" data-ibv="'+i+'"><button type="button" data-ibx="'+i+'" aria-label="Remove bill">×</button></span>'; }).join("");
-      Array.prototype.forEach.call(box.querySelectorAll("[data-ibv]"), function(im){ im.addEventListener("click", function(){ viewPhoto(formInvBills[+im.getAttribute("data-ibv")].src, "Bill "+(+im.getAttribute("data-ibv")+1)); }); });
-      Array.prototype.forEach.call(box.querySelectorAll("[data-ibx]"), function(x){ x.addEventListener("click", function(){ formInvBills.splice(+x.getAttribute("data-ibx"), 1); drawBills(); }); });
-      document.getElementById("f_invbill").innerHTML = ico("camera")+(formInvBills.length ? "Add another bill" : "Add bill photo"); };
-    document.getElementById("f_invbill").addEventListener("click", function(){ pickPhoto(function(data){ formInvBills.push({ src:data, at:Date.now() }); drawBills(); }); });
-    drawBills();
+
     syncInv(true);
   }
   var fms = document.getElementById("f_formonth");
@@ -22488,12 +22497,14 @@ function submitForm(type, item){
                 takenBy: taken4};
     var nd4 = document.getElementById("f_need"); if(nd4 && nd4.value) rec4.need = nd4.value;
     if(staffId4) rec4.staffId = staffId4;
+    if(formInvBills.length) rec4.bills = formInvBills.slice();
     if(!item && cloud.who && cloud.who.role==="store"){ rec4.byName = myName(); if(staffId4) rec4.mgrPaid = true; }
     if(item){
       var keep = Object.assign({}, item, rec4);
       if(nd4 && !nd4.value) delete keep.need;
       // Not a staff category any more: no longer anyone's pay.
       if(!staffId4) delete keep.staffId;
+      if(!rec4.bills) delete keep.bills;
       var idx4 = expenses.findIndex(function(x){return x.id===item.id;}); expenses[idx4]=keep;
     }
     else {

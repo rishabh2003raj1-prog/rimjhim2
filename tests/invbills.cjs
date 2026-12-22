@@ -42,5 +42,23 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await p.waitForFunction(() => window.__ev('!!window.__pdf'), null, { timeout:30000 });
   const txt = ((await E(p, 'window.__pdf')).match(/\((?:[^()\\]|\\.)*\)\s*Tj/g)||[]).map(x => x.replace(/\)\s*Tj$/,'').slice(1).replace(/\\([()\\])/g,'$1')).join(' ');
   assert(/1 bill photo in\s+the app/.test(txt), 'statement PDF notes the bill photo');
+  // Expenses: same bill photos
+  const T = await E(p, 'fmtDate(new Date())');
+  await E(p, `expenses=[]; saveExpense(); showView('records'); switchRecordsSub('expenses'); renderAll(); openForm('expense', null, '${T}');`); await p.waitForTimeout(150);
+  assert(await p.isVisible('#f_invbill'), 'expense form has "Add bill photo"');
+  await p.click('#f_invbill'); await p.click('#f_invbill'); await p.waitForTimeout(80);
+  await p.fill('#f_amount', '1200'); await p.selectOption('#f_expcat', 'Maintenance').catch(()=>{}); await p.fill('#f_desc', 'Plumber'); await p.click('#f_save'); await p.waitForTimeout(250);
+  await p.click('#dlgBtns button').catch(()=>{});
+  assert(await E(p, `expenses.length===1 && expenses[0].bills.length===2`), 'expense saved with 2 bills');
+  await E(p, 'renderAll()');
+  const xr = (await p.locator('.entry[data-type="expense"]:visible').first().textContent()).replace(/\s+/g,' ');
+  assert(/🧾 2 bills/.test(xr), 'expense row shows 🧾 2 bills: '+xr);
+  await p.waitForFunction(() => window.__ev(`expenses[0].bills.every(function(b){ return /^\\/api\\/photos\\//.test(b.src); })`), null, { timeout:30000 }).catch(()=>{});
+  assert(await E(p, `expenses[0].bills.every(function(b){ return /^\\/api\\/photos\\//.test(b.src); })`), 'expense bill photos uploaded');
+  await p.locator('.entry[data-type="expense"]:visible').first().click(); await p.waitForTimeout(150);
+  assert((await p.$$('#f_invbills .invbill')).length === 2, 'editing the expense shows its bills');
+  await p.click('[data-ibx="0"]'); await p.click('#f_save'); await p.waitForTimeout(200); await p.click('#dlgBtns button').catch(()=>{});
+  assert(await E(p, `expenses[0].bills.length===1`), 'one bill removed on edit');
+  await E(p, `openForm('sale', null, '${T}')`); assert(!(await p.$('#f_invbill')), 'sale form has no bill section'); await E(p, 'closeForm()');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

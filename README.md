@@ -749,11 +749,13 @@ to collect it at the counter" (✔ Collected) instead of serving at the table.
   first — "2 masala chai", "do idli", "दो चाय" — and it is added straight to the bill when one dish clearly matches
   (if two match, e.g. "3 chai" with Masala and Ginger Chai, it only shows them to pick).
 
-### 🧾 Bills on partner money (Records → Partners → + Add money)
+### 🧾 Bills on partner money and expenses (+ Add money · + Expense)
 Every partner money entry (capital, loan, repayment, withdrawal) can carry **bill / receipt photos** — camera or
 gallery, as many as needed (shop purchase papers, renovation bills, equipment invoices). Tap a thumbnail to view it, ×
 to remove it. Photos upload to the cafe server like other photos (the entry keeps links). The entry in Records →
 Investments shows "🧾 2 bills", and the partner statement PDF notes "2 bill photos in the app".
+**Expenses** have the same **Bills / receipts** section (rent receipt, electricity bill, plumber's bill…); the expense
+row shows "🧾 1 bill", and editing an expense shows its bills to view, add or remove.
 
 ### 🤝 Between partners (Records → Partners)
 Partners can owe each other, outside the cafe's books:
