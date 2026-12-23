@@ -194,14 +194,19 @@ The same switch is on the Dashboard: the date buttons (☀️ Today, 🌙 Yester
 
 ### How the cafe got by (monthly funding)
 Reports → **Profit & loss + how the cafe got by (PDF)**, or tick *How the cafe got by, month by month* in the report list.
-The report starts with a **simple Profit & loss**: Sales − Purchases − Expenses (− salaries earned, not paid yet)
-= **PROFIT** or **LOSS** for the period, in one highlighted line. Partner capital and loans are never in it (the report
-says so). Then **Loans**: for each lender (partners, bank, relatives…) what the cafe owed on the first day, took, repaid,
-and owes on the last day — and loans the cafe gave, the same way. Then **How the loss was covered** (or **Where the
-profit went**): the loss, then one line per loan / partner money / udhaar / unpaid bills, ending "Cafe cash & bank went
-UP / DOWN by". The **Partner investment report** shows capital put in (all time, with shares), a **Working capital loans
-from partners** table for the period (owed at start → lent → repaid → owed at end), and no longer prints the all-time
-cafe profit next to partner money (it read as if investments were profit). The detailed section
+The report starts with a **Loss statement** or a **Profit statement**, whichever the period was:
+- **Loss**: 1. Total purchases, 2. Total expenses (salary, rent, bills), Total spent, 3. Total sales, **= LOSS** (red).
+  Then **How the loss was settled**: Loss to cover, then one line per source — "Loan from Dashrath Bhaiya + ₹12,123
+  (took ₹13,623, repaid ₹1,500)", partner own-pocket bills still owed, capital, udhaar, unpaid vendor bills… — ending
+  **= Balance left in cafe cash & bank** (or "Still short").
+- **Profit**: 1. Total sales, 2. − Purchases, 3. − Expenses, **= PROFIT** (green). Then **From the profit**: loans
+  repaid, money taken out by partners…, ending **= Final balance added to cafe cash & bank**.
+- **Every entry** behind it, in the same order (loss: purchases, expenses, sales; profit: sales, purchases, expenses),
+  each group with its total; sales are one line per day.
+- **Loans: owed at the start and end**: per lender, owed on the first day, taken, repaid, owed on the last day.
+Partner capital and loans are never in the profit. The **Partner investment report** shows capital put in (all time,
+with shares) and a **Working capital loans from partners** table for the period, and no longer prints the all-time cafe
+profit next to partner money. The detailed section
 explains every month in words, lists each loan (by lender), partner capital, own-pocket bills, repayments, withdrawals,
 customer udhaar and unpaid vendor bills, notes capital paid straight to a seller, and ends with the loans still open.
 

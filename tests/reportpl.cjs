@@ -26,27 +26,38 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const R = { from:'2026-07-15', to:'2026-07-31', label:'Custom' };
   await E(p, `showReportOnScreen(${JSON.stringify(R)}, ['summary','invest'])`); await p.waitForTimeout(200);
   const t = (await p.innerText('.rpscreen')).replace(/[ \t]+/g,' ');
-  assert(/Profit & loss/.test(t) && !/Gross profit/.test(t) && !/How the cafe met its needs/.test(t), 'simple Profit & loss heading; no gross profit or old needs table');
-  assert(/Sales \(money from customers\)\s*₹10,000/.test(t) && /- Purchases[^\n]*\s*₹12,000/.test(t) && /- Expenses \(salary, rent, bills\)\s*₹500/.test(t) && /= LOSS for this period\s*-₹2,500/.test(t), 'sales − purchases − expenses = LOSS −2,500');
-  assert(/not income — they are not in this profit/.test(t), 'says capital and loans are not in the profit');
-  // Loans table: owed at start (Ravi's 5 Jul loan before the period), taken, repaid, owed at end
-  assert(/Cafe owes to/.test(t) && /Ravi \(partner\)\s*₹1,000\s*₹3,000\s*₹2,500\s*₹1,500/.test(t), 'Ravi: owed 1,000 at start, 3,000 taken, 2,500 repaid, 1,500 at end');
-  assert(/Mohan \(partner\)\s*₹0\s*₹8,000\s*₹0\s*₹8,000/.test(t) && /Total\s*₹1,000\s*₹11,000\s*₹2,500\s*₹9,500/.test(t), 'Mohan 8,000; totals row');
-  assert(/How the loss was covered/.test(t) && /Loss from running the cafe\s*-₹2,500/.test(t) && /Cafe cash & bank went (UP|DOWN) by/.test(t), 'how the loss was covered, ending with the cash & bank change');
-  // Partner section: capital not profit, no all-time profit figure, partner loans for the period
-  assert(!/profit so far \(all time\)/i.test(t) && !/₹1,9\d,\d{3}/.test(t), 'no "Cafe profit so far (all time)" next to partner money');
-  assert(/Capital put in/.test(t) && /Sita\s*₹1,00,000\s*100%/.test(t), 'capital table: Sita 1,00,000, 100%');
-  assert(/Working capital loans from partners/.test(t) && /Cafe owes on 31 Jul 2026/.test(t), 'partner loans table with owed at start / end');
-  assert(/never counted as profit/.test(t), 'states partner money is never profit');
-  // Profit month reads "PROFIT" and "Where the profit went"
-  await E(p, `showReportOnScreen({from:'2026-09-01',to:'2026-09-30',label:'Sep'}, ['summary'])`); await p.waitForTimeout(150);
+  // LOSS: purchases, expenses, (total spent), sales, = loss — in that order
+  const iP = t.indexOf('1. Total purchases'), iE = t.indexOf('2. Total expenses'), iS = t.indexOf('3. Total sales'), iL = t.indexOf('= LOSS');
+  assert(/Loss statement/.test(t) && iP>0 && iP<iE && iE<iS && iS<iL, 'loss: purchases, then expenses, then sales, then the loss');
+  assert(/1\. Total purchases\s*₹12,000/.test(t) && /2\. Total expenses[^\n]*\s*₹500/.test(t) && /Total spent\s*₹12,500/.test(t) && /3\. Total sales\s*₹10,000/.test(t) && /= LOSS \(spent more than sales\)\s*₹2,500/.test(t), 'amounts: 12,000 + 500 = 12,500 spent; sales 10,000; LOSS 2,500');
+  assert(/How the loss was settled/.test(t) && /Loss to cover\s*- ₹2,500/.test(t), 'how the loss was settled starts from the loss');
+  assert(/Loan from Ravi\s*\+ ₹500/.test(t) && /took ₹3,000, repaid ₹2,500/.test(t), 'Ravi: one line, net +500 (took 3,000, repaid 2,500)');
+  assert(/Loan from Mohan\s*\+ ₹8,000/.test(t), 'loan from Mohan + 8,000');
+  assert(/= Balance left in cafe cash & bank\s*₹6,000/.test(t), 'balance left: −2,500 + 500 + 8,000 = 6,000');
+  // Every entry, in the same order (purchases, expenses, sales) with totals
+  const eP = t.indexOf('Shop - Milk'), eE = t.indexOf('Electricity - July 2026'), eS = t.indexOf('Walk-in - Counter');
+  assert(/Every entry/.test(t) && eP>0 && eP<eE && eE<eS && /Total purchases\s*₹12,000/.test(t) && /Total sales\s*₹10,000/.test(t), 'every entry listed: purchases, expenses, sales, each with a total');
+  assert(/Loans: owed at the start and end/.test(t) && /Ravi \(partner\)\s*₹1,000\s*₹3,000\s*₹2,500\s*₹1,500/.test(t), 'loans owed at start / end: Ravi 1,000 → 1,500');
+  assert(!/Gross profit/.test(t) && !/How the cafe met its needs/.test(t), 'no gross profit / old needs table');
+  // Partner section: no all-time profit, partner loans for the period
+  assert(!/profit so far \(all time\)/i.test(t), 'no "Cafe profit so far (all time)" next to partner money');
+  assert(/Capital put in/.test(t) && /Sita\s*₹1,00,000\s*100%/.test(t) && /Working capital loans from partners/.test(t) && /never counted as profit/.test(t), 'partner section: capital, partner loans, never profit');
+  // PROFIT: sales, purchases, expenses, = profit, then from the profit (loan repaid), final balance
+  await E(p, `investments.push({id:'i9',date:'2026-09-20',partner:'Mohan',invType:'Loan repayment',purpose:'Working capital',amount:5000,mode:'UPI',via:'bank',notes:''});
+    purchases.push({id:'p9',date:'2026-09-12',vendor:'Shop',item:'Paneer',category:'Dairy',qty:1,unit:'pcs',rate:50000,gst:0,mode:'UPI',paidBy:'Cafe UPI/bank'});
+    expenses.push({id:'e9',date:'2026-09-30',category:'Rent',description:'Rent - September 2026',amount:20000,mode:'UPI',paidBy:'Cafe UPI/bank',forMonth:'2026-09'}); saveEverything();
+    showReportOnScreen({from:'2026-09-01',to:'2026-09-30',label:'Sep'}, ['summary'])`); await p.waitForTimeout(150);
   const t2 = (await p.innerText('.rpscreen')).replace(/[ \t]+/g,' ');
-  assert(/= PROFIT for this period\s*₹2,00,000/.test(t2) && /Where the profit went/.test(t2), 'a profit month: PROFIT and Where the profit went');
+  const j1 = t2.indexOf('1. Total sales'), j2 = t2.indexOf('2. - Purchases'), j3 = t2.indexOf('3. - Expenses'), j4 = t2.indexOf('= PROFIT');
+  assert(/Profit statement/.test(t2) && j1>0 && j1<j2 && j2<j3 && j3<j4, 'profit: sales, then purchases, then expenses, then the profit');
+  assert(/= PROFIT\s*₹1,30,000/.test(t2) && /From the profit/.test(t2) && /Loan repaid to Mohan\s*- ₹5,000/.test(t2) && /= Final balance added to cafe cash & bank\s*₹1,25,000/.test(t2), 'profit 1,30,000 − loan repaid to Mohan 5,000 = final balance 1,25,000');
+  const k1 = t2.indexOf('Walk-in - Counter'), k2 = t2.indexOf('Shop - Paneer');
+  assert(k1>0 && k1<k2, 'profit: every entry starts with sales');
   // The real PDF builds (with the PDF library), with the new sections
   await E(p, `window.__pdf=null; ensurePdfLib().then(function(){ var o = buildReportPdf(${JSON.stringify(R)}, ['summary','invest']); window.__pdf = (o.doc || o).output(); }).catch(function(e){ window.__pdf = 'ERR '+e; })`);
   await p.waitForFunction(() => window.__ev('!!window.__pdf'), null, { timeout:30000 });
   const raw = await E(p, 'window.__pdf');
   try{ require('fs').writeFileSync((process.env.S||'.')+'/reportpl.pdf', Buffer.from(raw, 'latin1')); }catch(e){}
-  assert(/LOSS for this period/.test(raw) && /Working capital loans from partners/.test(raw), 'PDF built with Profit & loss and partner loans');
+  assert(/Loss statement/.test(raw) && /How the loss was settled/.test(raw) && /Working capital loans from partners/.test(raw), 'PDF built: loss statement, settlement, partner loans');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
