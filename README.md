@@ -198,9 +198,11 @@ The report starts with a **Loss statement** or a **Profit statement**, whichever
 - **Loss**: 1. Total purchases, 2. Total expenses (salary, rent, bills), Total spent, 3. Total sales, **= LOSS** (red).
   Then **How the loss was settled**: Loss to cover, then one line per source — "Loan from Dashrath Bhaiya + ₹12,123
   (took ₹13,623, repaid ₹1,500)", partner own-pocket bills still owed, capital, udhaar, unpaid vendor bills… — ending
-  **= Balance left in cafe cash & bank** (or "Still short").
+  **= Cafe cash & bank went UP by** (or "Still short — went DOWN by"). This is the change over the period, not a
+  balance: **Actual balances** below shows the bank account (same as Records → Bank) and counter cash on the first
+  and last day.
 - **Profit**: 1. Total sales, 2. − Purchases, 3. − Expenses, **= PROFIT** (green). Then **From the profit**: loans
-  repaid, money taken out by partners…, ending **= Final balance added to cafe cash & bank**.
+  repaid, money taken out by partners…, ending **= Final balance: cafe cash & bank went UP by**.
 - **Every entry** behind it, in the same order (loss: purchases, expenses, sales; profit: sales, purchases, expenses),
   each group with its total; sales are one line per day.
 - **Loans: owed at the start and end**: per lender, owed on the first day, taken, repaid, owed on the last day.

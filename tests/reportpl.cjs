@@ -33,7 +33,10 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/How the loss was settled/.test(t) && /Loss to cover\s*- ₹2,500/.test(t), 'how the loss was settled starts from the loss');
   assert(/Loan from Ravi\s*\+ ₹500/.test(t) && /took ₹3,000, repaid ₹2,500/.test(t), 'Ravi: one line, net +500 (took 3,000, repaid 2,500)');
   assert(/Loan from Mohan\s*\+ ₹8,000/.test(t), 'loan from Mohan + 8,000');
-  assert(/= Balance left in cafe cash & bank\s*₹6,000/.test(t), 'balance left: −2,500 + 500 + 8,000 = 6,000');
+  assert(/= Cafe cash & bank went UP by \(in this period\)\s*₹6,000/.test(t), 'balance left: −2,500 + 500 + 8,000 = 6,000');
+  const bb = await E(p, `[rupee(bankBalanceAt('2026-07-15')), rupee(bankBalanceAt('2026-08-01'))]`);
+  const bl = (t.match(/Bank account[^\n]*/)||[''])[0];
+  assert(/Actual balances/.test(t) && bl.indexOf(bb[0])>=0 && bl.indexOf(bb[1])>=0 && /not a balance/.test(t), 'Actual balances: bank on the first and last day, same as the Bank screen ('+bl+')');
   // Every entry, in the same order (purchases, expenses, sales) with totals
   const eP = t.indexOf('Shop - Milk'), eE = t.indexOf('Electricity - July 2026'), eS = t.indexOf('Walk-in - Counter');
   assert(/Every entry/.test(t) && eP>0 && eP<eE && eE<eS && /Total purchases\s*₹12,000/.test(t) && /Total sales\s*₹10,000/.test(t), 'every entry listed: purchases, expenses, sales, each with a total');
@@ -50,7 +53,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   const t2 = (await p.innerText('.rpscreen')).replace(/[ \t]+/g,' ');
   const j1 = t2.indexOf('1. Total sales'), j2 = t2.indexOf('2. - Purchases'), j3 = t2.indexOf('3. - Expenses'), j4 = t2.indexOf('= PROFIT');
   assert(/Profit statement/.test(t2) && j1>0 && j1<j2 && j2<j3 && j3<j4, 'profit: sales, then purchases, then expenses, then the profit');
-  assert(/= PROFIT\s*₹1,30,000/.test(t2) && /From the profit/.test(t2) && /Loan repaid to Mohan\s*- ₹5,000/.test(t2) && /= Final balance added to cafe cash & bank\s*₹1,25,000/.test(t2), 'profit 1,30,000 − loan repaid to Mohan 5,000 = final balance 1,25,000');
+  assert(/= PROFIT\s*₹1,30,000/.test(t2) && /From the profit/.test(t2) && /Loan repaid to Mohan\s*- ₹5,000/.test(t2) && /= Final balance: cafe cash & bank went UP by\s*₹1,25,000/.test(t2), 'profit 1,30,000 − loan repaid to Mohan 5,000 = final balance 1,25,000');
   const k1 = t2.indexOf('Walk-in - Counter'), k2 = t2.indexOf('Shop - Paneer');
   assert(k1>0 && k1<k2, 'profit: every entry starts with sales');
   // The real PDF builds (with the PDF library), with the new sections

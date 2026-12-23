@@ -14241,7 +14241,7 @@ function buildReportPdf(rr, chosen, Ctor){
         var rows2 = [["Loss to cover", "- "+pdfMoney(-net)]];
         ST.lines.forEach(function(l){ var r = [l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]; rows2.push(r);
           if(l.detail){ var d = ["      "+l.detail, ""]; d.sub = true; rows2.push(d); } });
-        rows2.push([ST.change>=0 ? "= Balance left in cafe cash & bank" : "= Still short — cafe cash & bank went down by", pdfMoney(Math.abs(ST.change))]);
+        rows2.push([ST.change>=0 ? "= Cafe cash & bank went UP by (in this period)" : "= Still short — cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
         bigRows(rows2, [rows2.length-1], ST.change>=0 ? GRN : RED, ST.change>=0 ? GBG : RBG);
         note(ST.lines.length ? "Loans must be paid back from future profit. They are not income." : "Nothing was brought in to cover the loss: it came out of the cafe's own cash & bank.");
       } else {
@@ -14253,8 +14253,17 @@ function buildReportPdf(rr, chosen, Ctor){
         var rows4 = [["Profit", "+ "+pdfMoney(net)]];
         ST.lines.forEach(function(l){ rows4.push([l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]);
           if(l.detail){ var d = ["      "+l.detail, ""]; d.sub = true; rows4.push(d); } });
-        rows4.push([ST.change>=0 ? "= Final balance added to cafe cash & bank" : "= Cafe cash & bank went down by", pdfMoney(Math.abs(ST.change))]);
+        rows4.push([ST.change>=0 ? "= Final balance: cafe cash & bank went UP by" : "= Cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
         bigRows(rows4, [rows4.length-1], ST.change>=0 ? GRN : RED, ST.change>=0 ? GBG : RBG);
+      }
+      // The actual balances on the first and last day (bank as in the Bank balance card, counter cash as counted /
+      // expected), so "went up by" is never mistaken for the money in the account.
+      var bS = bankBalanceAt(F), bE = bankBalanceAt(addDays(T, 1)), cS = openingCashFor(F), cE = openingCashFor(addDays(T, 1));
+      if(bS || bE || cS || cE){
+        sub("Actual balances");
+        var balRows = [["Bank account", pdfMoney(bS), pdfMoney(bE), (bE-bS>=0?"+ ":"- ")+pdfMoney(Math.abs(r2(bE-bS)))], ["Counter cash", pdfMoney(cS), pdfMoney(cE), (cE-cS>=0?"+ ":"- ")+pdfMoney(Math.abs(r2(cE-cS)))]];
+        table(["", "Start of "+pdfDate(F), "End of "+pdfDate(T), "Change"], balRows, { cols:{1:{halign:"right"},2:{halign:"right"},3:{halign:"right"}} });
+        note("The bank line is your account balance (as in Records > Bank). The \"went up / down by\" line above is the change in cash and bank together over the period — including cash kept by partners or staff — not a balance.");
       }
       // Every entry behind the numbers: in the order of the statement above.
       var ent = { p:[], e:[], s:[] };
