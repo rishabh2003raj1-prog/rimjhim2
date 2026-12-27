@@ -52,5 +52,24 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await p.waitForFunction(() => /Saved to cloud/.test(document.getElementById('saveStatus').textContent), null, { timeout: 15000 });
   const p2 = await open(b, errs);
   assert(await E(p2, 'bankBalanceNow()') === 19150 && await E(p2, 'pendingReimbursements().length') === 0, 'other phone sees the same');
+  // Count it as their investment (capital), and switch loan ↔ investment from Review settlements
+  await E(p, `expenses.push({id:'c1x',date:'2026-10-26',category:'Repairs',description:'Shop paint',amount:7000,mode:'UPI',paidBy:'Rishabh (personal)'},
+                          {id:'c2x',date:'2026-10-27',category:'Repairs',description:'Wiring',amount:3000,mode:'UPI',paidBy:'Rishabh (personal)'}); saveExpense(); openOwedSheet();`);
+  await p.click('[data-settle="exp:c1x"]'); await p.selectOption('#rp_mode','capital');
+  assert(await p.isVisible('#rp_cap') && /capital in the business/.test(await p.textContent('#rp_hint')), 'investment option: capital category and explanation');
+  const cap0 = await E(p, `partnerMoney('Rishabh').capital`), out0 = await E(p, `partnerMoney('Rishabh').outstanding`);
+  await p.selectOption('#rp_cap','Shop renovation / interiors'); await p.click('#rp_go'); await p.waitForTimeout(200);
+  assert(await E(p, `partnerMoney('Rishabh').capital`) === cap0 + 7000 && await E(p, `partnerMoney('Rishabh').outstanding`) === out0, 'counted as investment: capital +7,000, loan unchanged');
+  assert(await E(p, `investments.some(function(v){ return v.fromOwed==='exp:c1x' && v.invType==='Investment' && v.purpose==='Shop renovation / interiors'; }) && expenses.find(function(x){ return x.id==='c1x'; }).settleMode==='capital'`), 'capital entry linked to the bill; settled as capital');
+  await p.click('[data-settle="exp:c2x"]'); await p.selectOption('#rp_mode','invest'); await p.click('#rp_go'); await p.waitForTimeout(200);
+  assert(await E(p, `partnerMoney('Rishabh').outstanding`) === out0 + 3000, 'the other one as a loan: +3,000 owed');
+  await E(p, `closeForm(); openSettlementReview()`); await p.waitForTimeout(150);
+  assert(/counted as their investment \(capital\)/.test(await p.textContent('#sheet')), 'Review shows "counted as their investment (capital)"');
+  await p.click('[data-owsw="exp:c2x"]'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(200);
+  assert(await E(p, `partnerMoney('Rishabh').outstanding`) === out0 && await E(p, `partnerMoney('Rishabh').capital`) === cap0 + 10000, 'loan switched to investment: loan back down, capital +3,000 more');
+  await p.click('[data-owsw="exp:c1x"]'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(200);
+  assert(await E(p, `partnerMoney('Rishabh').outstanding`) === out0 + 7000 && await E(p, `expenses.find(function(x){ return x.id==='c1x'; }).settleMode`) === 'invest', 'and back: investment switched to a loan');
+  await p.click('[data-unowed="exp:c2x"]'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(200);
+  assert(!(await E(p, `investments.some(function(v){ return v.fromOwed==='exp:c2x'; })`)) && await E(p, `pendingReimbursements().some(function(g){ return g.id==='exp:c2x'; })`), 'undo removes the investment entry and the bill is owed again');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

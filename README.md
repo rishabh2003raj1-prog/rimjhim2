@@ -122,7 +122,7 @@ Partner money is kept apart from the cafe's own sales and profit. Each entry (Re
 
 Each entry also says **where the money went**: *paid directly* to a seller, contractor or vendor (doesn't touch cafe cash or bank; the default for capital), into the cafe bank, into the counter, or kept by a person (handover cash). Withdrawals and loan repayments say where they were paid from. Older entries: "Working capital" became a loan; other capital entries count as paid directly; edit any that went through the cafe's bank or counter.
 
-**Records → Partners** shows, per partner: capital by category and share, the working capital loan (lent, repaid, outstanding) with a **Repay loan** button, and withdrawals. At the top: total capital, loans outstanding, cafe profit so far, and profit still available to repay loans. A bill a partner paid from their own money can be settled as "count it as their loan to the cafe".
+**Records → Partners** shows, per partner: capital by category and share, the working capital loan (lent, repaid, outstanding) with a **Repay loan** button, and withdrawals. At the top: total capital, loans outstanding, cafe profit so far, and profit still available to repay loans. A bill a partner paid from their own money can be settled as "count it as their loan to the cafe" (repaid later from profit) or **"count it as their investment (capital)"** with a capital category (adds to their share; never repaid as a loan).
 
 **Download partner money statement PDF** (top of the Partners tab) gives every partner's capital, share, loan lent / repaid / owed and withdrawals, the cafe's profit position, then for each partner their capital by category, a loan ledger with the amount owed after each entry, and every entry with where the money went. **Statement PDF** on a partner's card does the same for one partner, with signature lines.
 
@@ -142,7 +142,7 @@ The calendar shows a **Loans** card for each day and a brown dot on days with lo
 ## Undoing a settlement
 
 Settled something by mistake (a wrong tap, or worked out wrongly)? **Review settlements** (Expenses → Money owed to partners → Review / undo settled items, Records → Partners, or Staff → Salary → Review settlements) lists every settled partner bill and staff salary month.
-- **Partner bills:** **Undo** puts the item back to owed and reverses its effect (bank, counter or handover cash goes back up; a loan created by "count it as their loan" is removed). **Undo & settle again** opens the repay screen straight away.
+- **Partner bills:** **Undo** puts the item back to owed and reverses its effect (bank, counter or handover cash goes back up; a loan created by "count it as their loan" is removed). **Undo & settle again** opens the repay screen straight away. For bills counted as a loan or an investment, **Change to their investment (capital)** / **Change to their loan to the cafe** switches it in place (the partner's loan and capital update; nothing else changes).
 - **Staff salary:** **Undo settlement** (also on the Salary card) removes the settlement - round off, the unused-leave choice and its goodwill - with an option to also delete the payment recorded at settlement (untick if it really was paid).
 
 ## Monthly cash review

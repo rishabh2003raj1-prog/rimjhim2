@@ -6135,7 +6135,9 @@ function openSettleSheet(ids){
           '<option value="bank">UPI / bank transfer from the cafe account</option>'+
           '<option value="cash">Cash from the counter</option>'+
           holders.map(function(h){ return '<option value="held:'+esc(h)+'">Cash '+esc(h)+' holds from handovers</option>'; }).join("")+
-          '<option value="invest">Not repaid now - count it as their loan to the cafe</option></select></div>';
+          '<option value="invest">Not repaid now - count it as their loan to the cafe</option>'+
+          '<option value="capital">Not repaid - count it as their investment (capital)</option></select></div>';
+  html += '<div class="field" id="rp_capwrap" style="display:none;"><label>Capital category</label><select id="rp_cap">'+CAPITAL_CATS.map(function(c){ return '<option'+(c==="Other capital"?" selected":"")+'>'+esc(c)+'</option>'; }).join("")+'</select></div>';
   html += '<div class="field"><label>Date repaid</label><input type="date" id="rp_date" value="'+fmtDate(new Date())+'"></div>';
   html += '<div class="backupnote" id="rp_hint"></div>';
   html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="st_back">Back</button><button class="btn-save" id="rp_go">Save</button></div>';
@@ -6147,9 +6149,10 @@ function openSettleSheet(ids){
       v==="bank" ? "Comes off the cafe bank balance on that date." :
       v==="cash" ? "Comes out of the counter: that day's expected counter cash goes down by "+rupee(total)+"." :
       v==="invest" ? "Adds "+rupee(total)+" to "+partner+"'s working capital loan to the cafe, to be repaid later from profit (Partners tab)." :
+      v==="capital" ? "Adds "+rupee(total)+" to "+partner+"'s capital in the business (their share goes up). Never repaid as a loan; not cafe income." :
       "Comes out of the handover cash "+v.slice(5)+" is holding (Handover tab).";
   }
-  document.getElementById("rp_mode").addEventListener("change", hint); hint();
+  document.getElementById("rp_mode").addEventListener("change", function(){ document.getElementById("rp_capwrap").style.display = this.value==="capital" ? "" : "none"; hint(); }); hint();
   document.getElementById("st_back").addEventListener("click", openOwedSheet);
   document.getElementById("rp_go").addEventListener("click", function(){
     var v = document.getElementById("rp_mode").value, d = document.getElementById("rp_date").value || fmtDate(new Date());
@@ -6158,11 +6161,15 @@ function openSettleSheet(ids){
         investments.push({ id:uid(), date:g.date, partner:g.partner, invType:"Loan", purpose:"Working capital", via:"direct",
                            amount:g.amount, mode:"Cash", viaBill:true, fromOwed:g.id, notes:"Paid "+g.vendor+" from own pocket" });
         markSettled(g.id, { mode:"invest", date:d }, true);
+      } else if(v==="capital"){
+        investments.push({ id:uid(), date:g.date, partner:g.partner, invType:"Investment", purpose:document.getElementById("rp_cap").value || "Other capital", via:"direct",
+                           amount:g.amount, mode:"Cash", viaBill:true, fromOwed:g.id, notes:"Paid "+g.vendor+" from own pocket" });
+        markSettled(g.id, { mode:"capital", date:d }, true);
       } else {
         markSettled(g.id, { mode: v.indexOf("held:")===0 ? "held" : v, from: v.indexOf("held:")===0 ? v.slice(5) : "", date:d }, true);
       }
     });
-    if(v==="invest") saveInvest();
+    if(v==="invest" || v==="capital") saveInvest();
     saveExpense(); saveBills();
     renderAll(); openOwedSheet();
   });
@@ -6171,7 +6178,7 @@ function openSettleSheet(ids){
 // ---- reviewing / undoing settlements ----
 // A settlement tapped by mistake (or worked out wrongly) can be undone: the item goes
 // back to owed, and anything the settlement created is removed with it.
-var SETTLE_MODE_LABEL = { bank:"repaid by UPI / bank", cash:"repaid in cash from the counter", held:"repaid from handover cash", invest:"counted as their loan to the cafe" };
+var SETTLE_MODE_LABEL = { bank:"repaid by UPI / bank", cash:"repaid in cash from the counter", held:"repaid from handover cash", invest:"counted as their loan to the cafe", capital:"counted as their investment (capital)" };
 function settledOwedItems(){
   var out = [];
   expenses.forEach(function(x){
@@ -6198,7 +6205,7 @@ function owedLoanEntry(item){
 function undoOwedSettlement(id){
   var item = settledOwedItems().find(function(x){ return x.id===id; });
   if(!item) return null;
-  if(item.mode==="invest" || !item.mode){
+  if(item.mode==="invest" || item.mode==="capital" || !item.mode){
     var loan = owedLoanEntry(item);
     if(loan) investments = investments.filter(function(v){ return v.id!==loan.id; });
   }
@@ -6230,7 +6237,8 @@ function openSettlementReview(focus){
     html += '<div class="card" style="margin-bottom:8px;padding:12px 12px;"><div class="billtop"><div><b>'+esc(it.partner)+' · '+rupeeP(it.amount)+'</b>'+
       '<span>'+esc(it.what)+' · paid '+fmtD(it.date)+'</span>'+
       '<span>'+(it.mode ? esc(SETTLE_MODE_LABEL[it.mode]||it.mode)+(it.mode==="held"&&it.from?' ('+esc(it.from)+')':'')+(it.on?' on '+fmtD(it.on):'') : 'settled (method not recorded)')+'</span></div></div>'+
-      '<div class="billbtns" style="margin-top:8px;"><button class="btn-additem" data-unowed="'+esc(it.id)+'">Undo</button><button class="btn-additem" data-reowed="'+esc(it.id)+'">Undo &amp; settle again</button></div></div>';
+      '<div class="billbtns" style="margin-top:8px;"><button class="btn-additem" data-unowed="'+esc(it.id)+'">Undo</button><button class="btn-additem" data-reowed="'+esc(it.id)+'">Undo &amp; settle again</button></div>'+
+      ((it.mode==="invest" || it.mode==="capital" || !it.mode) && owedLoanEntry(it) ? '<button class="btn-additem" data-owsw="'+esc(it.id)+'" style="margin-top:6px;">'+(it.mode==="capital" ? "Change to their loan to the cafe" : "Change to their investment (capital)")+'</button>' : '')+'</div>';
   });
   html += '<div class="daygroup" style="margin-top:16px;">Staff salary - settled months</div>';
   if(!recs.length) html += '<div class="backupnote" style="margin:0 0 12px;">No salary settlements yet.</div>';
@@ -6246,15 +6254,32 @@ function openSettlementReview(focus){
   document.getElementById("sheetBg").classList.add("on");
   sheet.scrollTop = 0;
   document.getElementById("rv_close").addEventListener("click", closeForm);
+  // Loan ↔ investment for bills a partner paid and the cafe did not repay: the entry it made changes type in place.
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-owsw]"), function(b){
+    b.addEventListener("click", function(){
+      var it = items.find(function(x){ return x.id===b.getAttribute("data-owsw"); }); if(!it) return;
+      var e = owedLoanEntry(it); if(!e) return;
+      var toCap = it.mode!=="capital";
+      askConfirm(toCap ? "Count "+rupeeP(it.amount)+" ("+it.what+") as "+it.partner+"’s investment (capital) instead of a loan? It stops being owed back and adds to their share." :
+                         "Count "+rupeeP(it.amount)+" ("+it.what+") as "+it.partner+"’s loan to the cafe instead of capital? The cafe owes it back from profit.", function(){
+        if(toCap){ e.invType = "Investment"; e.purpose = "Other capital"; } else { e.invType = "Loan"; e.purpose = "Working capital"; }
+        var mode = toCap ? "capital" : "invest";
+        if(String(it.id).indexOf("exp:")===0){ var x = expenses.find(function(r){ return "exp:"+r.id===it.id; }); if(x) x.settleMode = mode; }
+        else { var bl = getBill(it.id); if(bl) bl.settleMode = mode; }
+        saveInvest(); saveExpense(); saveBills(); renderAll(); openSettlementReview(focus);
+        rjToast(toCap ? "Now counted as investment" : "Now counted as a loan", { sub: it.partner+" · "+rupeeP(it.amount) });
+      }, { yes: toCap ? "Make it investment" : "Make it a loan" });
+    });
+  });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-unowed],[data-reowed]"), function(b){
     b.addEventListener("click", function(){
       var id = b.getAttribute("data-unowed") || b.getAttribute("data-reowed"), again = b.hasAttribute("data-reowed");
       var it = items.find(function(x){ return x.id===id; });
       if(!it) return;
-      var loan = (it.mode==="invest" || !it.mode) ? owedLoanEntry(it) : null;
+      var loan = (it.mode==="invest" || it.mode==="capital" || !it.mode) ? owedLoanEntry(it) : null;
       var msg = "Undo this settlement?\n\n"+it.partner+" · "+rupeeP(it.amount)+" · "+it.what+"\n\nIt goes back to \"owed\"."+
         (it.mode==="bank" ? " The bank balance goes back up by "+rupeeP(it.amount)+"." : it.mode==="cash" ? " The counter cash for "+fmtD(it.on)+" goes back up." : it.mode==="held" ? " "+it.from+"'s handover cash goes back up." : "")+
-        (loan ? " The loan entry it created ("+rupeeP(loan.amount)+") is removed." : "");
+        (loan ? " The "+(it.mode==="capital" ? "investment" : "loan")+" entry it created ("+rupeeP(loan.amount)+") is removed." : "");
       askConfirm(msg, function(){
         undoOwedSettlement(id);
         renderAll();
