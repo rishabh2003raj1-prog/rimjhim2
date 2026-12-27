@@ -1215,7 +1215,7 @@
   .waiterbar{bottom:calc(var(--nav-h) + var(--bar-h) + 8px);max-width:460px;margin:0 auto;}
   .fab{bottom:calc(var(--nav-h) + var(--wb-h) + var(--kc-h) + 18px);}
   main{padding-bottom:calc(96px + var(--wb-h) + var(--kc-h));}
-  body:has(#fabAdd:not([style*="none"])) main{padding-bottom:calc(152px + var(--wb-h) + var(--kc-h));}
+  body:has(#fabAdd:not([style*="none"]):not([hidden])) main{padding-bottom:calc(152px + var(--wb-h) + var(--kc-h));}
   /* + button and bill buttons in the brand colour with the shared button shadow (VIS-12) */
   .fab{background:var(--brand);box-shadow:var(--e2);}
   .cgo,.ppay button,.clater{box-shadow:var(--shadow-btn);}
@@ -1874,6 +1874,7 @@
         <button data-r="zones">Zones</button>
       </div>
       <button type="button" id="recGridTop" class="recgridtop">▦ All sections</button>
+      <button type="button" id="recAddBtn" class="btn-big green" style="display:none;margin:0 0 10px;"></button>
       <div id="salesList" class="reclist"></div>
       <div id="purchList" class="reclist" style="display:none;"></div>
       <div id="ordersView" class="reclist" style="display:none;"></div>
@@ -1947,7 +1948,7 @@
 
   </main>
 
-  <button class="fab" id="fabAdd" aria-label="Add entry">+</button>
+  <button class="fab" id="fabAdd" aria-label="Add entry" hidden style="display:none">+</button>
 
   <nav class="tabs" aria-label="Main">
     <button data-v="home" style="display:none">
@@ -4285,7 +4286,7 @@ function emptyAction(el){
   if(el.id==="cu_empty"){ var ia = document.getElementById("ing_add2"); if(ia && ia.offsetParent) return { l:(ia.textContent||"").trim(), f:function(){ ia.click(); } }; }   // Log usage, from Stock → Cafe use
   if(el.closest("#of_list")){ var ca = document.getElementById("cust_add"); if(ca && ca.offsetParent) return { l:(ca.textContent||"").trim(), f:function(){ ca.click(); } }; }   // Send an offer, from Records → Customers
   if(/\byet\b/.test(t) && !/hasn.t (come|started) yet/.test(t)){ var b = findAddBtn(el); if(b) return { l:(b.textContent||"").trim(), f:function(){ b.click(); }, b:b }; }
-  if(el.closest("#salesList,#purchList,#expenseList") && /^No /.test(t)){ var fab = document.getElementById("fabAdd"); if(fab && fab.style.display!=="none") return { l:"+ Add an entry", f:openAddChooser }; }
+  if(el.closest("#salesList,#purchList,#expenseList") && /^No /.test(t)) return { l:"+ Add an entry", f:openAddChooser };
   return null;
 }
 // ---- Form errors: an icon, read out by screen readers, and scrolled into view when they appear ----
@@ -5889,7 +5890,16 @@ function markRecJump(){
   Array.prototype.forEach.call(box.children, function(b, i){ b.classList.toggle("on", i===idx); });
 }
 
+// "+ Add …" at the top of Sales / Purchases / Expenses / Invest (replaces the old floating + button).
+var REC_ADD = { sales:["sale","+ Add sale",function(){ return SALES_KEY; }], purchases:["purchase","+ Add purchase",function(){ return PURCH_KEY; }],
+  expenses:["expense","+ Add expense",function(){ return EXPENSE_KEY; }], investments:["investment","+ Add partner money",function(){ return INVEST_KEY; }] };
+function syncRecAdd(){
+  var b = document.getElementById("recAddBtn"); if(!b) return;
+  var a = REC_ADD[recSub], ok = !!a && canEditKey(a[2]());
+  b.style.display = ok ? "" : "none"; if(ok){ b.textContent = a[1]; b.setAttribute("data-t", a[0]); }
+}
 function updateRecordsTotal(){
+  try{ syncRecAdd(); }catch(e){}
   var lbl = document.getElementById("recordsTotalLbl");
   var rl = recRange().label;
   if(recSub==="sales"){ var ls = recSalesIn(); lbl.textContent = rl+" · "+rupee(ls.reduce(function(a,s){return a+saleTotal(s);},0)); }
@@ -23664,7 +23674,7 @@ function showView(name){
   else if(LAZY_VIEWS && staleViews[name]){ delete staleViews[name]; if(!selfDraw) renderView(name); }
   else if(name==="dashboard") renderDashboard();
   Array.prototype.forEach.call(document.querySelectorAll("nav.tabs button"), function(b){ b.classList.toggle("on", b.getAttribute("data-v")===name); });
-  var fab = document.getElementById("fabAdd"); if(fab) fab.style.display = (name==="counter" || name==="kitchen" || name==="home" || (name==="notes" && isStaffUI())) ? "none" : "";
+  var fab = document.getElementById("fabAdd"); if(fab) fab.style.display = "none";   // the floating + is gone: each screen has its own add buttons
   if(name==="home") renderHome();
   if(name==="counter") renderCounter();
   if(name==="kitchen") renderKitchen();
@@ -23707,6 +23717,7 @@ document.addEventListener("DOMContentLoaded", function(){
     b.addEventListener("click", function(){ showView(b.getAttribute("data-v")); });
   });
   document.getElementById("fabAdd").addEventListener("click", openAddChooser);
+  document.getElementById("recAddBtn").addEventListener("click", function(){ var t = this.getAttribute("data-t"); if(t) openForm(t, null, recPeriod==="day" ? selectedDate : fmtDate(new Date())); });
   document.getElementById("langBtn").addEventListener("click", toggleLang);
   try{ startLang(); }catch(e){}
   document.getElementById("sheetBg").addEventListener("click", function(e){ if(e.target!==document.getElementById("sheetBg")) return; if(!e.isTrusted){ if(!ovIsOn("loginBg")) rjBack(); return; } guardedClose(); });
@@ -24603,7 +24614,7 @@ function syncBottomStack(){
 })();
 // ---- Bottom nav (NAV-1): at most 5 tabs per role; the rest open from "More" ----
 // Overflow tabs get the class "inmore" (never an inline style), so navAllowed() and the role lists are unchanged.
-var NAV_BARS = { full:["dashboard","counter","records","staff"], manager:["dashboard","counter","kitchen","staff"],
+var NAV_BARS = { full:["dashboard","counter","calendar","staff","records"], manager:["dashboard","counter","calendar","kitchen","staff"],
   chef:["home","kitchen","notes","staff","records"], billing:["home","counter","kitchen","notes","records"] };
 function currentViewName(){ var a = document.querySelector(".view.active"); return a ? a.id.replace(/^view-/, "") : ""; }
 function navOverflow(){
@@ -24613,8 +24624,8 @@ function navOverflow(){
   var btns = Array.prototype.filter.call(nav.querySelectorAll("button[data-v]"), function(b){ return b.style.display!=="none"; });
   var shown = btns.map(function(b){ return b.getAttribute("data-v"); });
   var staffMore = staffUI && shown.indexOf("records")>=0;   // staff: the Records tab (labelled More) opens the sheet
-  var slots = staffMore ? 5 : 4, keep = [];
-  if(staffMore || shown.length > 5){
+  var slots = 5, keep = [];   // owner / manager: 5 tabs + More (Calendar sits in the bar)
+  if(staffMore || shown.length > 6){
     bar.forEach(function(v){ if(shown.indexOf(v)>=0 && keep.length < slots) keep.push(v); });
     shown.forEach(function(v){ if(keep.length < slots && keep.indexOf(v)<0) keep.push(v); });
     if(staffMore && keep.indexOf("records")<0){ keep.pop(); keep.push("records"); }

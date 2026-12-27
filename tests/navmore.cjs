@@ -17,14 +17,26 @@ const shown = (p) => p.$$eval('nav.tabs button', a => a.filter(x => x.offsetPare
   assert(await O.$eval('#loginErr', e => getComputedStyle(e).display) === 'none', 'login: no empty error box before anyone types');
   await signIn(O, '', '1234');
   const on = await shown(O);
-  assert(on.length <= 5 && on.indexOf('dashboard')>=0 && on.indexOf('counter')>=0 && on.indexOf('navMore')>=0, 'owner bar: at most 5 tabs, with Dashboard, Counter and More: '+on.join());
+  assert(on.length <= 6 && ['dashboard','counter','calendar','staff','records','navMore'].every(v => on.indexOf(v)>=0), 'owner bar: Dashboard, Counter, Calendar, Staff, Records and More: '+on.join());
+  assert(!(await O.isVisible('#fabAdd')), 'no floating + button');
   await O.click('#navMore'); await O.waitForSelector('#sheetBg.on');
   const tiles = await O.$$eval('#sheet [data-morev]', a => a.map(x => x.getAttribute('data-morev')));
-  assert(['kitchen','calendar','notes'].every(v => tiles.indexOf(v)>=0), 'More lists Kitchen, Calendar and Notes: '+tiles.join());
+  assert(['kitchen','notes'].every(v => tiles.indexOf(v)>=0) && tiles.indexOf('calendar')<0, 'More lists Kitchen and Notes, not Calendar (it is in the bar): '+tiles.join());
   assert(await O.isVisible('#sheet [data-more="lang"]') && await O.isVisible('#more_signout'), 'More has Language and a separate Sign out');
-  await O.click('#sheet [data-morev="calendar"]'); await O.waitForTimeout(300);
-  assert(await E(O, `document.getElementById('view-calendar').classList.contains('active') && !document.getElementById('sheetBg').classList.contains('on')`), 'a More tile opens its screen and closes the sheet');
-  assert(await O.$eval('#navMore', e => e.classList.contains('morecur') && e.getAttribute('aria-current')==='page'), 'More is marked as the current tab while Calendar is open');
+  await O.click('#sheet [data-morev="kitchen"]'); await O.waitForTimeout(300);
+  assert(await E(O, `document.getElementById('view-kitchen').classList.contains('active') && !document.getElementById('sheetBg').classList.contains('on')`), 'a More tile opens its screen and closes the sheet');
+  assert(await O.$eval('#navMore', e => e.classList.contains('morecur') && e.getAttribute('aria-current')==='page'), 'More is marked as the current tab while Kitchen is open');
+  await O.click('nav.tabs button[data-v="calendar"]'); await O.waitForTimeout(300);
+  assert(await E(O, `document.getElementById('view-calendar').classList.contains('active')`) && await O.$eval('nav.tabs button[data-v="calendar"]', e => e.getAttribute('aria-current')==='page'), 'Calendar opens from the bar in one tap');
+  // Records: "+ Add …" for the open tab, replacing the floating +
+  await O.click('nav.tabs button[data-v="records"]'); await E(O, `switchRecordsSub('expenses')`); await O.waitForTimeout(200);
+  assert(/\+ Add expense/.test(await O.textContent('#recAddBtn')) && await O.isVisible('#recAddBtn'), 'Records → Expenses has "+ Add expense"');
+  await O.click('#recAddBtn'); await O.waitForTimeout(200);
+  assert(await O.isVisible('#f_expcat'), '"+ Add expense" opens the expense form'); await E(O, 'closeForm()');
+  await E(O, `switchRecordsSub('purchases')`); assert(/\+ Add purchase/.test(await O.textContent('#recAddBtn')), 'Purchases: "+ Add purchase"');
+  await E(O, `switchRecordsSub('sales')`); assert(/\+ Add sale/.test(await O.textContent('#recAddBtn')), 'Sales: "+ Add sale"');
+  await E(O, `switchRecordsSub('investments')`); assert(/\+ Add partner money/.test(await O.textContent('#recAddBtn')), 'Invest: "+ Add partner money"');
+  await E(O, `switchRecordsSub('stock')`); assert(!(await O.isVisible('#recAddBtn')), 'other tabs: no extra add button (they have their own)');
   // An upload the server refuses: sign out must warn, not delete the entry silently.
   const refuse = r => r.request().method()==='PUT' ? r.fulfill({ status:503, body:'{}' }) : r.continue();
   const dataUrl = u => u.pathname.startsWith('/api/data/');

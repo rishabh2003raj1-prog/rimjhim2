@@ -591,6 +591,13 @@ sale), **⚠️ UPI bills not in the statement** (other QR / account, or cash ma
 payments (not received) and the matched list. The time comes from the PhonePe reference (the PDF's time column is
 cut short). Terminal chips let you untick QR codes that belong to another outlet.
 
+### Bottom bar and adding entries
+- **Owner / partner bottom bar**: Dashboard · Counter · **Calendar** · Staff · Records · More (Calendar is one tap,
+  no longer inside More). Manager: Dashboard · Counter · Calendar · Kitchen · Staff · More.
+- **No floating + button.** Each screen has its own add buttons: Dashboard quick buttons (New bill, Purchase,
+  Expense, Report), and in Records a **+ Add sale / + Add purchase / + Add expense / + Add partner money** button at
+  the top of the open tab. Quick tally is in Records → Sales (day view) and on the Menu; PDF reports from the Dashboard.
+
 ### 🛒 Stock, arranged like shopping (Records → Stock)
 Stock is laid out the way things are bought, not by accounting type:
 - **Top**: 🔎 *Find an item* (type or 🎤 speak; sound-alike spellings work: "pyaz" finds Pyaaj), **+ Add stock item**,

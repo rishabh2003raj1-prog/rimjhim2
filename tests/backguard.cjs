@@ -25,7 +25,7 @@ async function tapTab(p, v){
   const len0 = await p.evaluate(() => history.length);
 
   // A typed expense: Back asks first, Keep editing keeps it, Discard closes it
-  await p.click('#fabAdd'); await p.waitForTimeout(250);
+  await E(p, 'openAddChooser()'); await p.waitForTimeout(250);
   await p.click('.chooseopt[data-t="expense"]'); await p.waitForTimeout(250);
   assert(await p.getAttribute('#sheet', 'role') === 'dialog' && await p.getAttribute('#sheet', 'aria-modal') === 'true', 'the sheet is a modal dialog for screen readers');
   await p.fill('#f_amount', '480');
@@ -50,7 +50,7 @@ async function tapTab(p, v){
   assert(!s.sheet && !s.dlg && !s.rj, 'Discard closes the form; on the start screen the extra history entry is gone');
 
   // A clean form closes at once on Back
-  await p.click('#fabAdd'); await p.waitForTimeout(250);
+  await E(p, 'openAddChooser()'); await p.waitForTimeout(250);
   await p.goBack(); await p.waitForTimeout(400);
   s = await st();
   assert(!s.sheet && !s.dlg && s.view === 'view-dashboard', 'Back closes a sheet with nothing typed');
