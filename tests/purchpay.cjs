@@ -20,12 +20,12 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   const sum = (await p.$eval('#dayPanel .purchpay', e => e.innerText)).replace(/\s+/g,' ');
   console.log('   ' + sum);
   assert(/Cash from the counter ?₹290/.test(sum) && /UPI \(cafe account\) ?₹260/.test(sum) && /Udhaar \(vendor credit, not paid yet\) ?₹248/.test(sum), 'cash, UPI and vendor credit');
-  assert(/Rishabh’s own money \(cafe owes Rishabh\) ?₹237/.test(sum) && /Dashrath Bhaiya’s own money \(cafe owes Dashrath Bhaiya\) ?₹60/.test(sum) && /Dashrath Bhaiya’s handover cash ?₹100/.test(sum), 'partner money with names, handover cash');
+  assert(/Rishabh’s own money \(cafe still owes Rishabh\) ?₹237/.test(sum) && /Dashrath Bhaiya’s own money \(cafe still owes Dashrath Bhaiya\) ?₹60/.test(sum) && /Dashrath Bhaiya’s handover cash ?₹100/.test(sum), 'partner money with names, handover cash');
   const rows = (await p.textContent('#dayPanel')).replace(/\s+/g,' ');
-  assert(/burger bun ?Rihan shop · 1 pcs ?Rishabh’s own money \(cafe owes Rishabh\) ?owed/.test(rows), 'each purchase shows how it was paid (+ owed tag)');
+  assert(/burger bun ?Rihan shop · 1 pcs ?Rishabh’s own money \(cafe still owes Rishabh\) ?owed/.test(rows), 'each purchase shows how it was paid (+ owed tag)');
   // after repaying Rishabh, rows show "repaid"
   await E(p, `markSettled('p3', { mode:'bank', date:'${T}' })`); await p.waitForTimeout(300);
-  assert(/burger bun ?Rihan shop · 1 pcs ?Rishabh’s own money \(cafe owes Rishabh\) ?repaid/.test((await p.textContent('#dayPanel')).replace(/\s+/g,' ')), 'repaid tag after settlement');
+  assert(/burger bun ?Rihan shop · 1 pcs ?Rishabh’s own money · repaid to Rishabh by UPI \/ bank ?repaid/.test((await p.textContent('#dayPanel')).replace(/\s+/g,' ')), 'after settlement: says repaid by UPI / bank, with the repaid tag');
   // purchases list: month card + per-day summary
   await E(p, `showView('records'); switchRecordsSub('purchases');`); await p.waitForTimeout(300);
   const lt = (await p.textContent('#purchList')).replace(/\s+/g,' ');
