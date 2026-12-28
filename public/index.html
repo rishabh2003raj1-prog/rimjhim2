@@ -6213,6 +6213,45 @@ function owedLoanEntry(item){
          investments.find(function(v){ return !v.fromOwed && v.viaBill && v.partner===item.partner && Math.abs((+v.amount||0) - item.amount) < 0.01 &&
                                             / from own pocket$/.test(v.notes||"") && v.date===item.date; }) || null;
 }
+// Bills settled "as their loan" / "as their investment" must each have the entry that settling makes. Older
+// settlements (or ones made on another phone) can miss it, so the loan never shows in Loans. Look for the entry at
+// any date first (never make a second one); "missing" ones can be created in one tap.
+function owedEntryAnyDate(it){
+  return owedLoanEntry(it) || investments.find(function(v){ return v.viaBill && v.partner===it.partner && Math.abs((+v.amount||0) - it.amount) < 0.01 &&
+    / from own pocket$/.test(v.notes||"") && !settledOwedItems().some(function(o){ return o.id!==it.id && owedLoanEntry(o)===v; }); }) || null;
+}
+function owedEntryCheck(){
+  var out = { missing:[], moved:[] };
+  settledOwedItems().forEach(function(it){
+    if(it.mode!=="invest" && it.mode!=="capital") return;
+    var e = owedEntryAnyDate(it);
+    if(!e) out.missing.push(it);
+    else if(e.date.slice(0,7)!==it.date.slice(0,7)) out.moved.push({ it:it, e:e });
+  });
+  return out;
+}
+function fixMissingOwedEntries(){
+  var ck = owedEntryCheck(), n = 0;
+  ck.missing.forEach(function(it){
+    var cap = it.mode==="capital";
+    investments.push({ id:uid(), date:it.date, partner:it.partner, invType: cap ? "Investment" : "Loan", purpose: cap ? "Other capital" : "Working capital", via:"direct",
+      amount:it.amount, mode:"Cash", viaBill:true, fromOwed:it.id, notes:"Paid "+it.what+" from own pocket" }); n++; });
+  if(n) saveInvest();
+  return n;
+}
+function owedCheckCard(){
+  var ck = owedEntryCheck(); if(!ck.missing.length && !ck.moved.length) return "";
+  var h = '<div class="card owedcard" style="margin-bottom:12px;"><h3>Bills counted as a partner’s loan</h3>';
+  if(ck.missing.length){
+    var tot = ck.missing.reduce(function(a,it){ return a+it.amount; },0);
+    h += '<div class="backupnote" style="margin-top:0;"><b>'+ck.missing.length+' bill'+(ck.missing.length!==1?'s':'')+' ('+rupeeP(tot)+')</b> marked “counted as their loan / investment” but the loan entry was never made, so they were missing here and in reports:</div>'+
+      ck.missing.map(function(it){ return '<div class="psrow"><span>'+esc(it.partner)+' · '+esc(it.what)+'<br><small class="muted">paid '+esc(fmtD(it.date))+' · '+(it.mode==="capital"?"investment":"loan")+'</small></span><b>'+rupeeP(it.amount)+'</b></div>'; }).join("")+
+      (canEditKey(INVEST_KEY) ? '<button class="btn-big green" id="ow_fix" style="margin-top:10px;">Add the missing '+ck.missing.length+' loan entr'+(ck.missing.length!==1?'ies':'y')+'</button>' : '');
+  }
+  if(ck.moved.length) h += '<div class="backupnote">'+ck.moved.length+' loan'+(ck.moved.length!==1?'s are':' is')+' dated in another month than the bill’s month (a loan is dated the day the partner paid): '+
+    ck.moved.map(function(x){ return esc(x.it.partner)+' '+rupeeP(x.it.amount)+' → '+esc(fmtD(x.e.date)); }).join(", ")+'.</div>';
+  return h+'</div>';
+}
 function undoOwedSettlement(id){
   var item = settledOwedItems().find(function(x){ return x.id===id; });
   if(!item) return null;
@@ -18562,6 +18601,7 @@ function renderLoansView(){
     '<div class="kpi"><div class="lbl">This month</div><div class="val" style="font-size:14px;">+'+rupee(mIn)+'<br>−'+rupee(mOut)+'</div><div class="sub2">in / out</div></div></div>';
   html += '<div class="billbtns" style="margin-bottom:8px;"><button class="btn-additem" data-lnadd="take">+ Loan taken</button><button class="btn-additem" data-lnadd="repay">+ Repay a loan</button></div>';
   html += '<div class="billbtns" style="margin-bottom:12px;"><button class="btn-additem" data-lnadd="give">+ Loan given</button><button class="btn-additem" data-lnadd="collect">+ Repayment received</button></div>';
+  html += owedCheckCard();
   // Who the cafe owes / who owes the cafe
   var owe = parties.filter(function(p){ return p.dir==="owe" && (p.balance || p.last.slice(0,7)===lnMonth); });
   var lent = parties.filter(function(p){ return p.dir==="lent" && (p.balance || p.last.slice(0,7)===lnMonth); });
@@ -18595,6 +18635,7 @@ function renderLoansView(){
   function shift(n){ setAppMonth(fmtDate(new Date(first.getFullYear(), first.getMonth()+n, 1)).slice(0,7)); renderAll(); }
   document.getElementById("lnPrev").addEventListener("click", function(){ shift(-1); });
   document.getElementById("lnNext").addEventListener("click", function(){ shift(1); });
+  var owf = el.querySelector("#ow_fix"); if(owf) owf.addEventListener("click", function(){ var n = fixMissingOwedEntries(); renderAll(); rjToast(n+" loan entr"+(n!==1?"ies":"y")+" added", { sub:"They now show in Loans, Partners and reports" }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-lnadd]"), function(b){ b.addEventListener("click", function(){ openLoanForm(null, { type:b.getAttribute("data-lnadd"), date:billDefaultDate(lnMonth) }); }); });
   Array.prototype.forEach.call(el.querySelectorAll("[data-lnquick]"), function(b){
     b.addEventListener("click", function(){
@@ -22594,7 +22635,11 @@ function openForm(type, item, defaultDate, prefill){
       var at = arrFor(type).findIndex(function(x){ return x.id===item.id; }), gone = arrFor(type)[at];
       if(type==="sale"){ sales = sales.filter(function(x){return x.id!==item.id;}); saveSales(); }
       else if(type==="purchase"){ purchases = purchases.filter(function(x){return x.id!==item.id;}); savePurch(); }
-      else if(type==="investment"){ investments = investments.filter(function(x){return x.id!==item.id;}); saveInvest(); }
+      else if(type==="investment"){ investments = investments.filter(function(x){return x.id!==item.id;}); saveInvest();
+        // A loan / investment made by settling a partner's bill: the bill goes back to "owed", so the two never disagree.
+        if(item.fromOwed){ var oid = item.fromOwed;
+          if(String(oid).indexOf("exp:")===0){ var ox = expenses.find(function(e){ return "exp:"+e.id===oid; }); if(ox){ ox.settled = false; delete ox.settleMode; delete ox.settledOn; delete ox.settleFrom; saveExpense(); } }
+          else { var ob = getBill(oid); if(ob){ ob.settled = false; delete ob.settleMode; delete ob.settledOn; delete ob.settleFrom; saveBills(); } } } }
       else { expenses = expenses.filter(function(x){return x.id!==item.id;}); saveExpense(); }
       closeForm(); renderAll();
       if(gone) rjToast({sale:"Sale deleted", investment:"Entry deleted", expense:"Expense deleted"}[type], { sub:rupee(type==="sale" ? saleTotal(gone) : (+gone.amount||0)),
