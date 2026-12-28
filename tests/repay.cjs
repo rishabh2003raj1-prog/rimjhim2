@@ -91,7 +91,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(/cafe still owes Rishabh/.test(pl.label) && pl.cls==='bad', 'unsettled: "cafe still owes Rishabh" in red');
   await p.click('[data-settle="b7"]'); await p.selectOption('#rp_mode','invest'); await p.click('#rp_go'); await p.waitForTimeout(150);
   pl = await E(p, `purchasePay(purchases.find(function(x){ return x.id==='p7'; }))`);
-  assert(pl.label === 'Rishabh’s own money · now Rishabh’s loan to the cafe' && pl.cls !== 'bad', 'counted as loan: "now Rishabh’s loan to the cafe", not red');
+  assert(pl.label === 'Rishabh’s own money · now Rishabh’s loan to the cafe' && pl.cls === '', 'counted as loan: "now Rishabh’s loan to the cafe", plain (not red / amber)');
   await E(p, `closeForm(); showView('records'); switchRecordsSub('purchases'); recPeriod='month'; setAppMonth('2026-10'); renderAll();`); await p.waitForTimeout(150);
   const pt = (await p.textContent('#purchList')).replace(/\s+/g,' ');
   assert(/now Rishabh’s loan to the cafe/.test(pt) && !/Ply[^₹]*cafe still owes Rishabh/.test(pt), 'Purchases list shows it settled');

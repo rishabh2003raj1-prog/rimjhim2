@@ -6436,7 +6436,7 @@ function purchasePay(p){
     // Settled bills say how (repaid / now their loan / their investment); only unsettled ones are "cafe still owes" in red.
     if(b && b.settled){ var sm = b.settleMode || "";
       var how = sm==="invest" ? "now "+n+"’s loan to the cafe" : sm==="capital" ? "counted as "+n+"’s investment" : sm==="bank" ? "repaid to "+n+" by UPI / bank" : sm==="cash" ? "repaid to "+n+" in cash" : sm==="held" ? "repaid to "+n+" from handover cash" : "settled with "+n;
-      return { key:"partner:"+n+":"+(sm||"settled"), label:n+"’s own money · "+how, cls: sm==="invest" ? "warnamt" : "", partner:n, settled:true }; }
+      return { key:"partner:"+n+":"+(sm||"settled"), label:n+"’s own money · "+how, cls:"", partner:n, settled:true }; }   // settled: plain text (red only while still owed)
     return { key:"partner:"+n, label:n+"’s own money (cafe still owes "+n+")", cls:"bad", partner:n }; }
   if(payerHeldBy(p.paidBy)){ var h = payerHeldBy(p.paidBy); return { key:"held:"+h, label:h+"’s handover cash" }; }
   if(paidFromTill(p)) return { key:"cash", label:"Cash from the counter" };
