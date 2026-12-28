@@ -84,5 +84,16 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   const rv = (await p.textContent('#sheet')).replace(/\s+/g,' ');
   assert(/Period: Aug(ust)? 2026/.test(rv) && /Nothing settled in Aug(ust)? 2026/.test(rv) && /more in other months/.test(rv), 'Review settlements: only August (none settled there)');
   await E(p, 'owedAllMonths = true; closeForm()');
+  // Purchase labels follow the settlement: a repaid bill no longer says "cafe owes" in red
+  assert(await E(p, `purchasePay(purchases.find(function(x){ return x.id==='p1'; })).label`) === 'Dashrath Bhaiya’s own money · repaid to Dashrath Bhaiya by UPI / bank', 'repaid bill: says repaid by UPI / bank, not "cafe owes"');
+  await E(p, `purchases.push({id:'p7',billId:'b7',date:'2026-10-28',vendor:'Ply Store',item:'Ply',qty:1,unit:'pcs',rate:5700,gst:0,mode:'UPI',paidBy:'Rishabh (personal)'}); savePurch(); owedAllMonths=true; openOwedSheet();`);
+  let pl = await E(p, `purchasePay(purchases.find(function(x){ return x.id==='p7'; }))`);
+  assert(/cafe still owes Rishabh/.test(pl.label) && pl.cls==='bad', 'unsettled: "cafe still owes Rishabh" in red');
+  await p.click('[data-settle="b7"]'); await p.selectOption('#rp_mode','invest'); await p.click('#rp_go'); await p.waitForTimeout(150);
+  pl = await E(p, `purchasePay(purchases.find(function(x){ return x.id==='p7'; }))`);
+  assert(pl.label === 'Rishabh’s own money · now Rishabh’s loan to the cafe' && pl.cls !== 'bad', 'counted as loan: "now Rishabh’s loan to the cafe", not red');
+  await E(p, `closeForm(); showView('records'); switchRecordsSub('purchases'); recPeriod='month'; setAppMonth('2026-10'); renderAll();`); await p.waitForTimeout(150);
+  const pt = (await p.textContent('#purchList')).replace(/\s+/g,' ');
+  assert(/now Rishabh’s loan to the cafe/.test(pt) && !/Ply[^₹]*cafe still owes Rishabh/.test(pt), 'Purchases list shows it settled');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

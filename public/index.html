@@ -6432,7 +6432,12 @@ function purchaserSummary(){
 function purchasePay(p){
   var m = p.mode || "Cash";
   if(m==="Credit") return { key:"credit", label:"Udhaar (vendor credit, not paid yet)", cls:"warnamt" };
-  if(payerIsPersonal(p.paidBy)){ var n = payerPartner(p.paidBy); return { key:"partner:"+n, label:n+"’s own money (cafe owes "+n+")", cls:"bad", partner:n }; }
+  if(payerIsPersonal(p.paidBy)){ var n = payerPartner(p.paidBy), b = getBill(p.billId || p.id);
+    // Settled bills say how (repaid / now their loan / their investment); only unsettled ones are "cafe still owes" in red.
+    if(b && b.settled){ var sm = b.settleMode || "";
+      var how = sm==="invest" ? "now "+n+"’s loan to the cafe" : sm==="capital" ? "counted as "+n+"’s investment" : sm==="bank" ? "repaid to "+n+" by UPI / bank" : sm==="cash" ? "repaid to "+n+" in cash" : sm==="held" ? "repaid to "+n+" from handover cash" : "settled with "+n;
+      return { key:"partner:"+n+":"+(sm||"settled"), label:n+"’s own money · "+how, cls: sm==="invest" ? "warnamt" : "", partner:n, settled:true }; }
+    return { key:"partner:"+n, label:n+"’s own money (cafe still owes "+n+")", cls:"bad", partner:n }; }
   if(payerHeldBy(p.paidBy)){ var h = payerHeldBy(p.paidBy); return { key:"held:"+h, label:h+"’s handover cash" }; }
   if(paidFromTill(p)) return { key:"cash", label:"Cash from the counter" };
   return { key:"bank:"+m, label:(m==="Card" ? "Card" : m==="UPI" ? "UPI" : m==="Bank Transfer" ? "Bank transfer" : m)+" (cafe account)" };
