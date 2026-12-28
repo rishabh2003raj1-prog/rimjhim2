@@ -29,7 +29,7 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   // LOSS: purchases, expenses, (total spent), sales, = loss — in that order
   const iP = t.indexOf('1. Total purchases'), iE = t.indexOf('2. Total expenses'), iS = t.indexOf('3. Total sales'), iL = t.indexOf('= LOSS');
   assert(/Loss statement/.test(t) && iP>0 && iP<iE && iE<iS && iS<iL, 'loss: purchases, then expenses, then sales, then the loss');
-  assert(/1\. Total purchases\s*₹12,000/.test(t) && /2\. Total expenses[^\n]*\s*₹500/.test(t) && /Total spent\s*₹12,500/.test(t) && /3\. Total sales\s*₹10,000/.test(t) && /= LOSS \(spent more than sales\)\s*₹2,500/.test(t), 'amounts: 12,000 + 500 = 12,500 spent; sales 10,000; LOSS 2,500');
+  assert(/1\. Total purchases\s*₹12,000/.test(t) && /2\. Total expenses[^\n]*\s*₹500/.test(t) && /Total running cost\s*₹12,500/.test(t) && /3\. Total sales\s*₹10,000/.test(t) && /= LOSS \(spent more than sales\)\s*₹2,500/.test(t), 'amounts: 12,000 + 500 = 12,500 spent; sales 10,000; LOSS 2,500');
   assert(/How the loss was settled/.test(t) && /Loss to cover\s*- ₹2,500/.test(t), 'how the loss was settled starts from the loss');
   assert(/Loan from Ravi\s*\+ ₹500/.test(t) && /took ₹3,000, repaid ₹2,500/.test(t), 'Ravi: one line, net +500 (took 3,000, repaid 2,500)');
   assert(/Loan from Mohan\s*\+ ₹8,000/.test(t), 'loan from Mohan + 8,000');
