@@ -6421,7 +6421,7 @@ function renderPurchList(){
     '<div class="psrow"><span>✅ Essential <small class="muted">· gas, water jars, cleaning…</small></span><b>'+rupee(rE)+'</b></div>'+
     '<div class="psrow"><span>🌿 Optional <small class="muted">· decoration, furniture & assets, repairs…</small></span><b>'+rupee(rO)+'</b></div>'+
     '<div class="psrow"><span>Stock & food <small class="muted">· ingredients, drinks, packaging</small></span><b>'+rupee(tot - rE - rO)+'</b></div>'+
-    (canEditKey(PURCH_KEY) ? '<button class="btn-additem" id="cv_open" style="margin-top:8px;">Convert purchases to expenses ›</button>' : '')+'</div>';
+    (canEditKey(PURCH_KEY) ? '<button class="btn-additem" id="cv_open" style="margin-top:8px;">Convert purchases to expenses ›</button><button class="btn-additem" id="su_open" style="margin-top:8px;">🛠️ Mark setup &amp; equipment (one-time) ›</button>' : '')+'</div>';
   if(lines.length){
     html += purchasePaySummary(lines, "Paid how · "+esc(r.label));
     html += purchaserSummary();
@@ -6449,6 +6449,7 @@ function renderPurchList(){
   var cfuB = el.querySelector("#cf_undo"); if(cfuB) cfuB.addEventListener("click", function(ev){ ev.preventDefault(); var n = undoPurchaseCatFix(); renderAll(); if(n) rjToast("Put back in the old category", { sub: n+" purchase"+(n!==1?"s":"") }); else rjToast("Nothing to undo", { kind:"warn" }); });
   wireEntryClicks(el);
   var cvo = el.querySelector("#cv_open"); if(cvo) cvo.addEventListener("click", function(){ openConvertPurchases(); });
+  var suo = el.querySelector("#su_open"); if(suo) suo.addEventListener("click", function(){ openSetupPurchases(); });
   var pso = el.querySelector("#ps_open"); if(pso) pso.addEventListener("click", function(){ openPriceSearch(""); });
   var ov = document.getElementById("owed_view");
   if(ov) ov.addEventListener("click", openOwedSheet);
@@ -7094,7 +7095,8 @@ var PURCH_CAT_GROUPS = [
   ["Packaging", [["Packaging","Packaging — boxes, containers, bags, foil"],["Disposables & tissues","Disposables — cups, plates, spoons, straws, tissues"]]],
   ["Running the cafe (not food cost)", [["Gas (LPG)","Gas (LPG) cylinder"],["Drinking water jars","Drinking water jars (cafe use)"],["Cleaning","Cleaning & hygiene — phenyl, soap, mops"],
     ["Kitchen tools & equipment","Kitchen tools & small equipment"],["Repairs & maintenance","Repairs & maintenance material"],["Stationery & printing","Stationery & printing — bill rolls, menus"],["Cafe use supplies","Other cafe-use supplies"],
-    ["Decoration","Decoration — plants, lights, wall art, festive"],["Furniture & assets","Furniture & assets — chairs, tables, fridge, machines"]]],
+    ["Decoration","Decoration — plants, lights, wall art, festive"],["Furniture & assets","Furniture & assets — chairs, tables, fridge, machines"],
+    ["Shop setup / renovation","Shop setup / renovation — ply, hardware, electrical fitting, wallpaper, paint"]]],
   ["", [["Other","Other"]]]
 ];
 var PURCH_CATS = []; PURCH_CAT_GROUPS.forEach(function(g){ g[1].forEach(function(c){ PURCH_CATS.push(c[0]); }); });
@@ -7109,6 +7111,45 @@ var OPTIONAL_EXP_DEFAULT = ["Maintenance","Staff Bonus","Other"];
 function isRunPurch(p){ return !!p && RUN_PURCH_CATS.indexOf(p.category)>=0; }
 function purchNeed(p){ if(!isRunPurch(p)) return ""; return p.need==="essential" || p.need==="optional" ? p.need : (OPTIONAL_PURCH_DEFAULT.indexOf(p.category)>=0 ? "optional" : "essential"); }
 function expNeed(x){ return x && (x.need==="essential" || x.need==="optional") ? x.need : (x && OPTIONAL_EXP_DEFAULT.indexOf(x.category)>=0 ? "optional" : "essential"); }
+// One-time setup & equipment: bought once to set up the shop and used for years (furniture, decoration, kitchen
+// tools, ply / hardware / electrical fitting, wallpaper…). Reports show it apart from running purchases, so a month
+// of setting up isn't read as a running loss. p.setup (true / false) overrides the category.
+var SETUP_CATS = ["Furniture & assets","Decoration","Kitchen tools & equipment","Shop setup / renovation"];
+function isSetupPurch(p){ return !!p && (p.setup===true || (p.setup!==false && SETUP_CATS.indexOf(p.category)>=0)); }
+var SETUP_WORDS = /\b(tables?|chairs?|sofa|stool|bench|furniture|bamboo|gamla|plants?|grass|artificial|decor\w*|wall ?paper|wallpapers|stickers?|ceiling|frame|curtain|lights?|led|fan|ply|plywood|hardware|carpenter|electrical|electric|wiring|wire|switch|board|paint\w*|tiles?|door|shelf|rack|counter|fridge|freezer|machine|oven|mixer|grinder|tawa|kadhai|burner|bhatti|chimney|utensils?|cooker|tools?)\b/i;
+function openSetupPurchases(){
+  var from = addDays(fmtDate(new Date()), -180), sheet = document.getElementById("sheet"), showAll = false;
+  var list = purchases.filter(function(p){ return p && !p.isDelivery && p.date >= from; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var st = {}; list.forEach(function(p){ st[p.id] = isSetupPurch(p); });
+  function txt(p){ return [p.item, p.vendor, p.category].join(" "); }
+  function draw(){
+    var marked = list.filter(function(p){ return st[p.id]; }), looks = list.filter(function(p){ return !st[p.id] && SETUP_WORDS.test(txt(p)); }),
+        rest = list.filter(function(p){ return !st[p.id] && !SETUP_WORDS.test(txt(p)); });
+    function row(p){ return '<label class="cvrow" style="display:flex;gap:10px;align-items:flex-start;"><input type="checkbox" data-su="'+esc(p.id)+'"'+(st[p.id]?' checked':'')+' style="margin-top:4px;width:22px;height:22px;">'+
+      '<span style="flex:1;min-width:0;"><span class="cvhead"><b class="notr">'+esc(p.item||"")+'</b><span>'+rupee(purchTotal(p))+'</span></span><span class="meta">'+esc(fmtD(p.date))+' · '+esc(p.vendor||"")+' · '+esc(p.category||"Other")+'</span></span></label>'; }
+    var tot = marked.reduce(function(a,p){ return a+purchTotal(p); },0);
+    var html = '<h2 class="serif">🛠️ Setup &amp; equipment</h2><div class="backupnote">Tick what was bought <b>once to set up the shop</b> — furniture, decoration, ply, hardware, electrical fitting, wallpaper, a dosa tawa… Reports show it as <b>one-time setup</b>, apart from running purchases (food, packing, supplies), so the month isn’t read as a running loss. Last 6 months.</div>';
+    html += '<div class="psrow"><span>Ticked as setup</span><b>'+marked.length+' · '+rupee(tot)+'</b></div>';
+    html += looks.length ? '<button class="btn-additem" id="su_auto" style="margin:8px 0;">✨ Tick all '+looks.length+' that look like setup</button>' : '';
+    html += '<div class="dgroup">Look like setup · '+looks.length+'</div>'+(looks.length ? looks.map(row).join("") : '<div class="muted">None found.</div>');
+    html += '<div class="dgroup">Ticked as setup · '+marked.length+'</div>'+(marked.length ? marked.map(row).join("") : '<div class="muted">None yet.</div>');
+    html += showAll ? '<div class="dgroup">Other purchases · '+rest.length+'</div>'+rest.slice(0, 150).map(row).join("") : (rest.length ? '<button class="btn-additem" id="su_all" style="margin-top:8px;">Show other purchases ('+rest.length+')</button>' : '');
+    html += '<div class="backupnote" style="margin-top:10px;">Paid for by a partner? Open the bill and set <b>Paid by</b> to them, then settle it as their investment (Partners → money owed) — so cash and bank stay right.</div>';
+    html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="su_c">Cancel</button><button class="btn-save" id="su_s">Save</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-su]"), function(cb){ cb.addEventListener("change", function(){ st[cb.getAttribute("data-su")] = cb.checked; draw(); }); });
+    var au = sheet.querySelector("#su_auto"); if(au) au.addEventListener("click", function(){ looks.forEach(function(p){ st[p.id] = true; }); draw(); rjToast("Ticked — check them, then Save"); });
+    var al = sheet.querySelector("#su_all"); if(al) al.addEventListener("click", function(){ showAll = true; draw(); });
+    sheet.querySelector("#su_c").addEventListener("click", closeForm);
+    sheet.querySelector("#su_s").addEventListener("click", function(){
+      var n = 0;
+      list.forEach(function(p){ if(st[p.id]===isSetupPurch(p)) return; var byCat = SETUP_CATS.indexOf(p.category)>=0;
+        if(st[p.id]===byCat) delete p.setup; else p.setup = st[p.id]; n++; });
+      if(n) savePurch(); closeForm(); renderAll(); appAlert(n ? n+" purchase"+(n!==1?"s":"")+" updated." : "Nothing changed.");
+    });
+  }
+  draw();
+}
 function needDefaultFor(kind, cat){ return (kind==="purch" ? OPTIONAL_PURCH_DEFAULT : OPTIONAL_EXP_DEFAULT).indexOf(cat)>=0 ? "optional" : "essential"; }
 function needSelect(cls, attrs, val, def){ return '<select class="'+cls+'" '+attrs+'><option value=""'+(!val?' selected':'')+'>Auto · '+(def==="optional" ? "Optional" : "Essential")+'</option><option value="essential"'+(val==="essential"?' selected':'')+'>✅ Essential · ज़रूरी</option><option value="optional"'+(val==="optional"?' selected':'')+'>🌿 Optional · ज़रूरी नहीं</option></select>'; }
 // Records → Purchases → Convert purchases to expenses: gas, water jars, decoration, repairs, furniture… bought as
@@ -14252,7 +14293,8 @@ function buildReportPdf(rr, chosen, Ctor){
       // Two simple layouts. LOSS: purchases, expenses, sales, = loss, then how the loss was settled (loans from
       // partners / outside, own-pocket bills…) down to the balance left. PROFIT: sales, purchases, expenses, = profit,
       // then what came out of the profit (loans repaid, withdrawals…) down to the final balance. Then every entry.
-      var ST = periodSettlement(F, T), isLoss = net < 0, days = datesBetween(F,T).length;
+      var setupT = r2(P.filter(isSetupPurch).reduce(function(a,x){ return a+purchTotal(x); },0)), runP = r2(pTot - setupT), netRun = r2(net + setupT);
+      var ST = periodSettlement(F, T), isLoss = netRun < 0, days = datesBetween(F,T).length;
       function bigRows(rows, hiIdx, hiColor, hiBg){
         doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:"plain", body:rows, styles:{ fontSize:11, cellPadding:5, textColor:ink },
           columnStyles:{ 1:{ halign:"right", fontStyle:"bold" } },
@@ -14267,13 +14309,16 @@ function buildReportPdf(rr, chosen, Ctor){
       var otherLine = oTot ? [["Other income (bank interest, parking)", pdfMoney(oTot)]] : [];
       if(isLoss){
         title("Loss statement");
-        var rows1 = [["1. Total purchases", pdfMoney(pTot)], ["2. Total expenses (salary, rent, bills)", pdfMoney(eTot)]].concat(salaryLine)
-          .concat([{ 0:"Total spent", 1:pdfMoney(pTot+eTot+salDueR), bold:true }]).concat([["3. Total sales", pdfMoney(sTot)]]).concat(otherLine)
-          .concat([["= LOSS (spent more than sales)", pdfMoney(-net)]]);
+        var rows1 = [[setupT ? "1. Running purchases (food, packing, supplies)" : "1. Total purchases", pdfMoney(runP)], ["2. Total expenses (salary, rent, bills)", pdfMoney(eTot)]].concat(salaryLine)
+          .concat([{ 0:"Total running cost", 1:pdfMoney(runP+eTot+salDueR), bold:true }]).concat([["3. Total sales", pdfMoney(sTot)]]).concat(otherLine)
+          .concat([[setupT ? "= LOSS from running the cafe" : "= LOSS (spent more than sales)", pdfMoney(-netRun)]]);
         rows1 = rows1.map(function(r){ return Array.isArray(r) ? r : Object.assign([r[0], r[1]], { bold:r.bold }); });
-        bigRows(rows1, [rows1.length-1], RED, RBG); y += 8;
-        sub("How the loss was settled");
-        var rows2 = [["Loss to cover", "- "+pdfMoney(-net)]];
+        var hi1 = [rows1.length-1];
+        if(setupT){ rows1.push(["4. One-time setup & equipment (furniture, decoration, tools, fitting)", pdfMoney(setupT)]); var tl = ["= Total spent beyond sales (running loss + setup)", pdfMoney(-net)]; tl.bold = true; rows1.push(tl); }
+        bigRows(rows1, hi1, RED, RBG); y += 8;
+        if(setupT) note("Setup is bought once and used for years — it is not part of the running loss. Mark which purchases are setup in Records → Purchases → Mark setup & equipment.");
+        sub(setupT ? "How the loss and setup were paid for" : "How the loss was settled");
+        var rows2 = [[setupT ? "Running loss + setup to cover" : "Loss to cover", "- "+pdfMoney(-net)]];
         ST.lines.forEach(function(l){ var r = [l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]; rows2.push(r);
           if(l.detail){ var d = ["      "+l.detail, ""]; d.sub = true; rows2.push(d); } });
         rows2.push([ST.change>=0 ? "= Cafe cash & bank went UP by (in this period)" : "= Still short — cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
@@ -14281,11 +14326,12 @@ function buildReportPdf(rr, chosen, Ctor){
         note(ST.lines.length ? "Loans must be paid back from future profit. They are not income." : "Nothing was brought in to cover the loss: it came out of the cafe's own cash & bank.");
       } else {
         title("Profit statement");
-        var rows3 = [["1. Total sales", pdfMoney(sTot)]].concat(otherLine).concat([["2. - Purchases", pdfMoney(pTot)], ["3. - Expenses (salary, rent, bills)", pdfMoney(eTot)]])
-          .concat(salaryLine.map(function(r){ return ["   - "+r[0], r[1]]; })).concat([["= PROFIT", pdfMoney(net)]]);
+        var rows3 = [["1. Total sales", pdfMoney(sTot)]].concat(otherLine).concat([[setupT ? "2. - Running purchases (food, packing, supplies)" : "2. - Purchases", pdfMoney(runP)], ["3. - Expenses (salary, rent, bills)", pdfMoney(eTot)]])
+          .concat(salaryLine.map(function(r){ return ["   - "+r[0], r[1]]; })).concat([[setupT ? "= PROFIT from running the cafe" : "= PROFIT", pdfMoney(netRun)]]);
         bigRows(rows3, [rows3.length-1], GRN, GBG); y += 8;
         sub("From the profit");
-        var rows4 = [["Profit", "+ "+pdfMoney(net)]];
+        var rows4 = [["Profit", "+ "+pdfMoney(netRun)]];
+        if(setupT) rows4.push(["One-time setup & equipment bought", "- "+pdfMoney(setupT)]);
         ST.lines.forEach(function(l){ rows4.push([l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]);
           if(l.detail){ var d = ["      "+l.detail, ""]; d.sub = true; rows4.push(d); } });
         rows4.push([ST.change>=0 ? "= Final balance: cafe cash & bank went UP by" : "= Cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
@@ -14301,13 +14347,15 @@ function buildReportPdf(rr, chosen, Ctor){
         note("The bank line is your account balance (as in Records > Bank). The \"went up / down by\" line above is the change in cash and bank together over the period — including cash kept by partners or staff — not a balance.");
       }
       // Every entry behind the numbers: in the order of the statement above.
-      var ent = { p:[], e:[], s:[] };
-      P.slice().sort(function(a,b){ return a.date.localeCompare(b.date); }).forEach(function(x){ ent.p.push([pdfDate(x.date), "Purchase", [x.vendor, x.item].filter(Boolean).join(" - ") || "Purchase", pdfMoney(purchTotal(x))]); });
+      var ent = { p:[], e:[], s:[], u:[] };
+      P.slice().sort(function(a,b){ return a.date.localeCompare(b.date); }).forEach(function(x){ var su = isSetupPurch(x);
+        ent[su ? "u" : "p"].push([pdfDate(x.date), su ? "Setup" : "Purchase", [x.vendor, x.item].filter(Boolean).join(" - ") || "Purchase", pdfMoney(purchTotal(x))]); });
       E.slice().sort(function(a,b){ return expBookDate(a).localeCompare(expBookDate(b)); }).forEach(function(x){ var ds = String(x.description||""), cat = String(x.category||"");
         ent.e.push([pdfDate(expBookDate(x)), "Expense", (cat && ds.toLowerCase().indexOf(cat.toLowerCase())===0) ? ds : [cat, ds].filter(Boolean).join(" - "), pdfMoney(expAmt(x))]); });
       var sd = {}; S.forEach(function(x){ var d = sd[x.date] || (sd[x.date] = { n:0, amt:0, one:null }); d.n++; d.amt += saleTotal(x); d.one = x; });
       Object.keys(sd).sort().forEach(function(d){ var v = sd[d]; ent.s.push([pdfDate(d), "Sales", v.n===1 ? ([v.one.customer, v.one.desc].filter(Boolean).join(" - ") || "Sale") : v.n+" bills", pdfMoney(v.amt)]); });
-      var blocks = isLoss ? [["p","Purchases",pTot],["e","Expenses",eTot],["s","Sales",sTot]] : [["s","Sales",sTot],["p","Purchases",pTot],["e","Expenses",eTot]];
+      var pLbl = setupT ? "Running purchases" : "Purchases";
+      var blocks = (isLoss ? [["p",pLbl,runP],["e","Expenses",eTot],["s","Sales",sTot]] : [["s","Sales",sTot],["p",pLbl,runP],["e","Expenses",eTot]]).concat([["u","Setup & equipment",setupT]]);
       sub("Every entry");
       var body = [];
       blocks.forEach(function(bk){ if(!ent[bk[0]].length) return; body = body.concat(ent[bk[0]]); var t = ["", "", "Total "+bk[1].toLowerCase(), pdfMoney(bk[2])]; t.total = true; body.push(t); });

@@ -203,6 +203,14 @@ The report starts with a **Loss statement** or a **Profit statement**, whichever
   and last day.
 - **Profit**: 1. Total sales, 2. − Purchases, 3. − Expenses, **= PROFIT** (green). Then **From the profit**: loans
   repaid, money taken out by partners…, ending **= Final balance: cafe cash & bank went UP by**.
+- **One-time setup & equipment** is shown apart: furniture, decoration, kitchen tools, ply / hardware / electrical
+  fitting, wallpaper… are not part of the running loss. Loss: 1. Running purchases, 2. Expenses, Total running cost,
+  3. Sales, **= LOSS from running the cafe**, then 4. One-time setup & equipment and "= Total spent beyond sales";
+  "How the loss and setup were paid for" covers both. Profit: "= PROFIT from running the cafe", then "One-time setup
+  & equipment bought" comes off it. A purchase is setup when its category is Furniture & assets, Decoration, Kitchen
+  tools & equipment or the new **Shop setup / renovation**, or when it is ticked in **Records → Purchases → 🛠️ Mark
+  setup & equipment** (last 6 months, with "Tick all that look like setup" by name: table, chair, bamboo, grass, ply,
+  hardware, electrical, sticker, wallpaper, tawa…).
 - **Every entry** behind it, in the same order (loss: purchases, expenses, sales; profit: sales, purchases, expenses),
   each group with its total; sales are one line per day.
 - **Loans: owed at the start and end**: per lender, owed on the first day, taken, repaid, owed on the last day.

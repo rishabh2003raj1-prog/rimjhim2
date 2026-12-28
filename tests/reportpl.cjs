@@ -56,6 +56,31 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/= PROFIT\s*₹1,30,000/.test(t2) && /From the profit/.test(t2) && /Loan repaid to Mohan\s*- ₹5,000/.test(t2) && /= Final balance: cafe cash & bank went UP by\s*₹1,25,000/.test(t2), 'profit 1,30,000 − loan repaid to Mohan 5,000 = final balance 1,25,000');
   const k1 = t2.indexOf('Walk-in - Counter'), k2 = t2.indexOf('Shop - Paneer');
   assert(k1>0 && k1<k2, 'profit: every entry starts with sales');
+  // Setup & equipment: one-time purchases shown apart from the running loss
+  await E(p, `purchases.push({id:'su1',date:'2026-10-05',vendor:'Shahberi Shop',item:'Indoor Table',category:'Other',qty:1,unit:'pcs',rate:30000,gst:0,mode:'UPI',paidBy:'Cafe UPI/bank'},
+      {id:'su2',date:'2026-10-06',vendor:'Ply Store',item:'Ply & Hardware',category:'Grocery',qty:1,unit:'pcs',rate:20000,gst:0,mode:'UPI',paidBy:'Cafe UPI/bank'},
+      {id:'su3',date:'2026-10-07',vendor:'Rihan shop',item:'Coffee & disposable',category:'Beverages',qty:1,unit:'pcs',rate:4000,gst:0,mode:'UPI',paidBy:'Cafe UPI/bank'},
+      {id:'su4',date:'2026-10-08',vendor:'Kabadi',item:'Dosa Tawa',category:'Kitchen tools & equipment',qty:1,unit:'pcs',rate:10000,gst:0,mode:'UPI',paidBy:'Cafe UPI/bank'});
+    sales.push({id:'so1',date:'2026-10-10',customer:'Walk-in',desc:'Counter',amount:20000,gst:0,mode:'UPI'});
+    expenses.push({id:'eo1',date:'2026-10-31',category:'Rent',description:'Rent - October 2026',amount:30000,mode:'UPI',paidBy:'Cafe UPI/bank',forMonth:'2026-10'}); saveEverything();
+    showView('records'); switchRecordsSub('purchases'); renderAll();`);
+  assert(await E(p, `isSetupPurch(purchases.find(function(x){ return x.id==='su4'; })) && isSetupPurch(purchases.find(function(x){ return x.id==='su1'; })) && !isSetupPurch(purchases.find(function(x){ return x.id==='su2'; }))`), 'setup by category: tawa (kitchen tools), table (auto-filed as furniture); ply filed as Grocery not yet');
+  await E(p, `closeForm(); recPeriod='year'; renderAll();`); await p.click('#su_open'); await p.waitForTimeout(150);
+  let sh = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  const looksPart = sh.split('Ticked as setup ·')[1] ? sh.slice(sh.indexOf('Look like setup'), sh.indexOf('Ticked as setup ·')) : '';
+  assert(/Setup & equipment/.test(sh) && /Look like setup · 1/.test(sh) && /Ply/.test(looksPart) && !/Coffee/.test(looksPart) && /Ticked as setup · 2/.test(sh), 'ply looks like setup, coffee does not; table and tawa already ticked: '+sh.slice(0,300));
+  await p.click('#su_auto'); await p.click('#su_s'); await p.waitForTimeout(200); await p.click('#dlgBtns button').catch(()=>{});
+  assert(await E(p, `['su1','su2','su4'].every(function(id){ return isSetupPurch(purchases.find(function(x){ return x.id===id; })); }) && !isSetupPurch(purchases.find(function(x){ return x.id==='su3'; }))`), 'ticked and saved: table, ply, tawa are setup; coffee is not');
+  await E(p, `showReportOnScreen({from:'2026-10-01',to:'2026-10-31',label:'Oct'}, ['summary'])`); await p.waitForTimeout(150);
+  const t3 = (await p.innerText('.rpscreen')).replace(/[ \t]+/g,' ');
+  assert(/1\. Running purchases \(food, packing, supplies\)\s*₹4,000/.test(t3) && /= LOSS from running the cafe\s*₹14,000/.test(t3), 'running loss: 20,000 − 4,000 − 30,000 = 14,000 (setup left out)');
+  assert(/4\. One-time setup & equipment[^\n]*\s*₹60,000/.test(t3) && /= Total spent beyond sales \(running loss \+ setup\)\s*₹74,000/.test(t3), 'setup 60,000 shown apart; total beyond sales 74,000');
+  assert(/How the loss and setup were paid for/.test(t3) && /Running loss \+ setup to cover\s*- ₹74,000/.test(t3), 'settlement covers running loss + setup');
+  assert(/Total setup & equipment\s*₹60,000/.test(t3) && /Total running purchases\s*₹4,000/.test(t3), 'every entry: running purchases and setup listed apart');
+  // Profit month with setup bought from the profit
+  await E(p, `sales.push({id:'so2',date:'2026-10-20',customer:'Walk-in',desc:'Counter',amount:100000,gst:0,mode:'UPI'}); saveSales(); showReportOnScreen({from:'2026-10-01',to:'2026-10-31',label:'Oct'}, ['summary'])`); await p.waitForTimeout(150);
+  const t4 = (await p.innerText('.rpscreen')).replace(/[ \t]+/g,' ');
+  assert(/= PROFIT from running the cafe\s*₹86,000/.test(t4) && /One-time setup & equipment bought\s*- ₹60,000/.test(t4), 'profit 86,000 from running; setup 60,000 paid from it');
   // The real PDF builds (with the PDF library), with the new sections
   await E(p, `window.__pdf=null; ensurePdfLib().then(function(){ var o = buildReportPdf(${JSON.stringify(R)}, ['summary','invest']); window.__pdf = (o.doc || o).output(); }).catch(function(e){ window.__pdf = 'ERR '+e; })`);
   await p.waitForFunction(() => window.__ev('!!window.__pdf'), null, { timeout:30000 });
