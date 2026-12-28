@@ -69,6 +69,11 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   let sh = (await p.textContent('#sheet')).replace(/\s+/g,' ');
   const looksPart = sh.split('Ticked as setup ·')[1] ? sh.slice(sh.indexOf('Look like setup'), sh.indexOf('Ticked as setup ·')) : '';
   assert(/Setup & equipment/.test(sh) && /Look like setup · 1/.test(sh) && /Ply/.test(looksPart) && !/Coffee/.test(looksPart) && /Ticked as setup · 2/.test(sh), 'ply looks like setup, coffee does not; table and tawa already ticked: '+sh.slice(0,300));
+  // Only the period chosen in Records: August shows none of October's bills
+  await E(p, `closeForm(); recPeriod='month'; setAppMonth('2026-08'); renderAll();`); await p.click('#su_open'); await p.waitForTimeout(150);
+  sh = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/Period\s*\S*\s*Aug/i.test(sh) && !/Ply|Indoor Table|Dosa Tawa/.test(sh), 'Aug 2026 chosen: the list has no October bills: '+sh.slice(0,260));
+  await E(p, `closeForm(); recPeriod='year'; renderAll();`); await p.click('#su_open'); await p.waitForTimeout(150);
   await p.click('#su_auto'); await p.click('#su_s'); await p.waitForTimeout(200); await p.click('#dlgBtns button').catch(()=>{});
   assert(await E(p, `['su1','su2','su4'].every(function(id){ return isSetupPurch(purchases.find(function(x){ return x.id===id; })); }) && !isSetupPurch(purchases.find(function(x){ return x.id==='su3'; }))`), 'ticked and saved: table, ply, tawa are setup; coffee is not');
   await E(p, `showReportOnScreen({from:'2026-10-01',to:'2026-10-31',label:'Oct'}, ['summary'])`); await p.waitForTimeout(150);

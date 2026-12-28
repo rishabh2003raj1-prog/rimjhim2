@@ -7118,8 +7118,9 @@ var SETUP_CATS = ["Furniture & assets","Decoration","Kitchen tools & equipment",
 function isSetupPurch(p){ return !!p && (p.setup===true || (p.setup!==false && SETUP_CATS.indexOf(p.category)>=0)); }
 var SETUP_WORDS = /\b(tables?|chairs?|sofa|stool|bench|furniture|bamboo|gamla|plants?|grass|artificial|decor\w*|wall ?paper|wallpapers|stickers?|ceiling|frame|curtain|lights?|led|fan|ply|plywood|hardware|carpenter|electrical|electric|wiring|wire|switch|board|paint\w*|tiles?|door|shelf|rack|counter|fridge|freezer|machine|oven|mixer|grinder|tawa|kadhai|burner|bhatti|chimney|utensils?|cooker|tools?)\b/i;
 function openSetupPurchases(){
-  var from = addDays(fmtDate(new Date()), -180), sheet = document.getElementById("sheet"), showAll = false;
-  var list = purchases.filter(function(p){ return p && !p.isDelivery && p.date >= from; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+  // The period chosen in Records (day / month / year), oldest first, so a month reads in order.
+  var R = recRange(), sheet = document.getElementById("sheet"), showAll = false;
+  var list = purchases.filter(function(p){ return p && !p.isDelivery && inRecRange(p.date, R); }).sort(function(a,b){ return a.date.localeCompare(b.date); });
   var st = {}; list.forEach(function(p){ st[p.id] = isSetupPurch(p); });
   function txt(p){ return [p.item, p.vendor, p.category].join(" "); }
   function draw(){
@@ -7128,7 +7129,7 @@ function openSetupPurchases(){
     function row(p){ return '<label class="cvrow" style="display:flex;gap:10px;align-items:flex-start;"><input type="checkbox" data-su="'+esc(p.id)+'"'+(st[p.id]?' checked':'')+' style="margin-top:4px;width:22px;height:22px;">'+
       '<span style="flex:1;min-width:0;"><span class="cvhead"><b class="notr">'+esc(p.item||"")+'</b><span>'+rupee(purchTotal(p))+'</span></span><span class="meta">'+esc(fmtD(p.date))+' · '+esc(p.vendor||"")+' · '+esc(p.category||"Other")+'</span></span></label>'; }
     var tot = marked.reduce(function(a,p){ return a+purchTotal(p); },0);
-    var html = '<h2 class="serif">🛠️ Setup &amp; equipment</h2><div class="backupnote">Tick what was bought <b>once to set up the shop</b> — furniture, decoration, ply, hardware, electrical fitting, wallpaper, a dosa tawa… Reports show it as <b>one-time setup</b>, apart from running purchases (food, packing, supplies), so the month isn’t read as a running loss. Last 6 months.</div>';
+    var html = '<h2 class="serif">🛠️ Setup &amp; equipment</h2><div class="backupnote">Tick what was bought <b>once to set up the shop</b> — furniture, decoration, ply, hardware, electrical fitting, wallpaper, a dosa tawa… Reports show it as <b>one-time setup</b>, apart from running purchases (food, packing, supplies), so the month isn’t read as a running loss.</div><div class="psrow"><span>Period</span><b>'+esc(R.label)+'</b></div>';
     html += '<div class="psrow"><span>Ticked as setup</span><b>'+marked.length+' · '+rupee(tot)+'</b></div>';
     html += looks.length ? '<button class="btn-additem" id="su_auto" style="margin:8px 0;">✨ Tick all '+looks.length+' that look like setup</button>' : '';
     html += '<div class="dgroup">Look like setup · '+looks.length+'</div>'+(looks.length ? looks.map(row).join("") : '<div class="muted">None found.</div>');
@@ -7161,8 +7162,8 @@ function suggestRunCat(item){ var t = String(item||"").toLowerCase();
   if(/repair|plumb|electric|carpent|wiring|paint/.test(t)) return "Repairs & maintenance"; if(/stationery|bill roll|register|menu card/.test(t)) return "Stationery & printing";
   if(/utensil|tawa|kadhai|\bpan\b|cooker|mixer|grinder|tool/.test(t)) return "Kitchen tools & equipment"; return "Cafe use supplies"; }
 function openConvertPurchases(){
-  var from = addDays(fmtDate(new Date()), -120), sheet = document.getElementById("sheet"), showAll = false;
-  var list = purchases.filter(function(p){ return p && !p.isDelivery && p.date >= from; }).sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var R = recRange(), sheet = document.getElementById("sheet"), showAll = false;   // the period chosen in Records
+  var list = purchases.filter(function(p){ return p && !p.isDelivery && inRecRange(p.date, R); }).sort(function(a,b){ return a.date.localeCompare(b.date); });
   var st = {}; list.forEach(function(p){ st[p.id] = { cat:p.category, need:p.need||"" }; });
   function draw(){
     var looks = list.filter(function(p){ return !isRunPurch(p) && EXPENSE_WORDS.test(p.item||""); }), already = list.filter(isRunPurch), rest = list.filter(function(p){ return !isRunPurch(p) && !EXPENSE_WORDS.test(p.item||""); });
@@ -7170,7 +7171,7 @@ function openConvertPurchases(){
       return '<div class="cvrow"><div class="cvhead"><b class="notr">'+esc(p.item||"")+'</b><span>'+rupee(purchTotal(p))+'</span></div><div class="meta">'+esc(fmtD(p.date))+' · '+esc(p.vendor||"")+(isRunPurch(p) ? '' : ' · now: '+esc(p.category||"Other"))+'</div>'+
         '<div class="field two" style="margin:6px 0 0;"><div><select data-cvc="'+esc(p.id)+'"><option value="__keep"'+(!run?' selected':'')+'>Keep as stock / food</option>'+RUN_PURCH_CATS.map(function(c){ return '<option'+(x.cat===c?' selected':'')+'>'+esc(c)+'</option>'; }).join("")+'</select></div>'+
         '<div>'+(run ? needSelect("", 'data-cvn="'+esc(p.id)+'"', x.need, needDefaultFor("purch", x.cat)) : '')+'</div></div></div>'; }
-    var html = '<h2 class="serif">🧾 Convert purchases to expenses</h2><div class="backupnote">Gas cylinders, water jars, decoration, repairs, furniture & assets are expenses, not stock or food cost. Pick the right kind and mark each ✅ Essential (the cafe can’t run without it) or 🌿 Optional (nice to have, can wait). Last 4 months.</div>';
+    var html = '<h2 class="serif">🧾 Convert purchases to expenses</h2><div class="backupnote">Gas cylinders, water jars, decoration, repairs, furniture & assets are expenses, not stock or food cost. Pick the right kind and mark each ✅ Essential (the cafe can’t run without it) or 🌿 Optional (nice to have, can wait). Period: <b>'+esc(R.label)+'</b>.</div>';
     html += '<button class="btn-additem" id="cv_auto" style="margin-bottom:8px;">✨ Convert all '+looks.length+' that look like expenses</button>';
     html += '<div class="dgroup">Look like expenses, filed as stock · '+looks.length+'</div>'+(looks.length ? looks.map(row).join("") : '<div class="muted">None found.</div>');
     html += '<div class="dgroup">Already expenses · '+already.length+'</div>'+(already.length ? already.map(row).join("") : '<div class="muted">None yet.</div>');

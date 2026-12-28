@@ -209,7 +209,7 @@ The report starts with a **Loss statement** or a **Profit statement**, whichever
   "How the loss and setup were paid for" covers both. Profit: "= PROFIT from running the cafe", then "One-time setup
   & equipment bought" comes off it. A purchase is setup when its category is Furniture & assets, Decoration, Kitchen
   tools & equipment or the new **Shop setup / renovation**, or when it is ticked in **Records → Purchases → 🛠️ Mark
-  setup & equipment** (last 6 months, with "Tick all that look like setup" by name: table, chair, bamboo, grass, ply,
+  setup & equipment** (for the period chosen in Records, with "Tick all that look like setup" by name: table, chair, bamboo, grass, ply,
   hardware, electrical, sticker, wallpaper, tawa…).
 - **Every entry** behind it, in the same order (loss: purchases, expenses, sales; profit: sales, purchases, expenses),
   each group with its total; sales are one line per day.
