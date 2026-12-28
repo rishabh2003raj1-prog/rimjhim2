@@ -8,6 +8,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
 (async () => {
   const b = await chromium.launch(); const errs = []; const p = await open(b, errs);
+  await E(p, 'owedAllMonths = true');   // these checks are about settling, not the period filter
   const T = await E(p, 'fmtDate(new Date())');
   await E(p, `PARTNERS=['Rishabh','Dashrath Bhaiya']; savePartners();
     settings.bankBalance=50000; settings.bankDate='2026-10-01'; settings.openingCash=1000; settings.openingCashDate='${T}'; saveSettings();
@@ -71,5 +72,17 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   assert(await E(p, `partnerMoney('Rishabh').outstanding`) === out0 + 7000 && await E(p, `expenses.find(function(x){ return x.id==='c1x'; }).settleMode`) === 'invest', 'and back: investment switched to a loan');
   await p.click('[data-unowed="exp:c2x"]'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(200);
   assert(!(await E(p, `investments.some(function(v){ return v.fromOwed==='exp:c2x'; })`)) && await E(p, `pendingReimbursements().some(function(g){ return g.id==='exp:c2x'; })`), 'undo removes the investment entry and the bill is owed again');
+  // Period: owed and settled lists follow the month chosen in Records, with "Show all months"
+  await E(p, `closeForm(); expenses.push({id:'aug1',date:'2026-08-10',category:'Repairs',description:'Aug repair',amount:111,mode:'UPI',paidBy:'Rishabh (personal)'},
+                                        {id:'sep1',date:'2026-09-10',category:'Repairs',description:'Sep repair',amount:222,mode:'UPI',paidBy:'Rishabh (personal)'}); saveExpense();
+    owedAllMonths = false; showView('records'); switchRecordsSub('partners'); recPeriod='month'; setAppMonth('2026-08'); renderAll(); openOwedSheet();`);
+  let ow = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/Period: Aug(ust)? 2026/.test(ow) && /₹111/.test(ow) && !/₹222/.test(ow) && /more in other months/.test(ow), 'owed list: only August, says more are in other months');
+  await p.click('#ow_all'); ow = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/All months/.test(ow) && /₹111/.test(ow) && /₹222/.test(ow), 'Show all months lists both');
+  await p.click('#ow_all'); await E(p, `openSettlementReview()`);
+  const rv = (await p.textContent('#sheet')).replace(/\s+/g,' ');
+  assert(/Period: Aug(ust)? 2026/.test(rv) && /Nothing settled in Aug(ust)? 2026/.test(rv) && /more in other months/.test(rv), 'Review settlements: only August (none settled there)');
+  await E(p, 'owedAllMonths = true; closeForm()');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

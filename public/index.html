@@ -6078,12 +6078,22 @@ function owedSummary(){
          '<button class="btn-additem" id="owed_view" style="margin-top:12px;">View & settle ('+pend.length+' item'+(pend.length!==1?'s':'')+')</button></div>';
 }
 
+// Owed / settled lists follow the period chosen in Records; "All months" shows everything (nothing stays hidden).
+var owedAllMonths = false;
+function owedPeriodBar(id, nIn, nAll){
+  var R = recRange();
+  return '<div class="psrow" style="margin-bottom:8px;"><span>'+(owedAllMonths ? 'All months' : 'Period: <b>'+esc(R.label)+'</b>')+
+    (!owedAllMonths && nAll>nIn ? ' <span class="muted">· '+(nAll-nIn)+' more in other months</span>' : '')+'</span>'+
+    '<button class="btn-additem" id="'+id+'" style="width:auto;padding:6px 10px;">'+(owedAllMonths ? 'Only '+esc(R.label) : 'Show all months')+'</button></div>';
+}
 function openOwedSheet(){
-  var pend = pendingReimbursements().sort(function(a,b){ return a.date.localeCompare(b.date); });
+  var R = recRange(), pendAll = pendingReimbursements().sort(function(a,b){ return a.date.localeCompare(b.date); });
+  var pend = owedAllMonths ? pendAll : pendAll.filter(function(g){ return inRecRange(g.date, R); });
   var sheet = document.getElementById("sheet");
   var html = '<h2 class="serif">Money owed to partners</h2>';
+  html += owedPeriodBar("ow_all", pend.length, pendAll.length);
   html += '<div class="backupnote">These bills and expenses were paid by a partner from their own money, so the cafe still owes it back. Settle each one when you repay it, or count it as extra capital they put in.</div>';
-  if(pend.length===0){ html += '<div class="empty">Nothing pending.</div>'; }
+  if(pend.length===0){ html += '<div class="empty">Nothing pending'+(owedAllMonths ? '' : ' in '+esc(R.label))+'.</div>'; }
   else {
     var byP = {};
     pend.forEach(function(g){ (byP[g.partner] = byP[g.partner] || []).push(g); });
@@ -6105,6 +6115,7 @@ function openOwedSheet(){
   document.getElementById("sheetBg").classList.add("on");
   document.getElementById("ow_close").addEventListener("click", closeForm);
   var owr = document.getElementById("ow_review"); if(owr) owr.addEventListener("click", function(){ openSettlementReview("owed"); });
+  document.getElementById("ow_all").addEventListener("click", function(){ owedAllMonths = !owedAllMonths; openOwedSheet(); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-settle]"), function(b){
     b.addEventListener("click", function(){ openSettleSheet(b.getAttribute("data-settle")); });
   });
@@ -6226,13 +6237,15 @@ function settlementPayments(rec){
   });
 }
 function openSettlementReview(focus){
-  var sheet = document.getElementById("sheet");
-  var items = settledOwedItems();
-  var recs = payroll.filter(function(r){ return r.settled; }).sort(function(a,b){ return (b.settledOn||b.month).localeCompare(a.settledOn||a.month); });
+  var sheet = document.getElementById("sheet"), R = recRange(), mFrom = R.from.slice(0,7), mTo = R.to.slice(0,7);
+  var itemsAll = settledOwedItems(), items = owedAllMonths ? itemsAll : itemsAll.filter(function(it){ return inRecRange(it.date, R); });
+  var recsAll = payroll.filter(function(r){ return r.settled; }).sort(function(a,b){ return (b.settledOn||b.month).localeCompare(a.settledOn||a.month); });
+  var recs = owedAllMonths ? recsAll : recsAll.filter(function(r){ return r.month >= mFrom && r.month <= mTo; });
   var html = '<h2 class="serif">Review settlements</h2>';
+  html += owedPeriodBar("rv_all", items.length + recs.length, itemsAll.length + recsAll.length);
   html += '<div class="backupnote">Settled something by mistake, or worked it out wrongly? Undo it here. The item goes back to owed / unsettled, and what the settlement created is removed with it, so the bank, counter, handover and loan balances correct themselves.</div>';
   html += '<div class="daygroup">Partner money owed - settled</div>';
-  if(!items.length) html += '<div class="backupnote" style="margin:0 0 12px;">Nothing settled yet.</div>';
+  if(!items.length) html += '<div class="backupnote" style="margin:0 0 12px;">Nothing settled'+(owedAllMonths ? ' yet' : ' in '+esc(R.label))+'.</div>';
   items.forEach(function(it){
     html += '<div class="card" style="margin-bottom:8px;padding:12px 12px;"><div class="billtop"><div><b>'+esc(it.partner)+' · '+rupeeP(it.amount)+'</b>'+
       '<span>'+esc(it.what)+' · paid '+fmtD(it.date)+'</span>'+
@@ -6241,7 +6254,7 @@ function openSettlementReview(focus){
       ((it.mode==="invest" || it.mode==="capital" || !it.mode) && owedLoanEntry(it) ? '<button class="btn-additem" data-owsw="'+esc(it.id)+'" style="margin-top:6px;">'+(it.mode==="capital" ? "Change to their loan to the cafe" : "Change to their investment (capital)")+'</button>' : '')+'</div>';
   });
   html += '<div class="daygroup" style="margin-top:16px;">Staff salary - settled months</div>';
-  if(!recs.length) html += '<div class="backupnote" style="margin:0 0 12px;">No salary settlements yet.</div>';
+  if(!recs.length) html += '<div class="backupnote" style="margin:0 0 12px;">No salary settlements'+(owedAllMonths ? ' yet' : ' in '+esc(R.label))+'.</div>';
   recs.forEach(function(r){
     var st = staffById(r.staffId), pays = settlementPayments(r);
     html += '<div class="card" style="margin-bottom:8px;padding:12px 12px;"><div class="billtop"><div><b>'+esc(st?st.name:"(removed staff)")+' · '+esc(monthLabel(r.month))+'</b>'+
@@ -6254,6 +6267,7 @@ function openSettlementReview(focus){
   document.getElementById("sheetBg").classList.add("on");
   sheet.scrollTop = 0;
   document.getElementById("rv_close").addEventListener("click", closeForm);
+  document.getElementById("rv_all").addEventListener("click", function(){ owedAllMonths = !owedAllMonths; openSettlementReview(focus); });
   // Loan ↔ investment for bills a partner paid and the cafe did not repay: the entry it made changes type in place.
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-owsw]"), function(b){
     b.addEventListener("click", function(){

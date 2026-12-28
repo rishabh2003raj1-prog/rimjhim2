@@ -8,6 +8,7 @@ async function open(b, errs){ const p = await (await b.newContext({ viewport:{wi
   await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await p.waitForTimeout(1500); return p; }
 (async () => {
   const b = await chromium.launch(); const errs = []; const p = await open(b, errs);
+  await E(p, 'owedAllMonths = true');   // these checks are about settling, not the period filter
   await E(p, `PARTNERS=['Rishabh','Dashrath Bhaiya']; savePartners();
     settings.openingCash=0; settings.openingCashDate='2026-07-01'; settings.bankBalance=0; settings.bankDate='2026-07-01'; saveSettings();
     sales=[{id:'s1',date:'2026-10-10',customer:'W',amount:50000,mode:'UPI'},{id:'s2',date:'2026-10-11',customer:'W',amount:20000,mode:'Cash'}];
