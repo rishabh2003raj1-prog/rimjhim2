@@ -194,6 +194,11 @@ The same switch is on the Dashboard: the date buttons (☀️ Today, 🌙 Yester
 
 ### How the cafe got by (monthly funding)
 Reports → **Profit & loss + how the cafe got by (PDF)**, or tick *How the cafe got by, month by month* in the report list.
+**Period** (Reports sheet): **Year → Month → Week**. Year chips (from the first record to now), month chips (Whole year,
+Jan … Dec; 📅 marks the Calendar's month), then week chips (Whole month, Week 1 … 5 — Monday to Sunday, cut to the
+month, with their dates). It opens on the month the Calendar shows, and choosing a month moves the Calendar and
+Records to that month too. Quick choices stay: Today, Yesterday, 7 days, All time, Custom (from / to).
+
 The report starts with **Profit & loss**, always in one order: 1. Sales, 2. − Purchases, 3. − Expenses (4. −
 salaries earned, not paid yet), **= PROFIT** (green) or **= LOSS** (red). Then:
 - **Who paid the purchases and expenses**: cafe counter cash, cafe account (UPI / card / bank), each partner's own

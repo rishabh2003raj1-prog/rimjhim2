@@ -432,6 +432,9 @@
   .csearch .csico{color:var(--ink-soft);display:flex;} .csearch input{flex:1;border:none;background:none;font:inherit;font-size:16px;padding:12px 0;min-width:0;color:var(--ink);outline:none;}
   .invbills{display:flex;flex-wrap:wrap;gap:8px;} .invbill{position:relative;} .invbill img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:pointer;display:block;}
   .invbill button{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:none;background:var(--bad);color:#fff;font-size:15px;line-height:1;}
+  .rpstep{font-size:12px;font-weight:600;color:var(--ink-soft);margin:8px 0 4px;text-transform:uppercase;letter-spacing:.04em;}
+  .rpchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;} .rpchip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;color:var(--ink);min-height:40px;display:flex;flex-direction:column;align-items:center;line-height:1.15;}
+  .rpchip small{font-size:10.5px;color:var(--ink-soft);} .rpchip.on{background:var(--ink);color:#fff;border-color:var(--ink);} .rpchip.on small{color:#ddd;} .rpchip:disabled{opacity:.4;}
   .shelfgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px;}
   .shelftile{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font:inherit;color:var(--ink);text-align:center;cursor:pointer;min-height:92px;}
   .shelftile .se{font-size:26px;line-height:1.1;} .shelftile b{font-size:12.5px;line-height:1.2;font-weight:600;} .shelftile small{font-size:11px;color:var(--ink-soft);}
@@ -14026,7 +14029,7 @@ var REPORT_SECTIONS = [
   { id:"customers", label:"Customer dues & loyalty" },
   { id:"cash",      label:"Cash counter report" }
 ];
-var reportState = { preset:"month", from:null, to:null, sections:{summary:true, funding:true, sales:true, purchases:true, expenses:true} };
+var reportState = { preset:"pick", pk:null, from:null, to:null, sections:{summary:true, funding:true, sales:true, purchases:true, expenses:true} };
 
 function loadScript(src){
   return new Promise(function(resolve, reject){
@@ -14058,9 +14061,24 @@ function earliestRecordDate(){
   return all[0] || fmtDate(new Date());
 }
 
+// Year → month → week, the way the Calendar is laid out. Weeks run Monday–Sunday, cut to the month.
+function monthWeeks(mKey){
+  var first = mKey+"-01", last = loanMonthEnd(mKey), out = [], d = first, n = 0;
+  while(d <= last){ var wd = (parseDate(d).getDay()+6)%7, end = addDays(d, 6-wd); if(end > last) end = last; n++;
+    out.push({ n:n, from:d, to:end, label:"Week "+n, range:parseDate(d).getDate()+(d!==end ? "–"+parseDate(end).getDate() : "")+" "+parseDate(d).toLocaleDateString("en-IN",{month:"short"}) }); d = addDays(end, 1); }
+  return out;
+}
+function pickDefault(){ var mk = (typeof calCursor!=="undefined" && calCursor) ? fmtDate(calCursor).slice(0,7) : fmtDate(new Date()).slice(0,7); return { y:+mk.slice(0,4), m:mk, w:null }; }
 function reportRange(){
   var today = new Date(), t = fmtDate(today);
   var p = reportState.preset;
+  if(p==="pick"){
+    var k = reportState.pk || (reportState.pk = pickDefault());
+    if(!k.m){ var yf = k.y+"-01-01", yt = k.y+"-12-31"; return { from:yf, to: yt > t ? t : yt, label:"Year "+k.y }; }
+    var mLbl = parseDate(k.m+"-01").toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+    if(k.w){ var wk = monthWeeks(k.m).find(function(w){ return w.n===k.w; }); if(wk) return { from:wk.from, to:wk.to, label:wk.label+" of "+mLbl+" ("+wk.range+")" }; }
+    return { from:k.m+"-01", to:loanMonthEnd(k.m), label:mLbl };
+  }
   if(p==="today") return { from:t, to:t, label:"Today, "+pdfDate(t) };
   if(p==="yesterday"){ var y = addDays(t,-1); return { from:y, to:y, label:"Yesterday, "+pdfDate(y) }; }
   if(p==="week"){ var w = addDays(t,-6); return { from:w, to:t, label:"Last 7 days" }; }
@@ -14076,14 +14094,29 @@ function reportRange(){
   return { from:f, to:to, label:"Custom" };
 }
 
-function openReportsSheet(){
+function openReportsSheet(keep){
+  // Opened fresh: start on the Calendar's month (unless another period was chosen on purpose).
+  if(keep!==true && reportState.preset==="pick") reportState.pk = pickDefault();
   var sheet = document.getElementById("sheet");
   var r = reportRange();
   var html = '<h2 class="serif">Reports</h2>';
   html += '<div class="backupnote">Pick a period and what to include. You get one PDF you can share on WhatsApp, save to Drive or email.</div>';
 
-  html += '<label class="billlabel">Period</label><div class="segctl recctl5" id="rpPreset" style="margin-bottom:8px;">'+
-    [["today","Today"],["yesterday","Yesterday"],["week","7 days"],["month","This month"],["lastmonth","Last month"],["year","This year"],["all","All time"],["custom","Custom"]]
+  html += '<label class="billlabel">Period</label>';
+  if(reportState.preset==="pick"){
+    var k = reportState.pk || (reportState.pk = pickDefault()), nowY = new Date().getFullYear(), nowM = fmtDate(new Date()).slice(0,7);
+    var firstY = +String(earliestRecordDate()||fmtDate(new Date())).slice(0,4); if(!(firstY<=nowY)) firstY = nowY;
+    var calM = (typeof calCursor!=="undefined" && calCursor) ? fmtDate(calCursor).slice(0,7) : nowM, ys = [];
+    for(var yy = firstY; yy <= nowY; yy++) ys.push(yy); if(ys.indexOf(k.y)<0) ys.push(k.y);
+    html += '<div class="rpstep">Year</div><div class="rpchips">'+ys.map(function(y){ return '<button class="rpchip'+(k.y===y?' on':'')+'" data-pky="'+y+'">'+y+'</button>'; }).join("")+'</div>';
+    var mons = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    html += '<div class="rpstep">Month</div><div class="rpchips"><button class="rpchip'+(!k.m?' on':'')+'" data-pkm="">Whole year</button>'+mons.map(function(mn, i){ var mk = k.y+"-"+String(i+1).padStart(2,"0");
+      return '<button class="rpchip'+(k.m===mk?' on':'')+'" data-pkm="'+mk+'"'+(mk > nowM ? ' disabled' : '')+'>'+mn+(mk===calM ? ' 📅' : '')+'</button>'; }).join("")+'</div>';
+    if(k.m) html += '<div class="rpstep">Week</div><div class="rpchips"><button class="rpchip'+(!k.w?' on':'')+'" data-pkw="">Whole month</button>'+monthWeeks(k.m).map(function(w){
+      return '<button class="rpchip'+(k.w===w.n?' on':'')+'" data-pkw="'+w.n+'"'+(w.from > fmtDate(new Date()) ? ' disabled' : '')+'>'+w.label+'<small>'+esc(w.range)+'</small></button>'; }).join("")+'</div>';
+  }
+  html += '<div class="rpstep">'+(reportState.preset==="pick" ? 'Or quickly' : 'Quick')+'</div><div class="segctl recctl5" id="rpPreset" style="margin-bottom:8px;">'+
+    [["pick","📅 Year / month / week"],["today","Today"],["yesterday","Yesterday"],["week","7 days"],["all","All time"],["custom","Custom"]]
     .map(function(o){ return '<button data-rp="'+o[0]+'" class="'+(reportState.preset===o[0]?"on":"")+'">'+o[1]+'</button>'; }).join("")+'</div>';
   if(reportState.preset==="custom"){
     html += '<div class="field two"><div><label>From</label><input type="date" id="rpFrom" value="'+(reportState.from||r.from)+'"></div>'+
@@ -14112,23 +14145,30 @@ function openReportsSheet(){
     if(f){ reportState.from = f.value; reportState.to = t.value; }
   }
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-rp]"), function(b){
-    b.addEventListener("click", function(){ syncCustom(); reportState.preset = b.getAttribute("data-rp"); openReportsSheet(); });
+    b.addEventListener("click", function(){ syncCustom(); reportState.preset = b.getAttribute("data-rp"); if(reportState.preset==="pick" && !reportState.pk) reportState.pk = pickDefault(); openReportsSheet(true); });
   });
+  // Year / month / week; a chosen month also moves the Calendar and Records there (kept in sync both ways).
+  function pkSync(){ var k = reportState.pk; if(k && k.m){ try{ setAppMonth(k.m); renderAll(); }catch(e){} } openReportsSheet(true); }
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-pky]"), function(b){ b.addEventListener("click", function(){ var k = reportState.pk, y = +b.getAttribute("data-pky");
+    var mm = k.m ? k.m.slice(5) : null, nowM = fmtDate(new Date()).slice(0,7); k.y = y; k.w = null;
+    if(mm){ k.m = y+"-"+mm; if(k.m > nowM) k.m = y===new Date().getFullYear() ? nowM : y+"-12"; } pkSync(); }); });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-pkm]"), function(b){ b.addEventListener("click", function(){ var k = reportState.pk; k.m = b.getAttribute("data-pkm") || null; k.w = null; pkSync(); }); });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-pkw]"), function(b){ b.addEventListener("click", function(){ var k = reportState.pk, v = b.getAttribute("data-pkw"); k.w = v ? +v : null; openReportsSheet(true); }); });
   var rf = document.getElementById("rpFrom");
   if(rf){
-    rf.addEventListener("change", function(){ syncCustom(); openReportsSheet(); });
-    document.getElementById("rpTo").addEventListener("change", function(){ syncCustom(); openReportsSheet(); });
+    rf.addEventListener("change", function(){ syncCustom(); openReportsSheet(true); });
+    document.getElementById("rpTo").addEventListener("change", function(){ syncCustom(); openReportsSheet(true); });
   }
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-sec]"), function(b){
     b.addEventListener("click", function(){
       syncCustom();
       var id = b.getAttribute("data-sec");
       reportState.sections[id] = !reportState.sections[id];
-      openReportsSheet();
+      openReportsSheet(true);
     });
   });
-  document.getElementById("rpAll").addEventListener("click", function(){ syncCustom(); REPORT_SECTIONS.forEach(function(x){ reportState.sections[x.id]=true; }); openReportsSheet(); });
-  document.getElementById("rpNone").addEventListener("click", function(){ syncCustom(); reportState.sections = {}; openReportsSheet(); });
+  document.getElementById("rpAll").addEventListener("click", function(){ syncCustom(); REPORT_SECTIONS.forEach(function(x){ reportState.sections[x.id]=true; }); openReportsSheet(true); });
+  document.getElementById("rpNone").addEventListener("click", function(){ syncCustom(); reportState.sections = {}; openReportsSheet(true); });
   document.getElementById("rpCancel").addEventListener("click", closeForm);
   document.getElementById("rpManual").addEventListener("click", function(){ syncCustom(); openReportManual(); });
   function pickedOrError(only){
@@ -14288,7 +14328,7 @@ function openReportManual(){
     sheet.querySelector("#rpm_reset").addEventListener("click", function(){
       var ids = {}; P.forEach(function(p){ ids["pb:"+(p.billId||p.id)] = 1; }); E.forEach(function(x){ ids["ex:"+x.id] = 1; }); ids.sal = 1;
       Object.keys(ids).forEach(function(k){ delete m[k]; }); p2Mem("rp_manual_v1", m); draw(); rjToast("Back to automatic for this period"); });
-    sheet.querySelector("#rpm_done").addEventListener("click", openReportsSheet);
+    sheet.querySelector("#rpm_done").addEventListener("click", function(){ openReportsSheet(true); });
   }
   draw();
 }
@@ -14872,7 +14912,7 @@ function showReportOnScreen(rr, chosen){
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
   sheet.scrollTop = 0;
-  document.getElementById("rsBack").addEventListener("click", openReportsSheet);
+  document.getElementById("rsBack").addEventListener("click", function(){ openReportsSheet(true); });
 }
 
 // Inside an app's built-in viewer the page runs in a frame that can't save files.
@@ -14922,7 +14962,7 @@ function pdfBlocked(blob, fname, rr, chosen){
   document.getElementById("sheetBg").classList.add("on");
   sheet.scrollTop = 0;
   document.getElementById("pbView").addEventListener("click", function(){ showReportOnScreen(rr, chosen); });
-  document.getElementById("pbBack").addEventListener("click", openReportsSheet);
+  document.getElementById("pbBack").addEventListener("click", function(){ openReportsSheet(true); });
 }
 
 // ---------- CUSTOM DATE RANGE ----------
