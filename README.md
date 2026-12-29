@@ -902,6 +902,16 @@ Investments shows "🧾 2 bills", and the partner statement PDF notes "2 bill ph
 **Expenses** have the same **Bills / receipts** section (rent receipt, electricity bill, plumber's bill…); the expense
 row shows "🧾 1 bill", and editing an expense shows its bills to view, add or remove.
 
+### ↩️ Paid back more than lent (Records → Partners / Loans)
+If a partner's **loan repayments are more than their loans** (e.g. bills they paid left “owed” or settled as
+“repaid by bank”, while the payback was also entered as a loan repayment), a red card shows it — and when the
+cafe has paid back more than the partner paid, by how much (“the same money is counted twice”). **Fix** makes the
+covered bills that partner's loan, so the loan repayments already entered pay them: oldest owed bills first, then
+bills settled as repaid by bank / cash / handover cash (that second payback comes off the account). Nothing else
+changes. The settle form warns before repaying a bill by bank / cash when repayments already exceed the loans,
+deleting a loan that repayments rely on asks first, the Month statement lists it under “Please check these entries”,
+and the partner page says “Paid back ₹X too much” instead of a negative due.
+
 ### 🤝 Between partners (Records → Partners)
 Partners can owe each other, outside the cafe's books:
 - **Paying on another partner's behalf**: in **+ Add money** (capital or loan to the cafe), **Whose money was it?** →

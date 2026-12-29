@@ -6261,6 +6261,9 @@ function openSettleSheet(ids){
       v==="invest" ? "Adds "+rupee(total)+" to "+partner+"'s working capital loan to the cafe, to be repaid later from profit (Partners tab)." :
       v==="capital" ? "Adds "+rupee(total)+" to "+partner+"'s capital in the business (their share goes up). Never repaid as a loan; not cafe income." :
       "Comes out of the handover cash "+v.slice(5)+" is holding (Handover tab).";
+    var outP = partnerMoney(partner).outstanding;
+    if(outP < -0.5 && (v==="bank" || v==="cash" || v.indexOf("held:")===0))
+      document.getElementById("rp_hint").textContent += " Careful: "+rupee(-outP)+" already paid back to "+partner+" as loan repayments is more than their loans. If this was paid back with that money, choose “count it as their loan” — otherwise it is paid back twice.";
   }
   document.getElementById("rp_mode").addEventListener("change", function(){ document.getElementById("rp_capwrap").style.display = this.value==="capital" ? "" : "none"; hint(); }); hint();
   document.getElementById("st_back").addEventListener("click", openOwedSheet);
@@ -6338,6 +6341,46 @@ function fixMissingOwedEntries(){
   if(n) saveInvest();
   return n;
 }
+// Loan repayments bigger than a partner's loans: the money paid back is more than what was lent. It happens when
+// bills a partner paid are left "owed" (or settled as repaid by bank / cash) while the payback was entered as a loan
+// repayment — then the same money is counted twice. The fix makes each covered bill "their loan", so the loan
+// repayment pays it: oldest unsettled bills first, then bills settled as repaid by bank / cash / handover cash.
+function partnerRepayFixPlan(n){
+  var out = partnerMoney(n).outstanding; if(!(out < -0.5)) return null;
+  var need = -out, steps = [];
+  pendingReimbursements().filter(function(g){ return g.partner===n; }).sort(function(a,b){ return a.date.localeCompare(b.date); }).forEach(function(g){
+    if(g.amount <= need + 0.5){ steps.push({ id:g.id, date:g.date, amount:r2(g.amount), what:g.vendor||"Bill", how:"owed", on:g.date }); need -= g.amount; } });
+  settledOwedItems().filter(function(it){ return it.partner===n && (it.mode==="bank" || it.mode==="cash" || it.mode==="held"); })
+    .sort(function(a,b){ return (b.on||b.date).localeCompare(a.on||a.date); }).forEach(function(it){
+    if(it.amount <= need + 0.5){ steps.push({ id:it.id, date:it.date, amount:r2(it.amount), what:it.what, how:it.mode, on:it.on||it.date }); need -= it.amount; } });
+  return { name:n, over:r2(-out), due:partnerDueAt(n, "9999-12-31"), steps:steps, left:r2(Math.max(0, need)) };
+}
+function applyRepayFix(plan){
+  plan.steps.forEach(function(st){
+    investments.push({ id:uid(), date:st.date, partner:plan.name, invType:"Loan", purpose:"Working capital", via:"direct", amount:st.amount, mode:"Cash", viaBill:true, fromOwed:st.id, notes:"Paid "+st.what+" from own pocket" });
+    markSettled(st.id, { mode:"invest", date:st.on }, true);
+  });
+  saveInvest(); saveBills(); saveExpense(); renderAll();
+}
+function repayFixCard(){
+  var plans = PARTNERS.map(partnerRepayFixPlan).filter(Boolean); if(!plans.length) return "";
+  var may = canEditKey(INVEST_KEY) && !isViewOnly();
+  return '<div class="card owedcard" id="rpfix_card" style="margin-bottom:12px;"><h3>Paid back more than lent</h3>'+plans.map(function(pl){
+    var h = '<div class="backupnote" style="margin-top:0;"><b>'+esc(pl.name)+'</b>: loan repayments are <b>'+rupee(pl.over)+'</b> more than '+esc(pl.name)+'’s loans.'+
+      (pl.due < -0.5 ? ' The cafe has paid back <b>'+rupee(-pl.due)+' more</b> than '+esc(pl.name)+' paid — the same money is counted twice (a bill settled as repaid by bank / cash <i>and</i> a loan repayment for it).' :
+       ' Their bills below still show as owed although the loan repayment paid them.')+'</div>';
+    if(pl.steps.length) h += '<div class="meta" style="margin:4px 0;">Fix: make these '+esc(pl.name)+'’s loan, so the loan repayment pays them'+(pl.steps.some(function(x){ return x.how!=="owed"; }) ? ' (and the second payback comes off)' : '')+':</div>'+
+      pl.steps.map(function(x){ return '<div class="psrow"><span>'+esc(x.what)+'<br><small class="muted">'+esc(fmtD(x.date))+' · now '+(x.how==="owed" ? 'owed' : 'repaid by '+(x.how==="bank" ? 'bank' : x.how==="cash" ? 'cash' : 'handover cash'))+'</small></span><b>'+rupee(x.amount)+'</b></div>'; }).join("");
+    if(pl.left > 0.5) h += '<div class="meta bad">'+rupee(pl.left)+' of repayments is still more than everything '+esc(pl.name)+' paid — check the loan repayment entries.</div>';
+    if(may && pl.steps.length) h += '<button class="btn-additem" data-rpfix="'+esc(pl.name)+'" style="margin-top:8px;">Fix '+esc(pl.name)+'’s paybacks</button>';
+    return h; }).join("")+'</div>';
+}
+document.addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest("[data-rpfix]") : null; if(!b) return;
+  var pl = partnerRepayFixPlan(b.getAttribute("data-rpfix")); if(!pl || !pl.steps.length) return;
+  askConfirm("Make "+pl.steps.length+" bill"+(pl.steps.length!==1?"s":"")+" ("+rupee(r2(pl.steps.reduce(function(a,x){ return a+x.amount; },0)))+") "+pl.name+"’s loan, paid by the loan repayments already entered? Nothing else changes.", function(){
+    applyRepayFix(pl); var after = partnerDueAt(pl.name, "9999-12-31"); rjToast(pl.name+": fixed", { sub: after ? "Due "+rupee(after) : "Nothing due" }); }, { yes:"Fix it" });
+});
 function owedCheckCard(){
   var ck = owedEntryCheck(); if(!ck.missing.length && !ck.moved.length) return "";
   var h = '<div class="card owedcard" style="margin-bottom:12px;"><h3>Bills counted as a partner’s loan</h3>';
@@ -6720,6 +6763,7 @@ function renderPartnersView(){
       }
     }
 
+    html += repayFixCard();
     html += '<div class="card" style="margin-bottom:12px;"><h3>Partner money <span class="muted">· as at '+esc(asAt)+'</span></h3>'+
       '<div class="psrow"><span>Capital in the business</span><b>'+rupee(capTot)+'</b></div>'+
       '<div class="psrow"><span>Working capital loans outstanding</span><b class="'+(loanOut>0?"warnamt":"")+'">'+rupee(loanOut)+'</b></div>'+
@@ -14525,6 +14569,8 @@ function stmtChecks(F, T){
     return mi && mi!==+date.slice(5,7) ? m[0] : null; }
   investments.forEach(function(v){ if(!inRange(v.date, F, T)) return; var w = wrongMonth(v.notes, v.date); if(w) out.push({ t:v.partner+" "+rupee(+v.amount||0)+" is dated "+fmtD(v.date)+" but the note says “"+w+"” — check the date (it may belong to another month)." }); });
   expenses.forEach(function(x){ if(!inRange(expBookDate(x), F, T)) return; var w = wrongMonth(x.description, x.date); if(w) out.push({ t:(x.description||x.category)+" "+rupee(expAmt(x))+" — the note says “"+w+"”; check the date." }); });
+  PARTNERS.forEach(function(n){ var pl = partnerRepayFixPlan(n); if(!pl) return;
+    out.push({ t:n+": loan repayments are "+rupee(pl.over)+" more than "+n+"’s loans"+(pl.due < -0.5 ? " and the cafe has paid back "+rupee(-pl.due)+" more than "+n+" paid — a payback is counted twice" : "")+". Fix it in Records → Partners (Paid back more than lent)." }); });
   var miss = owedEntryCheck().missing.filter(function(it){ return inRange(it.date, F, T); });
   if(miss.length) out.push({ t:miss.length+" bill(s) settled as a partner’s loan or investment have no loan / investment entry (Records → Partners → Fix)." });
   return out;
@@ -15162,7 +15208,7 @@ function buildReportPdf(rr, chosen, Ctor){
         x.back.forEach(function(b){ rows.push(["- Took back (repaid with "+b.how+")", pdfMoney(b.amt)]); });
         if(x.toCapital) rows.push(["- Counted as investment instead", pdfMoney(x.toCapital)]);
         var settled = !x.due && (x.loan.length || x.start);
-        rows.push([x.due ? "= Dues" : settled ? "= Settled, no dues" : "= Nothing", pdfMoney(x.due)]);
+        rows.push([x.due < -0.5 ? "= Paid back "+pdfMoney(-x.due)+" too much - CHECK" : x.due ? "= Dues" : settled ? "= Settled, no dues" : "= Nothing", pdfMoney(x.due)]);
         y += 4; sub("   "+(i+1)+") "+x.name+(x.loan.length || x.start ? "" : "  -  Rs. 0"));
         if(x.loan.length || x.start || x.due){
           doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:"plain", body:rows, styles:{ fontSize:10, cellPadding:4, textColor:ink }, columnStyles:{ 1:{ halign:"right", fontStyle:"bold" } },
@@ -19562,7 +19608,7 @@ function renderLoansView(){
     '<div class="kpi"><div class="lbl">This month</div><div class="val" style="font-size:14px;">+'+rupee(mIn)+'<br>−'+rupee(mOut)+'</div><div class="sub2">in / out</div></div></div>';
   html += '<div class="billbtns" style="margin-bottom:8px;"><button class="btn-additem" data-lnadd="take">+ Loan taken</button><button class="btn-additem" data-lnadd="repay">+ Repay a loan</button></div>';
   html += '<div class="billbtns" style="margin-bottom:12px;"><button class="btn-additem" data-lnadd="give">+ Loan given</button><button class="btn-additem" data-lnadd="collect">+ Repayment received</button></div>';
-  html += owedCheckCard();
+  html += owedCheckCard() + repayFixCard();
   // Who the cafe owes / who owes the cafe
   var owe = parties.filter(function(p){ return p.dir==="owe" && (p.balance || p.last.slice(0,7)===lnMonth); });
   var lent = parties.filter(function(p){ return p.dir==="lent" && (p.balance || p.last.slice(0,7)===lnMonth); });
@@ -23598,7 +23644,10 @@ function openForm(type, item, defaultDate, prefill){
   document.getElementById("f_cancel").addEventListener("click", closeForm);
   if(isEdit && !ro){
     document.getElementById("f_delete").addEventListener("click", function(){
-      askConfirm("Delete this "+TYPE_LABEL[type]+"?", function(){
+      var delMsg = "Delete this "+TYPE_LABEL[type]+"?";
+      if(type==="investment" && invKind(item)==="loan" && partnerMoney(item.partner).outstanding - (+item.amount||0) < -0.5)
+        delMsg = "Delete this loan? "+item.partner+"’s loan repayments would then be more than their loans, so the cafe would look like it paid back too much. Delete or change the matching loan repayment too (or keep the loan).";
+      askConfirm(delMsg, function(){
       var at = arrFor(type).findIndex(function(x){ return x.id===item.id; }), gone = arrFor(type)[at];
       if(type==="sale"){ sales = sales.filter(function(x){return x.id!==item.id;}); saveSales(); }
       else if(type==="purchase"){ purchases = purchases.filter(function(x){return x.id!==item.id;}); savePurch(); }
