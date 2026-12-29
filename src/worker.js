@@ -189,8 +189,15 @@ async function whoIs(req, env) {
 // HERE on the server - the app's screens only follow along. A restricted login never
 // receives data it may not see, and when it saves a list the server merges: records it
 // cannot see are kept exactly as they are, so a staff phone can never wipe them.
-const ACCESS_LEVELS = ["partner", "manager", "chef", "billing", "full"];
-const FULL_ACCESS = { owner: true, partner: true, full: true };
+const ACCESS_LEVELS = ["partner", "investor", "manager", "chef", "billing", "full"];
+const FULL_ACCESS = { owner: true, partner: true, investor: true, full: true };
+// Partners and investors SEE everything in their stores but change nothing: only the owner (the master partner)
+// alters data. They may send correction requests (corrections_v1), manage their own approved phones and password.
+const VIEW_ONLY = { partner: true, investor: true };
+function isViewOnly(who) { return !!who && who.role === "store" && !!VIEW_ONLY[accessOf(who)]; }
+function viewOnlyMayPost(path) {
+  return path === "/api/data/corrections_v1" || path === "/api/devices" || path === "/api/devices/recovery" || path === "/api/password" || path === "/api/logout" || path === "/api/ai";
+}
 // Pay details are hidden from staff logins.
 const PAY_FIELDS = ["salary", "bonus", "bonusNote", "paidLeave", "salaryHistory", "salaryMonths", "houseRent", "foodAllowance", "travelAllowance", "foodBasis", "travelBasis", "allowHistory", "allowMonths", "upi", "rentMode", "rentMonths"];
 const STAFF_PUBLIC = ["id", "name", "role", "roles", "defaultShift", "status", "joinDate", "leftDate", "faceAt", "dutyFrom", "dutyTo", "weeklyOff", "login", "scope"];
@@ -228,6 +235,8 @@ const POLICY = {
   creditpayments_v1: { manager: "rw", billing: "append" },
   // Change & refunds: change owed, someone paying change from their own money, extra UPI returned (append only; settled by new records).
   changebook_v1:     { manager: "rw", billing: "append" },
+  // Correction requests: anyone asks (append only); the owner answers (done / refused) — only the owner can change them.
+  corrections_v1:    { manager: "append", chef: "append", billing: "append" },
   assets_v1:         { manager: "rw", chef: "r" },
   cashdays_v1:       { manager: "rw", billing: "append2" },
   shiftcash_v1:      { manager: "rw", billing: "append2" },
@@ -333,6 +342,10 @@ function featuresLimit(who) { return !!(who.feat && Object.keys(who.feat).some((
 function accessOf(who) { return who.role === "owner" ? "owner" : (who.access || "full"); }
 function isFull(who) { return !!FULL_ACCESS[accessOf(who)]; }
 function ruleFor(who, key) {
+  if (isViewOnly(who)) { if (key === "corrections_v1") return "append"; const r0 = ruleFor0(who, key); return r0 ? "r" : null; }
+  return ruleFor0(who, key);
+}
+function ruleFor0(who, key) {
   const acc = accessOf(who);
   const base = isFull(who) ? "rw" : ((POLICY[key] && POLICY[key][acc]) || null);
   const fs = who.feat && KEY_FEATURES[key];
@@ -538,6 +551,7 @@ function diffCounts(cur, next) {
 }
 // For the app: which lists this login can see and how it may change them.
 function permsFor(who) {
+  if (isViewOnly(who) && !featuresLimit(who)) return { "*": "r", corrections_v1: "append" };
   if (isFull(who) && !featuresLimit(who)) return { "*": "rw" };
   const out = {};
   Object.keys(POLICY).forEach((k) => { const r = ruleFor(who, k); if (r) out[k] = r; });
@@ -557,7 +571,7 @@ async function outletNameOf(env, id) {
 // Store logins only reach their own store's data.
 // A partner login can be for every store ("*"); the store list itself stays read-only for it.
 function canUseOutlet(who, outlet) {
-  return who.role === "owner" || outlet === who.outlet || (who.outlet === "*" && (outlet !== "_global" || who.access === "partner"));
+  return who.role === "owner" || outlet === who.outlet || (who.outlet === "*" && (outlet !== "_global" || who.access === "partner" || who.access === "investor"));
 }
 
 // ---- owner phones: the PIN alone is not enough ----
@@ -571,7 +585,7 @@ async function sha256Hex(s) { return hexOf(await crypto.subtle.digest("SHA-256",
 // Partner / full logins need an approved phone too. Each account has its own key cookie on a phone (rj_dev for the
 // owner, rj_dev_<login> for a partner), so the owner and a partner can share a phone without losing each other's key.
 function devCookieName(account) { return account === "owner" ? DEV_COOKIE : DEV_COOKIE + "_" + account; }
-function needsPhone(access) { return access === "partner" || access === "full"; }
+function needsPhone(access) { return access === "partner" || access === "investor" || access === "full"; }
 function devCookie(req, val, account) {
   const secure = new URL(req.url).protocol === "https:" ? "; Secure" : "";
   return `${devCookieName(account || "owner")}=${val}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${5 * 365 * 86400}${secure}`;
@@ -943,7 +957,7 @@ async function handleUsers(req, env, path) {
     const access = ACCESS_LEVELS.indexOf(body.access) >= 0 ? body.access : null;
     if (!validLogin(login)) return json({ error: "Login ID: 3-32 letters, numbers, dot, dash or underscore (not 'owner' or 'admin')." }, 400);
     if (!(/^[a-z0-9_-]{1,40}$/i.test(outlet) || outlet === "*") || outlet === "_global") return json({ error: "Pick a store." }, 400);
-    if (outlet === "*" && access !== "partner") return json({ error: "Only a partner login can be for all stores." }, 400);
+    if (outlet === "*" && access !== "partner" && access !== "investor") return json({ error: "Only a partner or investor login can be for all stores." }, 400);
     const cur = await env.DB.prepare("SELECT login, access FROM users WHERE login = ?").bind(login).first();
     if (!cur && password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
     if (password && password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
@@ -1096,7 +1110,7 @@ async function handleData(req, env, url, path, who) {
       const tw = await myTasksWrite(env, outlet, cur.value, sent, who);
       if (tw.error) return json({ error: tw.error, readOnly: true }, 403);
       value = tw.value;
-    } else if (!isFull(who)) {
+    } else if (!isFull(who) || isViewOnly(who)) {
       const mw = mergeWrite(rule, cur.value, sent, who);
       if (mw.error) return json({ error: mw.error, readOnly: true }, 403);
       value = mw.value;
@@ -1561,6 +1575,8 @@ export default {
         return json(Object.assign({ ok: !!who, ai: aiAvailable(env) }, who || {}), who ? 200 : 401, setDev ? { "Set-Cookie": setDev } : {});
       }
       if (!who) return json({ error: "login required" }, 401);
+      if (isViewOnly(who) && req.method !== "GET" && !viewOnlyMayPost(path))
+        return json({ error: "Partners and investors can view but not change data. Send the owner a correction request instead.", readOnly: true }, 403);
 
       if (path === "/api/data" || path.startsWith("/api/data/")) return await handleData(req, env, url, path, who);
       if (path === "/api/export" && req.method === "GET") return await handleExport(env, url, who);

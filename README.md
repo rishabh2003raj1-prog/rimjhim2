@@ -308,7 +308,8 @@ Every person can have their own login with a **role** (Outlets → Logins & role
 | Role | Sees and changes |
 |---|---|
 | Owner (PIN) | Everything, every store, logins, backups |
-| Partner | Everything, for one store or **all stores**; activity log and backups; can't manage logins |
+| Partner | **Sees** everything for one store or **all stores** (sales, purchases, expenses, partner money, reports, activity log) but **changes nothing** — only the owner (master partner) alters data. Opening an entry shows it view-only with **✉️ Ask the owner to correct this**; Add buttons say it is view only. Own approved phones and password only |
+| Investor | Sees Dashboard, Calendar and Records (sales, purchases, expenses, invest, partners, loans, cash, bank) of one store or all stores; changes nothing; can send correction requests |
 | Manager | Sales, purchases, expenses (salary payments shown without names), bills, customers, stock, menu, assets, vendors, cash count & handover, staff (no pay), roster, attendance, tasks, meals |
 | Chef / kitchen | Menu & recipes, stock, purchases (adds), purchase orders, assets, vendors (view), **My duty**, team roster (view), staff meals |
 | Billing / counter | **Counter** (adds sales, customers, udhaar payments; last two days only), **blind cash count** (expected amount not shown), **Stock — view only** (levels, low / out, days left, last bought; no prices), **purchase orders** (ask for stock → manager / owner approves → receive the delivery), **My duty**, team roster (view), zones / cleaning checks, notes |
@@ -603,6 +604,15 @@ cut short). Terminal chips let you untick QR codes that belong to another outlet
 - **No floating + button.** Each screen has its own add buttons: Dashboard quick buttons (New bill, Purchase,
   Expense, Report), and in Records a **+ Add sale / + Add purchase / + Add expense / + Add partner money** button at
   the top of the open tab. Quick tally is in Records → Sales (day view) and on the Menu; PDF reports from the Dashboard.
+
+### ✉️ Correction requests (only the owner changes records)
+Partner and investor logins are **view only**: the server refuses every change from them (sales, purchases,
+expenses, partner money, photos, menu copy…), whatever the phone shows. Anyone who spots a mistake — partner,
+investor, manager, chef, counter — uses **More → Ask the owner for a correction** (or the button on an entry they
+can't change): what it's about (filled in from the entry) and what is wrong. The owner sees **✉️ N correction requests**
+under Needs attention and in **More → Correction requests**, fixes the entry, and marks the request **Fixed** or **Not
+changed** with a short answer, which the sender sees under "My requests". Kept in `corrections_v1` (others can only
+add, or withdraw their own). Older "Full access" logins can still change data — switch them to a role in Logins & roles.
 
 ### 🛒 Stock, arranged like shopping (Records → Stock)
 Stock is laid out the way things are bought, not by accounting type:
