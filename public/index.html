@@ -2974,6 +2974,10 @@ function myAccess(){ var w = cloud.who; if(!w) return "owner"; return w.role==="
 function isFullAccess(){ var a = myAccess(); return a==="owner" || a==="partner" || a==="investor" || a==="full"; }
 // Partners and investors see everything in their stores but change nothing (only the owner — the master partner
 // — alters data); they send the owner correction requests instead.
+// New posts work like a base role (same screens and rules, fewer lists): area manager → manager, waiter → counter,
+// cook / store keeper → kitchen.
+var POST_BASE = { area:"manager", waiter:"billing", cook:"chef", store:"chef" };
+function myRole(){ var a = myAccess(); return POST_BASE[a] || a; }
 function isViewOnly(){ var a = myAccess(); return a==="partner" || a==="investor"; }
 function keyRule(key){ var p = (cloud.who && cloud.who.perms) || { "*":"rw" }; return p[key] || p["*"] || null; }
 function canReadKey(key){ return !!keyRule(key); }
@@ -2996,15 +3000,22 @@ function canToggleTask(t){ if(!canWriteKey(TASKS_KEY) || !t) return false; if(ca
   var me = myStaff(); if(t.staffId && !(me && t.staffId===me.id)) return false; return !t.done || t.doneBy===myLogin(); }
 function setTaskDone(t, done){ t.done = !!done; if(t.done){ t.doneAt = fmtDate(new Date()); t.doneBy = myLogin(); } else { t.doneAt = null; delete t.doneBy; } saveTasks(); }
 function canSwitchStores(){ return isOwner() || (cloud.who && cloud.who.outlet==="*"); }
-var ACCESS_LABEL = { owner:"Owner", partner:"Partner", investor:"Investor", full:"Full access", manager:"Manager", chef:"Chef / kitchen", billing:"Billing / counter" };
+var ACCESS_LABEL = { owner:"Owner", partner:"Partner", investor:"Investor", area:"Area manager", waiter:"Waiter / captain", cook:"Cook / helper", store:"Store keeper", full:"Full access", manager:"Manager", chef:"Chef / kitchen", billing:"Billing / counter" };
 // Each role's screens. Anything not listed is hidden.
 var ROLE_SCREENS = {
   manager: { nav:["dashboard","counter","kitchen","calendar","notes","staff","records"], rec:["sales","purchases","orders","expenses","fixed","customers","udhaar","assets","zones","parking","store","tiffin","catering","hotels","vendors","menu","stock","cash","handover"], staff:["mine","team","roster","attendance","tasks","meals"] },
   // Kitchen and counter staff: Home, their own duty (shifts, tasks, attendance — read-only) and the team roster;
   // marking attendance for others, the team list, salaries and tasks of others are for the manager / owner.
   chef:    { nav:["home","kitchen","notes","staff","records"], rec:["purchases","orders","menu","stock","assets","zones","vendors","tiffin","catering","hotels"], staff:["mine","roster","meals"] },
-  billing: { nav:["home","counter","kitchen","notes","staff","records"], rec:["sales","orders","stock","customers","udhaar","cash","zones","parking","store","tiffin","catering","hotels"], staff:["mine","roster"] }
+  billing: { nav:["home","counter","kitchen","notes","staff","records"], rec:["sales","orders","stock","customers","udhaar","cash","zones","parking","store","tiffin","catering","hotels"], staff:["mine","roster"] },
+  // Waiter: tables & orders (sent to the kitchen; the counter makes the bill), live orders, own duty.
+  waiter:  { nav:["home","counter","kitchen","staff","records"], rec:["zones"], staff:["mine","roster"] },
+  // Cook / helper: the kitchen screen and own duty.
+  cook:    { nav:["home","kitchen","staff","records"], rec:["menu","zones"], staff:["mine","roster","meals"] },
+  // Store keeper: stock, purchases & orders, suppliers.
+  store:   { nav:["home","notes","staff","records"], rec:["stock","purchases","orders","vendors","zones"], staff:["mine","roster"] }
 };
+ROLE_SCREENS.area = ROLE_SCREENS.manager;
 // Owner's feature switches (Logins → What each role can use). The server sends this login's
 // { feature: on/off } as who.features and withholds the lists of features that are off.
 var FEATURE_UI = [
@@ -3103,7 +3114,7 @@ function applyRoleUI(){
   toggle("#staffCtl button", "data-s", rs && rs.staff);
   if(!rs){ var mb = document.querySelector('#staffCtl button[data-s="mine"]'); if(mb) mb.style.display = "none"; if(staffSub==="mine") switchStaffSub("team"); }
   var fullish = isFullAccess();
-  ["backupBtn","reportsBtn"].forEach(function(id){ var e = document.getElementById(id); if(e) e.style.display = (((fullish || (id==="reportsBtn" && myAccess()==="manager")) && featOn(id==="backupBtn" ? "backup" : "dashboard"))) ? "" : "none"; });
+  ["backupBtn","reportsBtn"].forEach(function(id){ var e = document.getElementById(id); if(e) e.style.display = (((fullish || (id==="reportsBtn" && myRole()==="manager")) && featOn(id==="backupBtn" ? "backup" : "dashboard"))) ? "" : "none"; });
   ["moneyPos","investSummary"].forEach(function(id){ var e = document.getElementById(id); if(e && e.parentNode) e.parentNode.style.display = (fullish && featOn("money")) ? "" : "none"; });
   // Land on an allowed screen.
   if(rs){
@@ -3574,6 +3585,10 @@ function openOwnPasswordForm(){
 var ACCESS_HELP = {
   partner: "Sees everything in the chosen store (or all stores): sales, purchases, expenses, partner money, reports. Can’t change anything — only the owner (master partner) can. Sends the owner a correction request instead.",
   investor: "Sees profit / loss, reports and partner money of the chosen store (or all stores): Dashboard, Calendar and Records. Can’t change anything.",
+  area: "Area / operations manager: the manager’s rights for one store or ALL stores (pick “All stores”). No partner money, loans, bank or salaries.",
+  waiter: "Takes table orders and sends them to the kitchen; sees the menu and live orders. No bills, payments or cash — the counter makes the bill.",
+  cook: "Kitchen screen only: orders to cook, mark ready; reads the menu and recipes. Own shifts and tasks.",
+  store: "Store keeper (central store / store room): stock, stock counts, purchases & purchase orders, suppliers. No sales or cash.",
   manager: "Runs the store: sales, purchases, expenses (not salaries), bills, stock, menu, staff rota and cash count. No partner money, loans, bank or salaries.",
   chef: "Kitchen: menu & recipes, stock, purchases from the market, assets, rota and staff meals.",
   billing: "Counter: adds sales, udhaar and customers, counts the cash (without seeing the expected amount). Sees only the last two days.",
@@ -3673,10 +3688,10 @@ function openLoginForm(u, outletId){
   var html = '<h2 class="serif">'+(u ? "Edit login" : "New login")+'</h2>';
   html += '<div class="field"><label>Login ID</label><input type="text" id="lf_id" autocapitalize="none" spellcheck="false" value="'+esc(u?u.login:"")+'" '+(u?'readonly style="opacity:.7;"':'placeholder="e.g. ravi-manager"')+'></div>';
   html += '<div class="field"><label>Name (who uses it)</label><input type="text" id="lf_name" value="'+esc(u?u.name:"")+'" placeholder="e.g. Ravi"></div>';
-  html += '<div class="field"><label>Role</label><select id="lf_access">'+["partner","investor","manager","chef","billing"].concat(curAccess==="full"?["full"]:[]).map(function(a){
+  html += '<div class="field"><label>Role</label><select id="lf_access">'+["partner","investor","area","manager","billing","waiter","chef","cook","store"].concat(curAccess==="full"?["full"]:[]).map(function(a){
             return '<option value="'+a+'"'+(a===curAccess?" selected":"")+'>'+esc(ACCESS_LABEL[a])+'</option>'; }).join("")+'</select></div>';
   html += '<div class="backupnote" id="lf_help" style="margin-top:-4px;"></div>';
-  html += '<div class="field"><label>Store</label><select id="lf_outlet">'+'<option value="*"'+(curOutlet==="*"?" selected":"")+'>All stores (partners / investors only)</option>'+
+  html += '<div class="field"><label>Store</label><select id="lf_outlet">'+'<option value="*"'+(curOutlet==="*"?" selected":"")+'>All stores (partners, investors, area managers)</option>'+
           outletList.map(function(o){ return '<option value="'+esc(o.id)+'"'+(curOutlet===o.id?" selected":"")+'>'+esc(o.name)+'</option>'; }).join("")+'</select></div>';
   html += '<div class="field"><label>'+(u ? "New password (leave blank to keep the current one)" : "Password (6+ characters)")+'</label><input type="text" id="lf_pw" autocomplete="new-password" autocapitalize="none" spellcheck="false"></div>';
   html += '<div class="backupnote">Login IDs use small letters, numbers, dot, dash or underscore. A new password, role or store signs this login out on every phone.</div>';
@@ -4278,7 +4293,7 @@ function findAddBtn(el){
 }
 function emptyAction(el){
   var t = (el.getAttribute("data-en") || el.textContent || "").replace(/\s+/g," "), inView = function(v){ return !!el.closest("#view-"+v); };
-  if(/switched off for this outlet/.test(t)) return (isFullAccess() || myAccess()==="manager") ? { l:"Open settings", f:openUpiSettings } : null;
+  if(/switched off for this outlet/.test(t)) return (isFullAccess() || myRole()==="manager") ? { l:"Open settings", f:openUpiSettings } : null;
   if(/Add a hotel first/.test(t) && recTabAllowed("hotels")) return { l:"Open hotels", f:function(){ htSub = "hotels"; goRec("hotels"); renderHotelsView(); } };
   if(el.closest("#storeView") && /Add them in Stock/.test(t)) return { l:"Open stock", f:function(){ storeSub = "stock"; renderStoreView(); } };
   if(/Add ingredients first|Add products first|Add them in Stock|No cooked items yet/.test(t) && recTabAllowed("stock") && !el.closest("#stockView")) return { l:"Open stock", f:function(){ goRec("stock"); } };
@@ -8195,7 +8210,7 @@ function forecastIngredients(dateStr){
 var DEFAULT_MENU_CATS = ["Tea & coffee","Beverages","Snacks","Meals","Desserts"];
 var VEG_MARK = { veg:{ label:"Veg", color:"#1F8A3B" }, egg:{ label:"Egg", color:"#C99A06" }, nonveg:{ label:"Non-veg", color:"#A6402D" } };
 function targetFoodCost(){ var v = settings && +settings.targetFoodCost; return v>0 && v<100 ? v : 30; }
-function seesCosts(){ return isFullAccess() || myAccess()==="manager"; }
+function seesCosts(){ return isFullAccess() || myRole()==="manager"; }
 // Menu order = the order of the dish list: sections in the order they first come, dishes in list order. Menu, Counter,
 // the printed menu and the customer page all follow it; ↕ Arrange menu order changes it. Unused default sections
 // come after (for the section picker).
@@ -11084,7 +11099,7 @@ function openStoreBuy(){
 }
 // Dashboard: parking and the general store this month (only where they are switched on).
 function extraBizCard(){
-  if(!(parkingOn() || storeOn()) || !(isFullAccess() || myAccess()==="manager")) return "";
+  if(!(parkingOn() || storeOn()) || !(isFullAccess() || myRole()==="manager")) return "";
   var mk = fmtDate(new Date()).slice(0,7), inM = function(d){ return !!d && d.slice(0,7)===mk; }, html = '<div class="card" style="margin-bottom:16px;"><h3>Other businesses · '+esc(monthLabel(mk))+'</h3>';
   if(parkingOn()){ var pin = parking.filter(function(p){ return p.status==="in"; }), due = pin.reduce(function(a,p){ return a+Math.max(0, parkBill(p).due); },0);
     html += '<div class="psrow" data-xb="parking" style="cursor:pointer;"><span>'+ico("parking")+'Parking · '+pin.length+' parked now'+(due>0?' · '+rupee(due)+' to collect':'')+'</span><b>'+rupee(parkPaymentsIn(inM))+'</b></div>'; }
@@ -11164,8 +11179,8 @@ function poMine(po){ return po.by===myLogin(); }
 // Owner's own orders: wait for a separate ✔ Approve (default), or approve on saving (setting).
 function poSelfApprove(){ return settings.poSelfApprove === true; }
 function poLinesKey(lines){ return JSON.stringify((lines||[]).map(function(l){ return [String(l.item||"").trim().toLowerCase(), +l.qty||0, String(l.unit||""), +l.rate||0]; })); }
-function canApprovePo(po){ var a = myAccess(); return isFullAccess() || (a==="manager" && poTotalOf(po) <= poManagerLimit()+0.5); }
-function isMgrOrFull(){ return isFullAccess() || myAccess()==="manager"; }
+function canApprovePo(po){ var a = myRole(); return isFullAccess() || (a==="manager" && poTotalOf(po) <= poManagerLimit()+0.5); }
+function isMgrOrFull(){ return isFullAccess() || myRole()==="manager"; }
 function stamp(){ var d = new Date(); return fmtDate(d)+" "+nowHM(); }
 function poLog(po, what){ po.history = (po.history||[]).concat([{ at:stamp(), who:myName(), what:what }]); }
 // Last price paid for an item, in the unit asked for (kg vs g, litre vs ml handled).
@@ -11216,7 +11231,7 @@ function renderOrdersView(){
       return '<div class="psrow"><span>'+esc(v||"No usual vendor")+' · '+lowV[v]+' item'+(lowV[v]!==1?'s':'')+'</span><button class="btn-additem" style="width:auto;padding:8px 12px;white-space:nowrap;flex-shrink:0;margin-left:8px;" data-polow="'+esc(v)+'">Make request</button></div>'; }).join("")+'</div>';
   }
   if(isFullAccess()) html += '<div class="backupnote">Managers can approve orders up to <b>'+rupee(poManagerLimit())+'</b>; bigger ones come to you. Your own orders '+(poSelfApprove() ? 'are approved when you save them' : 'wait for you to tap ✔ Approve')+'. <a href="#" id="po_limit">Change</a></div>';
-  else if(myAccess()==="manager") html += '<div class="backupnote">You can approve orders up to <b>'+rupee(poManagerLimit())+'</b>. Bigger ones go to the owner.</div>';
+  else if(myRole()==="manager") html += '<div class="backupnote">You can approve orders up to <b>'+rupee(poManagerLimit())+'</b>. Bigger ones go to the owner.</div>';
   var mine = pos.filter(poNeedsMe);
   var order = ["review","requested","approved","ordered","partial","received","rejected","cancelled"];
   var list = pos.slice().sort(function(a,b){ return order.indexOf(a.status)-order.indexOf(b.status) || (b.no||0)-(a.no||0); });
@@ -11265,7 +11280,7 @@ function openPoForm(id, preset){
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-pl]"), function(inp){ var l = d.lines[+inp.getAttribute("data-pl")], f = inp.getAttribute("data-f"); l[f] = inp.value; });
   }
   function totalBox(){ var t = poTotalOf(d), b = document.getElementById("po_tot"); if(!b) return;
-    var lim = myAccess()==="manager" && t > poManagerLimit()+0.5;
+    var lim = myRole()==="manager" && t > poManagerLimit()+0.5;
     b.innerHTML = 'Estimated total <b>'+rupee(t)+'</b>'+(lim ? '<br><span class="warnamt">Above your '+rupee(poManagerLimit())+' limit, so it goes to the owner.</span>' : ''); }
   function draw(){
     var items = ingredients.map(function(g){ return g.name; });
@@ -11285,7 +11300,7 @@ function openPoForm(id, preset){
     html += '<button class="btn-additem" id="po_addl">+ Add item</button>';
     html += '<div class="backupnote" id="po_tot" style="margin-top:12px;"></div>';
     html += '<div class="field"><label>Note (optional)</label><input id="po_note" value="'+esc(d.note||"")+'" placeholder="e.g. need fresh paneer, not frozen"></div>';
-    var act = po ? "Save changes" : (isFullAccess() && poSelfApprove()) ? "Save & approve" : (isFullAccess() || myAccess()==="manager") ? "Save" : "Send request";
+    var act = po ? "Save changes" : (isFullAccess() && poSelfApprove()) ? "Save & approve" : (isFullAccess() || myRole()==="manager") ? "Save" : "Send request";
     html += '<div class="err" id="po_err"></div><div class="sheetbtns"><button class="btn-cancel" id="po_cancel">Cancel</button><button class="btn-save" id="po_save">'+act+'</button></div>';
     sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
     totalBox();
@@ -11394,14 +11409,14 @@ function openPoDetail(id){
   var b = [], mgr = isMgrOrFull();
   if(po.status==="requested" || po.status==="review"){
     if((po.status==="requested" && mgr && canApprovePo(po)) || (po.status==="review" && isFullAccess())) b.push(['pd_ok','btn-save',ico("check")+'Approve']);
-    if(po.status==="requested" && myAccess()==="manager") b.push(['pd_up','btn-cancel','Send to owner']);
+    if(po.status==="requested" && myRole()==="manager") b.push(['pd_up','btn-cancel','Send to owner']);
     if((po.status==="requested" && mgr) || (po.status==="review" && isFullAccess())) b.push(['pd_no','btn-del','Reject']);
     if(mgr || (poMine(po) && po.status==="requested")) b.push(['pd_edit','btn-cancel',ico("edit")+'Edit']);
     if(poMine(po) && po.status==="requested") b.push(['pd_cx','btn-del','Cancel request']);
   }
   if(po.status==="approved" && mgr){ b.push(['pd_wa','btn-save',ico("send")+'Send to vendor on WhatsApp']); b.push(['pd_ord','btn-cancel','Ordered by phone']); b.push(['pd_edit','btn-cancel',ico("edit")+'Edit']); }
   if((po.status==="ordered" || po.status==="partial") && canWriteKey(PURCH_KEY)) b.push(['pd_rcv','btn-save',ico("box")+'Goods arrived — check & receive']);
-  if(po.status==="requested" && myAccess()==="manager" && !canApprovePo(po)) html += '<div class="backupnote warnamt">'+rupee(tot)+' is above your '+rupee(poManagerLimit())+' limit. Send it to the owner.</div>';
+  if(po.status==="requested" && myRole()==="manager" && !canApprovePo(po)) html += '<div class="backupnote warnamt">'+rupee(tot)+' is above your '+rupee(poManagerLimit())+' limit. Send it to the owner.</div>';
   html += '<div class="pdacts">'+b.map(function(x){ return '<button class="'+x[1]+'" id="'+x[0]+'">'+x[2]+'</button>'; }).join("")+'</div>';
   if((po.history||[]).length) html += '<div class="dgroup">History</div>'+po.history.map(function(h){ return '<div class="meta" style="padding:2px 0;">'+esc(h.at)+' · '+esc(h.who)+' · '+esc(h.what)+'</div>'; }).join("");
   html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="pd_close" style="flex:1;">Close</button></div>';
@@ -11431,7 +11446,7 @@ function openPoReceive(id){
   var po = poById(id); if(!po) return;
   var got = {}; (po.received||[]).forEach(function(r){ got[r.lineId] = (got[r.lineId]||0) + (+r.qty||0); });
   var rows = (po.lines||[]).map(function(l){ var left = Math.max(0, (+l.qty||0) - (got[l.id]||0)); return { l:l, qty:left, rate:+l.rate||"" }; }).filter(function(r){ return r.qty>0; });
-  var sheet = document.getElementById("sheet"), full = isFullAccess() || myAccess()==="manager";
+  var sheet = document.getElementById("sheet"), full = isFullAccess() || myRole()==="manager";
   var html = '<h2 class="serif">'+icoT("box")+'Receive '+poNo(po)+'</h2><div class="backupnote">Check each item as it is unloaded. Change the quantity if less came, and the price if the bill says something else.</div>';
   html += rows.map(function(r, i){
     return '<div class="card rcvrow" style="margin-bottom:8px;padding:12px 12px;"><b>'+esc(r.l.item)+'</b><div class="muted" style="font-size:12px;">ordered '+fmtQty(r.l.qty)+' '+esc(r.l.unit)+(got[r.l.id]?' · '+fmtQty(got[r.l.id])+' already received':'')+(r.l.rate?' · expected '+rupeeFine(r.l.rate)+'/'+esc(r.l.unit):'')+'</div>'+
@@ -11530,7 +11545,7 @@ function renderKitchen(){
   if(kView==="home"){
     var low = kSeesStock() ? stockAlerts().length : 0, ord = kOrdered().length, mine = kMyRequests();
     html += '<div class="listhead"><h2 class="serif">Kitchen · रसोई</h2></div>';
-    if(myAccess()==="chef") html += attentionCard();
+    if(myRole()==="chef") html += attentionCard();
     var act = activeTickets(), cookL = act.filter(function(t){ return t.status==="new" || t.status==="cooking"; }), cook = cookL.length, liveN = act.length, lateC = cookL.some(lvLate) ? ' class="late"' : '';
     html += '<div class="khome">';
     // Badges are ink; brick only when an order is late or a daily check was missed (VIS-14).
@@ -11793,7 +11808,7 @@ function tomorrowForecast(){
   dishes.sort(function(a,b){ return b.q-a.q; });
   return { date:t, sales: Math.round(sameWeekdayAvg(t, salesOn)), dishes:dishes };
 }
-function canSummary(){ return isFullAccess() || myAccess()==="manager"; }
+function canSummary(){ return isFullAccess() || myRole()==="manager"; }
 // The day in a few lines, ready for WhatsApp.
 function dailySummary(d){
   var L = [], when = parseDate(d).toLocaleDateString("en-IN",{ weekday:"long", day:"numeric", month:"short" });
@@ -16046,7 +16061,7 @@ function shiftDayStatus(d){
     return { name:n, counts:res, cls: !res.length ? "none" : res.some(function(x){ return x.cls==="bad"; }) ? "bad" : res.some(function(x){ return x.cls==="warnamt"; }) ? "warnamt" : "ok" }; });
 }
 function shiftDayHtml(d){
-  var blind = myAccess()==="billing", today = fmtDate(new Date());
+  var blind = myRole()==="billing", today = fmtDate(new Date());
   var html = '<div class="dgroup">By shift · शिफ्ट वार</div>';
   html += shiftDayStatus(d).map(function(st){
     if(!st.counts.length) return '<div class="psrow"><span><b>'+esc(st.name)+'</b></span><b class="muted" style="font-weight:400;">'+(d<=today?'not counted':'—')+'</b></div>';
@@ -16077,7 +16092,7 @@ function shiftStartGuess(d, name){
 function shiftSpan(c){ return c.from ? c.from+" → "+c.time : c.time; }
 function shiftAt(d, hm){ var t = String(hm||"00:00").split(":"); return parseDate(d).getTime() + ((+t[0]||0)*60 + (+t[1]||0))*60000; }
 function openShiftCount(id, back, dateStr){
-  var rec = id ? shiftCash.find(function(x){ return x.id===id; }) : null, today = fmtDate(new Date()), d = rec ? rec.date : (dateStr && dateStr <= today ? dateStr : today), blind = myAccess()==="billing";
+  var rec = id ? shiftCash.find(function(x){ return x.id===id; }) : null, today = fmtDate(new Date()), d = rec ? rec.date : (dateStr && dateStr <= today ? dateStr : today), blind = myRole()==="billing";
   var people = activeStaff().map(function(s){ return s.name; }).concat(PARTNERS).filter(function(n, i, a){ return n && a.indexOf(n)===i; });
   var by = rec ? rec.byName : (myName()||"Owner");
   var html = '<h2 class="serif">'+icoT("calc")+'Shift cash count</h2><div class="backupnote">'+esc(parseDate(d).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}))+'. Count every note and coin in the counter at the end of the shift, before handing over. · शिफ्ट ख़त्म होने पर गल्ला गिनें।</div>'+
@@ -16189,7 +16204,7 @@ function openDenomReport(day){
 }
 // The shift counts of a day, for the Cash screen.
 function shiftCountsCard(d){
-  var list = shiftCountsOn(d), blind = myAccess()==="billing";
+  var list = shiftCountsOn(d), blind = myRole()==="billing";
   var html = '<div class="card" style="margin-bottom:16px;"><h3>'+icoT("calc")+'Shift counts <span class="muted">· '+esc(fmtD(d))+'</span></h3>';
   if(!list.length) html += '<div class="backupnote" style="margin:0 0 8px;">No shift counted yet. Count the counter at the end of each shift.</div>';
   html += list.map(function(c){ var e = shiftExpected(c), diff = r2((+c.total||0) - e.expected);
@@ -16250,7 +16265,9 @@ function openTicketFor(table){ return liveOrders.find(function(t){ return t.type
 //   ""            not chosen yet: the standard Counter, as before.
 function serviceStyle(){ var st = settings.serviceStyle; return st==="cafe" || st==="restaurant" ? st : ""; }
 var counterOneOff = null;   // cafe: this one bill is a delivery / Zomato / Swiggy order; the Counter goes back to tokens after it
-function rushOn(){ return serviceStyle()==="cafe" && !counterOneOff; }
+function rushOn(){ return serviceStyle()==="cafe" && !counterOneOff && !isWaiterLogin(); }
+// Waiter / captain: takes table orders and sends them to the kitchen; the counter makes the bill.
+function isWaiterLogin(){ return myAccess()==="waiter" || (!canWriteKey(SALES_KEY) && canWriteKey(LIVE_KEY) && myRole()==="billing"); }
 function setRush(on){ settings.serviceStyle = on ? "cafe" : ""; saveSettings(); }   // for older code paths; screens set it in Settings only
 function multiBillOn(){ var st = serviceStyle(); return st==="restaurant" ? settings.multiBill!==false : st==="" && settings.multiBill===true; }
 // Open dine-in bills on a table (several when the table holds more than one bill), oldest first.
@@ -16394,7 +16411,7 @@ function createTicket(o){
   tLog(t, "placed"); liveOrders.push(t); saveLive(); return t;
 }
 // Edit the cafe's tables: rename, remove, add, reorder. A table with an open (unpaid) order can't be removed.
-function canEditTables(){ return isFullAccess() || myAccess()==="manager"; }
+function canEditTables(){ return isFullAccess() || myRole()==="manager"; }
 function openTablesEditor(back){
   var list = cafeTables().slice(), sheet = document.getElementById("sheet"), zones = list.map(tableZone);
   function draw(){
@@ -16425,6 +16442,7 @@ function openTablesEditor(back){
   draw();
 }
 function counterBarLabel(){
+  if(isWaiterLogin()){ if(counterType!=="dine") counterType = "dine"; if(counterTicket) return "Bill at the counter"; }
   if(rushOn()) return "Pay now";   // short, so it fits next to Pay later on one line
   if(counterTicket) return "Bill ➜";
   if(counterType==="dine"){
@@ -16904,7 +16922,7 @@ function discountAmt(sub){
 // What the customer pays: items less discount, plus the delivery charge (same as the Bill screen).
 function billNet(){ var sub = orderTotal(); return sub - discountAmt(sub) + (counterType==="delivery" ? (+((counterMeta||{}).charge)||0) : 0); }
 function maxDiscPct(){ var v = settings.maxDiscountPct; return (v===0 || +v>0) ? +v : 10; }
-function discLimited(){ return myAccess()==="billing"; }
+function discLimited(){ return myRole()==="billing"; }
 function activeOffers(){ return offers.filter(function(o){ return o && o.active!==false && +o.value>0; }); }
 function offerLabel(o){ return o.name+" ("+(o.kind==="pct" ? o.value+"%" : "₹"+o.value)+" off)"; }
 function discWithinLimit(kind, value, sub){
@@ -17091,7 +17109,7 @@ function renderCounter(){
     (canWriteKey(LIVE_KEY) && waiterOn() ? (function(){ var wm = waiterMode(), wn = wm ? waiterTasks(wm!=="all"?wm:"").length : waiterTasks("").length; return '<button id="ct_waiter" class="'+(wm?"on":"")+(wn?" warn":"")+'">'+ico("tray")+'Waiter'+(wn?' ('+wn+')':'')+'</button>'; })() : '')+
     '<button id="ct_simple" class="'+(simple?"on":"")+'" aria-pressed="'+(simple?"true":"false")+'">'+ico("textsize")+(simple?"Big & simple: ON":"Big & simple")+'</button>'+
     '<button id="ct_voice" class="'+(voiceOn()?"on":"")+'" aria-pressed="'+(voiceOn()?"true":"false")+'">'+ico(voiceOn()?"volume":"mute")+'Voice · आवाज़</button>'+
-    ((isFullAccess() || myAccess()==="manager") && !simple ? '<button id="ct_upi">'+ico("gear")+'Settings</button>' : '')+'</div>';
+    ((isFullAccess() || myRole()==="manager") && !simple ? '<button id="ct_upi">'+ico("gear")+'Settings</button>' : '')+'</div>';
   if(!canBill) html += '<div class="backupnote">This login can look but cannot make bills.</div>';
   var items = counterItems();
   if(!items.length){
@@ -20071,7 +20089,7 @@ function openCashDayForm(dateStr){
 
   // Billing counts "blind": the expected amount isn't shown, so the count is honest; the
   // manager and owner see the difference.
-  var blind = myAccess()==="billing";
+  var blind = myRole()==="billing";
   if(blind) html += '<div class="backupnote">Count all the cash in the counter and enter it below. The manager checks it against the sales.</div>';
   html += '<div class="card" style="margin-bottom:12px;'+(blind?'display:none;':'')+'">';
   html += '<div class="psrow"><span>Opening cash</span><b>'+rupee(openingCashFor(dateStr))+'</b></div>';
@@ -20212,7 +20230,7 @@ function openCashDayForm(dateStr){
     saveCashDays();
     var diff = counted - expectedCash(dateStr);
     closeForm(); renderAll();
-    try{ appCard(dayDoneHtml(dateStr, newRec, diff, myAccess()==="billing")); buzz(15); }
+    try{ appCard(dayDoneHtml(dateStr, newRec, diff, myRole()==="billing")); buzz(15); }
     catch(e){ if(Math.abs(diff) >= 1) appAlert("Recorded. The counter is " + rupee(Math.abs(diff)) + (diff<0 ? " short" : " over") + " against what was expected — worth checking with " + incharge + " while it's fresh."); else appAlert("Saved. Thank you."); }
   });
 }
@@ -22074,7 +22092,7 @@ function renderAttendView(){
   var people = activeStaff();
   if(people.length===0){ el.innerHTML = html + '<div class="empty">Add staff first.</div>'; wireDateStepper("att"); wireAttMode(el); return; }
 
-  html += '<div class="zbtns" style="margin-bottom:12px;"><button class="btn-save" id="att_face">'+ico("user")+'Face check-in / out</button>'+(canWriteKey(SETTINGS_KEY) && (isFullAccess() || myAccess()==="manager") ? '<button class="btn-additem" id="att_loc">'+ico("pin")+(settings.outletLoc?'Cafe location ✔':'Set cafe location')+'</button>' : '<span></span>')+'</div>';
+  html += '<div class="zbtns" style="margin-bottom:12px;"><button class="btn-save" id="att_face">'+ico("user")+'Face check-in / out</button>'+(canWriteKey(SETTINGS_KEY) && (isFullAccess() || myRole()==="manager") ? '<button class="btn-additem" id="att_loc">'+ico("pin")+(settings.outletLoc?'Cafe location ✔':'Set cafe location')+'</button>' : '<span></span>')+'</div>';
   if(canWriteKey(ATTEND_KEY)) html += '<button class="btn-additem" id="att_allpresent" style="margin-bottom:12px;">Mark everyone rostered (not marked yet) as present</button>';
   html += people.map(function(s){
     var a = attendFor(staffDate, s.id);
@@ -22115,7 +22133,7 @@ function setAttendance(staffId, status, skipToggle){
 // ---- Staff home ("My day"): a clean start screen for chef and counter logins ----
 // Owners, partners and managers keep the full admin app. Staff see who they are, their shift and
 // attendance, big buttons for only their own jobs, their tasks for today and who's on shift.
-function isStaffUI(){ var a = myAccess(); return a==="chef" || a==="billing"; }
+function isStaffUI(){ var a = myRole(); return a==="chef" || a==="billing"; }
 function myStaffRec(){
   var w = cloud.who; if(!w) return null;
   try{ var linked = myStaff(); if(linked) return linked; }catch(e){}
@@ -22129,7 +22147,7 @@ function greetWord(){ var h = new Date().getHours(); return h<12 ? "Good morning
 function renderHome(){
   var el = document.getElementById("homeView"); if(!el) return;
   if(!isStaffUI()){ el.innerHTML = ""; return; }
-  var today = fmtDate(new Date()), a = myAccess(), me = null, html = "";
+  var today = fmtDate(new Date()), a = myRole(), me = null, html = "";
   try{ me = myStaffRec(); }catch(e){}
   // Who, shift, attendance
   var shiftTxt = "", att = null;
@@ -24038,7 +24056,7 @@ function openAddChooser(){
     {t:"expense", label:"Expense", cls:"expense", ic:"wallet"}
   ];
   var tkey = { sale:SALES_KEY, purchase:PURCH_KEY, investment:INVEST_KEY, expense:EXPENSE_KEY, tally:SALES_KEY };
-  opts = opts.filter(function(o){ return o.t==="report" ? (isFullAccess() || myAccess()==="manager") : (!tkey[o.t] || canEditKey(tkey[o.t])); });
+  opts = opts.filter(function(o){ return o.t==="report" ? (isFullAccess() || myRole()==="manager") : (!tkey[o.t] || canEditKey(tkey[o.t])); });
   var html = '<h2 class="serif">Add entry</h2><div class="chooserow p2add">'+opts.map(function(o){
     return '<button class="chooseopt '+o.cls+'" data-t="'+o.t+'"><i class="ci">'+lineIcon(o.ic)+'</i><span>'+o.label+'</span></button>';
   }).join("")+'</div><div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="ch_cancel" style="flex:1;">Cancel</button></div>';
@@ -24962,7 +24980,7 @@ var NAV_BARS = { full:["dashboard","counter","calendar","staff","records"], mana
 function currentViewName(){ var a = document.querySelector(".view.active"); return a ? a.id.replace(/^view-/, "") : ""; }
 function navOverflow(){
   var nav = document.querySelector("nav.tabs"), more = document.getElementById("navMore"); if(!nav || !more) return;
-  var staffUI = isStaffUI(), a = myAccess();
+  var staffUI = isStaffUI(), a = myRole();
   var bar = staffUI ? (NAV_BARS[a] || NAV_BARS.billing) : (a==="manager" ? NAV_BARS.manager : NAV_BARS.full);
   var btns = Array.prototype.filter.call(nav.querySelectorAll("button[data-v]"), function(b){ return b.style.display!=="none"; });
   var shown = btns.map(function(b){ return b.getAttribute("data-v"); });
@@ -25424,7 +25442,9 @@ function cbarHtml(){
 }
 function wireCbar(root){
   var canBill = canWriteKey(SALES_KEY);
-  var go = root.querySelector("#ct_go"); if(go) go.addEventListener("click", function(){ if(!canBill){ appAlert("This login cannot make bills."); return; } tapGuard(350); counterGo(); });
+  var go = root.querySelector("#ct_go"); if(go) go.addEventListener("click", function(){
+    if(isWaiterLogin()){ if(counterTicket){ appAlert("The counter makes the bill. Tell the billing staff this table wants to pay."); return; } counterType = "dine"; tapGuard(350); counterGo(); return; }
+    if(!canBill){ appAlert("This login cannot make bills."); return; } tapGuard(350); counterGo(); });
   var lt = root.querySelector("#ct_later"); if(lt) lt.addEventListener("click", function(){ if(!canBill){ appAlert("This login cannot make bills."); return; } saveTabFromCounter(); });
   var cl = root.querySelector("#ct_clear"); if(cl) cl.addEventListener("click", function(){ clearCounterOrder(); });
 }
@@ -25683,7 +25703,7 @@ function lvRedrawLater(){
 // Changes made on this phone never alert it. kcRemote is set when another phone's live orders were just applied.
 var kcSeen = null, kcBanner = [], kcRemote = false, kcTimer = null;
 function kcViewOn(name){ var v = document.getElementById("view-"+name); return !!v && v.classList.contains("active"); }
-function kcRole(){ var a = myAccess(); if(a==="chef" || kcViewOn("kitchen")) return "cook"; if(a==="billing" || kcViewOn("counter")) return "counter"; return ""; }
+function kcRole(){ var a = myRole(); if(a==="chef" || kcViewOn("kitchen")) return "cook"; if(a==="billing" || kcViewOn("counter")) return "counter"; return ""; }
 function liveApplied(){ kcRemote = true; clearTimeout(kcTimer); kcTimer = setTimeout(function(){ kcTimer = null; try{ kitchenCheck(); }catch(e){} }, 0); }
 function kitchenCheck(){
   var remote = kcRemote, role = kcRole(), first = kcSeen===null, fresh = [], keys = {};
@@ -25727,7 +25747,7 @@ function renderKitchenBar(){
 // Taps: note touches on the open sheet (no redraw under a finger) and wake the sound for staff logins (browsers need a tap).
 document.addEventListener("pointerdown", function(e){
   var s = document.getElementById("sheet"); if(s && e.target && s.contains(e.target)) lvTouchAt = Date.now();
-  try{ var a = myAccess(); if((a==="chef" || a==="billing") && (!waiterAudio || waiterAudio.state==="suspended")) waiterUnlockSound(); }catch(err){}
+  try{ var a = myRole(); if((a==="chef" || a==="billing") && (!waiterAudio || waiterAudio.state==="suspended")) waiterUnlockSound(); }catch(err){}
 }, true);
 
 // ---- Kitchen sub-screens and the shopping list ----

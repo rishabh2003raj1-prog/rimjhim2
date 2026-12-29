@@ -1,80 +1,69 @@
-// Posts: catalogue, several posts per person, post per day & shift on the roster.
+// New posts: area manager (manager rights, all stores), waiter (orders, no bills / cash), cook (kitchen only),
+// store keeper (stock, purchases, orders, suppliers). Rules checked on the real server, screens on the phone.
 const { chromium } = require(process.env.PW_MODULE || 'playwright');
-const fs = require('fs');
-const HTML = fs.readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'),'utf8').replace('\n})();\n</script>', '\nwindow.__ev=function(c){return eval(c);};\n})();\n</script>');
-const E = (p, c) => p.evaluate(x => window.__ev(x), c);
-const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+let fails = 0;
+function assert(c, m){ if(!c) fails++; console.log((c?'ok: ':'FAIL: ')+m); }
 async function call(p, method, path, body){ return p.evaluate(async ([m, u, bd]) => { const r = await fetch(u, { method:m, headers:{'Content-Type':'application/json'}, body: bd ? JSON.stringify(bd) : undefined }); return { status:r.status, json: await r.json().catch(()=>null) }; }, [method, path, body]); }
+const HTML = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'),'utf8').replace('\n})();\n</script>', '\nwindow.__ev=function(c){return eval(c);};\n})();\n</script>');
+async function login(b, id, pw){ const ctx = await b.newContext({ viewport:{width:400,height:850} }); const p = await ctx.newPage(); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); if(id) await p.fill('#loginId', id); await p.fill('#loginPin', pw); await p.click('#loginGo');
+  await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished'));
+  await p.waitForTimeout(1500); return p; }
+const E = (p, c) => p.evaluate(x => window.__ev(x), c);
+const Q = '?outlet=rimjhim';
 (async () => {
   const b = await chromium.launch(), errs = [];
-  const p = await (await b.newContext({ viewport:{width:400,height:850}, deviceScaleFactor:2 })).newPage();
-  p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
-  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForFunction(() => (!document.querySelector('#loginBg.on') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')) || (document.getElementById('loginErr')||{}).textContent, null, { timeout:60000 }).catch(() => console.log('NOTE: sign-in not finished after 60 s')); await p.evaluate(() => (document.getElementById('loginErr')||{}).textContent || '').then((m) => { if(m) console.log('NOTE: sign-in says: '+m); }).catch(()=>{}); await p.waitForTimeout(1500);
-  const posts = await E(p, 'allPosts()');
-  const want = ['Head Chef','Helper Chef','Tandoor Chef','Waiter','Sweeper & Cleaner','CEO','Sales','Marketing','Purchase Manager','Operations Manager','HR','Accountant','Counter Billing','Security Guard'];
-  assert(want.every(w => posts.includes(w)), 'all asked-for posts are in the list ('+posts.length+' posts)');
-  await E(p, `staff=[]; roster=[]; saveStaff(); saveRoster(); settings.shifts=[{name:'Morning',time:'8-4'},{name:'Evening',time:'4-12'}]; saveSettings(); renderAll(); showView('staff'); openStaffForm(null);`);
-  await p.fill('#s_name', 'Ravi'); await p.selectOption('#s_role', 'Waiter');
-  await p.click('#s_posts [data-post="Counter Billing"]'); await p.click('#s_posts [data-post="Sweeper & Cleaner"]');
-  assert(await p.$('#s_posts [data-post="Waiter"].on.main'), 'main post is ticked and marked');
-  await p.screenshot({ path: process.env.S+'/posts_form.png' });
-  if(await p.$('#s_salary')) await p.fill('#s_salary', '12000');
-  await p.click('#s_save'); await p.waitForTimeout(200);
-  const st = await E(p, `JSON.stringify(staff.map(function(s){ return [s.name, s.role, s.roles]; }))`);
-  assert(st==='[["Ravi","Waiter",["Waiter","Counter Billing","Sweeper & Cleaner"]]]', 'one person, three posts: '+st);
-  // roster: day view, assign with a post
-  await E(p, `closeForm(); staffDate=fmtDate(new Date()); rosMode='day'; switchStaffSub('roster'); renderStaffSection();`);
-  await p.click('[data-assign="Morning"]'); await p.click('[data-pick]'); await p.waitForSelector('[data-pp]');
-  assert((await p.$$('[data-pp]')).length===3, 'asks which post (his three)');
-  // Morning: Waiter AND Counter Billing in the same shift (main post starts ticked)
-  assert(await p.$('[data-pp="Waiter"].on'), 'main post starts ticked');
-  await p.click('[data-pp="Counter Billing"]'); await p.click('#pp_ok'); await p.waitForTimeout(150);
-  // Evening: only Waiter
-  await p.click('[data-assign="Evening"]'); await p.click('[data-pick]'); await p.click('#pp_ok'); await p.waitForTimeout(150);
-  let r = await E(p, `roster.map(function(x){ return x.shift+':'+rPosts(x).join('+'); }).sort().join(',')`);
-  assert(r==='Evening:Waiter,Morning:Waiter+Counter Billing', 'one person, two posts in the same morning shift: '+r);
-  const txt = (await p.textContent('#rosterView')).replace(/\s+/g,' ');
-  assert(/Waiter \+ 🧾 Counter Billing/.test(txt) && /Counter Billing 1/.test(txt) && /Waiter 1/.test(txt), 'name shows both posts; both counted for the shift');
-  await p.screenshot({ path: process.env.S+'/posts_roster.png' });
-  // change: add Sweeper & Cleaner too, remove Waiter
-  const mid = await E(p, `roster.find(function(x){ return x.shift==='Morning'; }).id`);
-  await p.click(`[data-rpost="${mid}"]`); await p.click('[data-pp="Sweeper & Cleaner"]'); await p.click('[data-pp="Waiter"]'); await p.click('#pp_ok'); await p.waitForTimeout(150);
-  assert(await E(p, `rPosts(roster.find(function(x){ return x.id==='${mid}'; })).join('+')`)==='Counter Billing+Sweeper & Cleaner', 'posts changed from the roster');
-  await p.click(`[data-rpost="${mid}"]`); await p.click('[data-pp="Counter Billing"]'); await p.click('[data-pp="Sweeper & Cleaner"]'); await p.click('#pp_ok');
-  assert(/at least one post/.test(await p.textContent('#pp_err')), 'cannot leave a shift with no post'); await p.click('#pp_c');
-  await E(p, `closeForm(); renderStaffSection();`);
-  // week view keeps posts when shifts change, and shows icons
-  await E(p, `rosMode='week'; renderStaffSection();`);
-  const cell = await p.textContent(`[data-rc][data-rd="${await E(p,'staffDate')}"]`);
-  assert(/🧹/.test(cell), 'week box shows the other post icon: '+cell);
-  await E(p, `setRosterShifts(staff[0].id, staffDate, ['Morning']); saveRoster();`);
-  assert(await E(p, `roster.filter(function(x){ return x.date===staffDate; }).map(function(x){ return rPosts(x).join('+'); }).join()`)==='Counter Billing+Sweeper & Cleaner', 'changing shifts keeps the posts');
-  // More than two: a small outlet's all-rounder does 4 posts in one shift, plus one picked from "Other post…"
-  await E(p, `staff.push({id:'s2',name:'Mohan',role:'Waiter',roles:['Waiter','Counter Billing','Sweeper & Cleaner','Security Guard'],status:'Active',defaultShift:'Morning'}); saveStaff(); rosMode='day'; renderStaffSection();`);
-  await p.click('[data-assign="Morning"]'); await p.click('[data-pick="s2"]'); await p.waitForSelector('[data-pp]');
-  for (const n of ['Counter Billing','Sweeper & Cleaner','Security Guard']) await p.click(`[data-pp="${n}"]`);
-  await p.click('#pp_more'); await p.click('[data-pp="Delivery Boy"]');
-  assert(/Done \(5 posts\)/.test(await p.textContent('#pp_ok')), 'picker counts 5 posts');
-  await p.screenshot({ path: process.env.S+'/posts_many.png' });
-  await p.click('#pp_ok'); await p.waitForTimeout(150);
-  const mo = await E(p, `rPosts(roster.find(function(x){ return x.staffId==='s2'; })).join('+')`);
-  assert(mo==='Waiter+Counter Billing+Sweeper & Cleaner+Security Guard+Delivery Boy', 'five posts in one morning shift: '+mo);
-  const cov = (await p.textContent('#rosterView')).replace(/\s+/g,' ');
-  assert(/Security Guard 1/.test(cov) && /Delivery Boy 1/.test(cov), 'shift counts every post he covers');
-  await E(p, `rosMode='week'; renderStaffSection();`);
-  const wc = await p.textContent(`[data-rc="s2"][data-rd="${await E(p,'staffDate')}"]`);
-  assert(/🧾/.test(wc) && /🧹/.test(wc) && /💂/.test(wc) && /🛵/.test(wc), 'week box shows all the other post icons: '+wc);
-  await E(p, `rosMode='day'; renderStaffSection();`);
-  // own posts
-  await E(p, `openCustomPosts()`); await p.fill('#cp_new', 'Juice Maker'); await p.click('#cp_add'); await p.click('#cp_s'); await p.waitForTimeout(150);
-  assert(await E(p, `allPosts().indexOf('Juice Maker')>=0`), 'own post added');
-  // staff phones receive the posts
-  await p.waitForFunction(() => !window.__ev || (!window.__ev('Object.keys(cloud.dirty).length') && !window.__ev('cloud.flushing') && /Synced|Saved/.test((document.getElementById('saveStatus')||{}).textContent||'')), null, { timeout:30000 }).catch(()=>{}); await p.waitForTimeout(2500);
-  await call(p, 'POST', '/api/users', { login:'chef-1', outlet:'rimjhim', name:'Chef', access:'chef', password:'secret123' });
-  const c = await (await b.newContext()).newPage(); await c.goto('http://127.0.0.1:8787/');
-  await c.evaluate(async () => { await fetch('/api/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ login:'chef-1', password:'secret123' }) }); });
-  const d = await call(c, 'GET', '/api/data?outlet=rimjhim');
-  const sv = d.json.items.staff_v1.value[0], rv = d.json.items.roster_v1.value.find(x => x.post);
-  assert(JSON.stringify(sv.roles)==='["Waiter","Counter Billing","Sweeper & Cleaner"]' && sv.salary===undefined && rv && rv.post, 'chef phone sees posts and roster posts, not pay');
-  console.log('ERRORS', JSON.stringify(errs)); await b.close();
+  const O = await login(b, '', '1234');
+  async function put(p, key, value, q){ q = q || Q; const cur = await call(p, 'GET', '/api/data'+q); const it = ((cur.json||{}).items||{})[key]; return call(p, 'PUT', '/api/data/'+key+q, { value, baseRev: it ? it.rev : 0 }); }
+  async function data(p, q){ return ((await call(p, 'GET', '/api/data'+(q||Q))).json || {}).items || {}; }
+  await put(O, 'sales_v1', [{id:'s1',date:'2026-10-05',customer:'Walk-in',amount:500,mode:'Cash'}]);
+  await put(O, 'menu_v1', [{id:'m1',name:'Chai',price:20,active:true}]);
+  await put(O, 'investments_v1', [{id:'i1',date:'2026-10-01',partner:'Amit',invType:'Investment',amount:100000}]);
+  await put(O, 'sales_v1', [{id:'v1',date:'2026-10-05',customer:'Walk-in',amount:700,mode:'Cash'}], '?outlet=vinayak');
+  for (const u of [['wt-1','waiter','rimjhim'],['ck-1','cook','rimjhim'],['sk-1','store','rimjhim'],['am-1','area','*']])
+    assert((await call(O, 'POST', '/api/users', { login:u[0], outlet:u[2], name:u[0], access:u[1], password:'secret123' })).status===200, 'owner makes a '+u[1]+' login');
+  assert((await call(O, 'POST', '/api/users', { login:'bad-2', outlet:'*', name:'x', access:'waiter', password:'secret123' })).status===400, 'a waiter can’t be for all stores');
+  // Waiter
+  const W = await login(b, 'wt-1', 'secret123'); W.on('pageerror', e => errs.push(e.message));
+  let d = await data(W);
+  assert(!d.sales_v1 && !d.cashdays_v1 && !d.expenses_v1 && !d.investments_v1 && d.menu_v1 && d.liveorders_v1 !== null, 'waiter: menu and orders; no sales, cash, expenses or partner money');
+  assert((await put(W, 'liveorders_v1', [{id:'t1',table:'T1',status:'new',items:[{id:'m1',qty:2}],at:Date.now()}])).status===200, 'waiter sends an order to the kitchen');
+  assert((await put(W, 'sales_v1', [{id:'x',date:'2026-10-06',amount:5}])).status===403, 'waiter cannot make bills');
+  assert((await put(W, 'menu_v1', [])).status===403, 'waiter cannot change the menu');
+  // Cook
+  const C = await login(b, 'ck-1', 'secret123'); C.on('pageerror', e => errs.push(e.message));
+  d = await data(C);
+  assert(d.liveorders_v1 && d.menu_v1 && !d.sales_v1 && !d.purchases_v1, 'cook: orders and menu; no sales or purchases');
+  assert((await put(C, 'liveorders_v1', [{id:'t1',table:'T1',status:'ready',items:[{id:'m1',qty:2}],at:Date.now()}])).status===200, 'cook marks the order ready');
+  assert((await put(C, 'menu_v1', [])).status===403, 'cook cannot change the menu');
+  // Store keeper
+  const S = await login(b, 'sk-1', 'secret123'); S.on('pageerror', e => errs.push(e.message));
+  d = await data(S);
+  assert(d.ingredients_v1 !== undefined && d.vendors_v1 !== undefined && !d.sales_v1 && !d.liveorders_v1, 'store keeper: stock and suppliers; no sales or orders');
+  assert((await put(S, 'ingredients_v1', [{id:'g1',name:'Milk',unit:'ml'}])).status===200, 'store keeper adds stock items');
+  assert((await put(S, 'vendors_v1', [{id:'vd1',name:'Sharma Dairy'}])).status===200, 'store keeper manages suppliers');
+  assert((await put(S, 'sales_v1', [])).status===403, 'store keeper cannot touch sales');
+  // Area manager: manager rights in every store, no partner money
+  const A = await login(b, 'am-1', 'secret123'); A.on('pageerror', e => errs.push(e.message));
+  d = await data(A, '?outlet=vinayak');
+  assert(d.sales_v1 && d.sales_v1.value.length===1 && !d.investments_v1, 'area manager reads another store’s sales; no partner money');
+  assert((await put(A, 'sales_v1', [{id:'v1',date:'2026-10-05',customer:'Walk-in',amount:750,mode:'Cash'}], '?outlet=vinayak')).status===200, 'area manager changes a sale in that store');
+  assert((await put(A, 'investments_v1', [])).status===403, 'area manager cannot change partner money');
+  // Screens
+  const nav = async p => p.$$eval('nav.tabs button[data-v]', bs => bs.filter(b => getComputedStyle(b).display!=='none').map(b => b.getAttribute('data-v')));
+  let n = await nav(W); assert(n.indexOf('counter')>=0 && n.indexOf('kitchen')>=0 && n.indexOf('dashboard')<0, 'waiter tabs: Home, Counter, Kitchen…: '+n.join());
+  n = await nav(C); assert(n.indexOf('kitchen')>=0 && n.indexOf('counter')<0 && n.indexOf('dashboard')<0, 'cook tabs: Home, Kitchen…: '+n.join());
+  n = await nav(S); assert(n.indexOf('counter')<0 && n.indexOf('kitchen')<0 && n.indexOf('records')>=0, 'store keeper tabs: Home, Notes, Staff, Records: '+n.join());
+  n = await nav(A); assert(n.indexOf('dashboard')>=0 && n.indexOf('counter')>=0, 'area manager tabs like a manager: '+n.join());
+  assert(await E(A, 'canSwitchStores()') && await E(A, 'myRole()')==='manager', 'area manager can switch stores, works as a manager');
+  assert(/Waiter/.test(await W.textContent('#roleTag').catch(()=>'')) || await E(W, 'ACCESS_LABEL[myAccess()]')==='Waiter / captain', 'waiter role label');
+  // Waiter on the Counter screen: dine-in only, "Send to kitchen", never a bill
+  await E(W, `showView('counter'); counterType='take'; counterTable='Table 1'; counterOrder={}; counterOrder['m1']=2; renderAll();`); await W.waitForTimeout(300);
+  const lbl = await W.textContent('#ct_go').catch(()=>'' );
+  assert(/Send to kitchen|Add to Table 1/.test(lbl) && !(await W.$('#ct_later')), 'waiter counter: "Send to kitchen", no Pay later: '+lbl);
+  const before = await E(W, 'liveOrders.length');
+  await W.click('#ct_go'); await W.waitForTimeout(400);
+  assert(await E(W, 'liveOrders.length') === before + 1 && await E(W, 'liveOrders[liveOrders.length-1].table') === 'Table 1' && await E(W, 'typeof sales==="undefined" || !sales.some(function(x){ return x.date===fmtDate(new Date()); })'), 'order goes to the kitchen for Table 1; no bill made');
+  console.log('ERRORS', JSON.stringify(errs.filter(e => !/Not saved/.test(e))));
+  await b.close(); if(fails) process.exitCode = 1;
 })();

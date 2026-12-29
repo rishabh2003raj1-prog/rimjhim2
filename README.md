@@ -309,6 +309,10 @@ Every person can have their own login with a **role** (Outlets → Logins & role
 |---|---|
 | Owner (PIN) | Everything, every store, logins, backups |
 | Partner | **Sees** everything for one store or **all stores** (sales, purchases, expenses, partner money, reports, activity log) but **changes nothing** — only the owner (master partner) alters data. Opening an entry shows it view-only with **✉️ Ask the owner to correct this**; Add buttons say it is view only. Own approved phones and password only |
+| Area manager | The manager's rights for one store or **all stores** (switches stores); no partner money, loans, bank or salaries |
+| Waiter / captain | Counter screen in **dine-in only**: picks a table, adds items, **Send to kitchen** / Add to table; Kitchen (live orders); own duty. No bills, payments, cash or udhaar ("The counter makes the bill") |
+| Cook / helper | Kitchen screen (orders to cook, mark ready), menu & recipes to read, own duty |
+| Store keeper | Stock & counts, purchases, purchase orders, suppliers (central store / store room); no sales or cash |
 | Investor | Sees Dashboard, Calendar and Records (sales, purchases, expenses, invest, partners, loans, cash, bank) of one store or all stores; changes nothing; can send correction requests |
 | Manager | Sales, purchases, expenses (salary payments shown without names), bills, customers, stock, menu, assets, vendors, cash count & handover, staff (no pay), roster, attendance, tasks, meals |
 | Chef / kitchen | Menu & recipes, stock, purchases (adds), purchase orders, assets, vendors (view), **My duty**, team roster (view), staff meals |

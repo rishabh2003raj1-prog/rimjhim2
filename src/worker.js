@@ -189,7 +189,20 @@ async function whoIs(req, env) {
 // HERE on the server - the app's screens only follow along. A restricted login never
 // receives data it may not see, and when it saves a list the server merges: records it
 // cannot see are kept exactly as they are, so a staff phone can never wipe them.
-const ACCESS_LEVELS = ["partner", "investor", "manager", "chef", "billing", "full"];
+const ACCESS_LEVELS = ["partner", "investor", "area", "manager", "chef", "cook", "store", "billing", "waiter", "full"];
+// Posts built on a base role (same rules) but limited to the lists their job needs.
+//   area   = area / operations manager: manager rules, may be for all stores
+//   waiter = takes orders at tables (live orders), sees the menu; no bills, payments or cash
+//   cook   = kitchen screen: live orders, menu & stock to read
+//   store  = store keeper (central store / store room): stock, purchases, purchase orders, vendors
+const COMMON_STAFF_KEYS = ["settings_v1", "staff_v1", "roster_v1", "attendance_v1", "tasks_v1", "checks_v1", "notes_v1", "corrections_v1", "checkins_v1", "partners_v1"];
+const POSTS = {
+  area:   { base: "manager", keys: null },
+  waiter: { base: "billing", keys: COMMON_STAFF_KEYS.concat(["liveorders_v1", "menu_v1", "ingredients_v1", "offers_v1", "customers_v1"]), over: { customers_v1: "r" } },
+  cook:   { base: "chef", keys: COMMON_STAFF_KEYS.concat(["liveorders_v1", "menu_v1", "ingredients_v1", "dishlog_v1", "tiffinmenu_v1", "catermenu_v1", "caterorders_v1", "hotelorders_v1"]), over: { menu_v1: "r", ingredients_v1: "r", dishlog_v1: "r", tiffinmenu_v1: "r" } },
+  store:  { base: "chef", keys: COMMON_STAFF_KEYS.concat(["ingredients_v1", "purchases_v1", "bills_v1", "vendors_v1", "pos_v1", "stockaudits_v1", "wastage_v1", "prepbatches_v1", "cafeuse_v1", "retail_v1", "menu_v1", "storeitems_v1", "storebuys_v1"]), over: { vendors_v1: "rw", menu_v1: "r", prepbatches_v1: "r", storeitems_v1: "r", storebuys_v1: "append" } }
+};
+function baseRole(acc) { return POSTS[acc] ? POSTS[acc].base : acc; }
 const FULL_ACCESS = { owner: true, partner: true, investor: true, full: true };
 // Partners and investors SEE everything in their stores but change nothing: only the owner (the master partner)
 // alters data. They may send correction requests (corrections_v1), manage their own approved phones and password.
@@ -346,6 +359,12 @@ function ruleFor(who, key) {
   return ruleFor0(who, key);
 }
 function ruleFor0(who, key) {
+  const post = POSTS[accessOf(who)];
+  if (post) {
+    if (post.keys && post.keys.indexOf(key) < 0) return null;
+    if (post.over && post.over[key]) return post.over[key];
+    return (POLICY[key] && POLICY[key][post.base]) || null;
+  }
   const acc = accessOf(who);
   const base = isFull(who) ? "rw" : ((POLICY[key] && POLICY[key][acc]) || null);
   const fs = who.feat && KEY_FEATURES[key];
@@ -410,7 +429,7 @@ function poStamp(o, r, who) {
 function poHistory(o, r) { const h = arr(o && o.history); return h.concat(arr(r && r.history).slice(h.length)); }
 async function poWrite(env, outlet, cur, sent, who) {
   if (!Array.isArray(sent)) return { error: "bad value" };
-  const old = idMap(cur), acc = accessOf(who), me = who.role === "owner" ? "owner" : who.login;
+  const old = idMap(cur), acc = baseRole(accessOf(who)), me = who.role === "owner" ? "owner" : who.login;
   if (isFull(who) || acc === "manager") {
     let limit = 2000;
     if (acc === "manager") {
@@ -571,7 +590,7 @@ async function outletNameOf(env, id) {
 // Store logins only reach their own store's data.
 // A partner login can be for every store ("*"); the store list itself stays read-only for it.
 function canUseOutlet(who, outlet) {
-  return who.role === "owner" || outlet === who.outlet || (who.outlet === "*" && (outlet !== "_global" || who.access === "partner" || who.access === "investor"));
+  return who.role === "owner" || outlet === who.outlet || (who.outlet === "*" && (outlet !== "_global" || who.access === "partner" || who.access === "investor" || who.access === "area"));
 }
 
 // ---- owner phones: the PIN alone is not enough ----
@@ -957,7 +976,7 @@ async function handleUsers(req, env, path) {
     const access = ACCESS_LEVELS.indexOf(body.access) >= 0 ? body.access : null;
     if (!validLogin(login)) return json({ error: "Login ID: 3-32 letters, numbers, dot, dash or underscore (not 'owner' or 'admin')." }, 400);
     if (!(/^[a-z0-9_-]{1,40}$/i.test(outlet) || outlet === "*") || outlet === "_global") return json({ error: "Pick a store." }, 400);
-    if (outlet === "*" && access !== "partner" && access !== "investor") return json({ error: "Only a partner or investor login can be for all stores." }, 400);
+    if (outlet === "*" && access !== "partner" && access !== "investor" && access !== "area") return json({ error: "Only a partner, investor or area manager login can be for all stores." }, 400);
     const cur = await env.DB.prepare("SELECT login, access FROM users WHERE login = ?").bind(login).first();
     if (!cur && password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
     if (password && password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
@@ -1206,7 +1225,7 @@ async function handleBillInfo(req, env, url, who) {
   const clean = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
   const info = { name: clean(b.name, 80), address: clean(b.address, 240), phone: clean(b.phone, 40), gstin: clean(b.gstin, 20).toUpperCase(), footer: clean(b.footer, 120) };
   if (!info.address) return json({ error: "Type the cafe address." }, 400);
-  const boss = isFull(who) || accessOf(who) === "manager";
+  const boss = isFull(who) || baseRole(accessOf(who)) === "manager";
   for (let tries = 0; tries < 4; tries++) {
     const cur = await readOne(env, outlet, "settings_v1"), st = Object.assign({}, cur.value || {});
     const old = st.billInfo || {};
