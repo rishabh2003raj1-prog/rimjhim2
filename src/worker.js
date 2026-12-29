@@ -664,6 +664,84 @@ async function ownerDeviceGate(req, env, recovery, account) {
   const d = await addDevice(req, env, "pending", account);
   return { wait: true, cookie: d.cookie, name: devNameOf(req.headers.get("User-Agent")) };
 }
+// ---- Owner two-step code (authenticator app, e.g. Google Authenticator) ----
+// Once turned on, the owner (master partner) must enter a fresh 6-digit code — once per sign-in on that phone — before
+// the server takes a change to past records (older than yesterday) or a delete in the money lists, or any change to
+// partner money / loans / salary settlements. Emergency switch: env OWNER_2FA = "off".
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function b32enc(bytes) { let bits = 0, val = 0, out = ""; for (const b of bytes) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; }
+function b32dec(str) { const s = String(str || "").toUpperCase().replace(/[^A-Z2-7]/g, ""); let bits = 0, val = 0; const out = []; for (const c of s) { val = (val << 5) | B32.indexOf(c); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return new Uint8Array(out); }
+async function totpAt(secret, step) {
+  const key = await crypto.subtle.importKey("raw", b32dec(secret), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const msg = new Uint8Array(8); let x = step; for (let i = 7; i >= 0; i--) { msg[i] = x & 255; x = Math.floor(x / 256); }
+  const h = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg)), o = h[19] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1000000).padStart(6, "0");
+}
+async function totpOk(secret, code) {
+  code = String(code || "").replace(/\D/g, ""); if (!secret || code.length !== 6) return false;
+  const step = Math.floor(Date.now() / 30000);
+  for (const d of [0, -1, 1]) if (safeEqual(await totpAt(secret, step + d), code)) return true;
+  return false;
+}
+async function metaGet(env, k) { try { const r = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(k).first(); return r ? r.v : null; } catch (e) { return null; } }
+async function metaSet(env, k, v) { await env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v).run(); }
+async function metaDel(env, k) { await env.DB.prepare("DELETE FROM meta WHERE k = ?").bind(k).run(); }
+function twoStepOff(env) { return String(env.OWNER_2FA || "").toLowerCase() === "off"; }
+async function ownerTotp(env) { return twoStepOff(env) ? null : await metaGet(env, "owner_totp"); }
+// The code counts for this phone (its approved-phone cookie, else a marker set when the code is given) and this sign-in.
+function stepId(req) { return readCookie(req, DEV_COOKIE) || readCookie(req, devCookieName("su")) || ""; }
+async function stepKey(req, id) { return "su:" + (await sha256Hex("su|" + (readCookie(req, COOKIE) || "") + "|" + id)).slice(0, 40); }
+async function steppedUp(req, env) { const id = stepId(req); if (!id) return false; const v = await metaGet(env, await stepKey(req, id)); return !!v && +v > Date.now(); }
+async function markStepped(req, env, who) {
+  let id = stepId(req), set = null;
+  if (!id) { id = hexOf(crypto.getRandomValues(new Uint8Array(16))); set = devCookie(req, id, "su"); }
+  await metaSet(env, await stepKey(req, id), String((who && who.exp) || (Date.now() + 12 * 3600000)));
+  return set ? { "Set-Cookie": set } : {};
+}
+// Which owner changes need the code.
+const MONEY_KEYS = ["investments_v1", "loans_v1", "partnerdues_v1", "payroll_v1"];
+const BOOK_KEYS = ["sales_v1", "purchases_v1", "expenses_v1", "bills_v1", "cashdays_v1", "cashmoves_v1", "shiftcash_v1", "creditpayments_v1", "custpayments_v1", "changebook_v1"].concat(MONEY_KEYS);
+function needsCode(key, cur, sent) {
+  if (BOOK_KEYS.indexOf(key) < 0 || !Array.isArray(sent)) return false;
+  const old = idMap(cur), now = idMap(sent), cutoff = istDay(-1), money = MONEY_KEYS.indexOf(key) >= 0;
+  for (const [id, o] of old) {
+    const n = now.get(id);
+    if (!n) return true;                                                  // a record deleted
+    if (JSON.stringify(o) === JSON.stringify(n)) continue;
+    if (money || (o.date && o.date < cutoff) || (n.date && n.date < cutoff)) return true;   // an old record changed
+  }
+  for (const [id, n] of now) if (!old.has(id) && (money || (n.date && n.date < cutoff))) return true;   // added to the past / money
+  return false;
+}
+async function handleTwoStep(req, env, path, who) {
+  if (who.role !== "owner") return json({ error: "Only the owner has a two-step code." }, 403);
+  if (path === "/api/2fa" && req.method === "GET") return json({ on: !!(await metaGet(env, "owner_totp")), off: twoStepOff(env), stepped: await steppedUp(req, env) });
+  let b = {}; try { b = await req.json(); } catch (e) { b = {}; }
+  if (path === "/api/2fa/setup") {
+    const secret = b32enc(crypto.getRandomValues(new Uint8Array(20)));
+    await metaSet(env, "owner_totp_pending", secret);
+    return json({ secret, uri: "otpauth://totp/" + encodeURIComponent("Rimjhim Cafe:Owner") + "?secret=" + secret + "&issuer=" + encodeURIComponent("Rimjhim Cafe") + "&digits=6&period=30" });
+  }
+  if (path === "/api/2fa/confirm") {
+    const pend = await metaGet(env, "owner_totp_pending");
+    if (!pend || !(await totpOk(pend, b.code))) return json({ error: "That code doesn't match. Check the phone's time and try the newest code." }, 400);
+    await metaSet(env, "owner_totp", pend); await metaDel(env, "owner_totp_pending");
+    return json({ ok: true, on: true }, 200, await markStepped(req, env, who));
+  }
+  if (path === "/api/2fa/check") {
+    const sec = await metaGet(env, "owner_totp");
+    if (!sec) return json({ ok: true, on: false });
+    if (!(await totpOk(sec, b.code))) return json({ error: "Wrong code. Use the newest 6-digit code from your authenticator app." }, 400);
+    return json({ ok: true }, 200, await markStepped(req, env, who));
+  }
+  if (path === "/api/2fa/off") {
+    const sec = await metaGet(env, "owner_totp");
+    if (sec && !(await totpOk(sec, b.code))) return json({ error: "Enter the current code to turn the two-step code off." }, 400);
+    await metaDel(env, "owner_totp"); return json({ ok: true, on: false });
+  }
+  return json({ error: "not found" }, 404);
+}
 async function handleDevices(req, env, url, path, who) {
   const owner = who.role === "owner", acct = owner ? "owner" : who.login;
   if (!owner && !needsPhone(accessOf(who))) return json({ error: "Only the owner and partners have approved phones." }, 403);
@@ -1118,6 +1196,8 @@ async function handleData(req, env, url, path, who) {
     if (outlet === "_global" && who.role !== "owner") return json({ error: "Only the owner can change the store list.", readOnly: true }, 403);
     const cur = await readOne(env, outlet, key);
     if (cur.rev !== baseRev) return json({ conflict: true, rev: cur.rev, value: isFull(who) ? cur.value : readView(rule, cur.value, who) }, 409);
+    if (who.role === "owner" && needsCode(key, cur.value, sent) && (await ownerTotp(env)) && !(await steppedUp(req, env)))
+      return json({ error: "Enter your 6-digit two-step code to change past records or partner money.", needCode: true }, 403);
     let value = sent;
     if (key === "pos_v1") {
       const pw = await poWrite(env, outlet, cur.value, sent, who);
@@ -1604,6 +1684,7 @@ export default {
       if (path === "/api/billinfo" && req.method === "POST") return await handleBillInfo(req, env, url, who);
       if (path === "/api/menucopy" && req.method === "POST") return await handleMenuCopy(req, env, url, who);
       if (path === "/api/devices" || path === "/api/devices/recovery") return await handleDevices(req, env, url, path, who);
+      if (path === "/api/2fa" || path.startsWith("/api/2fa/")) return await handleTwoStep(req, env, path, who);
       if (path === "/api/logout-all" && req.method === "POST") {
         if (who.role !== "owner") return json({ error: "Only the owner can sign out every phone." }, 403);
         return await handleLogoutAll(env);

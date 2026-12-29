@@ -2651,7 +2651,7 @@ function scheduleFlush(ms){
 
 function flushNow(){
   cloud.timer = null;
-  if(cloud.flushing || cloud.state==="login") return;
+  if(cloud.flushing || cloud.state==="login" || cloud.codeWait) return;
   var keys = Object.keys(cloud.dirty);
   if(!keys.length){ updateSaveIndicator(); return; }
   cloud.flushing = true;
@@ -2698,6 +2698,7 @@ function pushKey(key, attempt){
         cacheWrite(key);
         return false;
       }
+      if(r.status===403 && r.data && r.data.needCode){ codeNeededForSave(key); return false; }
       if(r.status===403 && r.data && r.data.readOnly){
         // Not allowed for this login: put the server's copy back and stop trying.
         delete cloud.dirty[key];
@@ -3215,6 +3216,7 @@ function openOwnerSecurity(){
       '<div class="muted" style="font-size:12px;">last used '+esc(when(d.last_seen))+' · added '+esc(when(d.created_at))+(where(d) ? ' · '+esc(where(d)) : '')+'</div>'+
       '<div class="cgacts"><button data-dva="rename" data-id="'+d.id+'">Rename</button><button data-dva="remove" data-id="'+d.id+'" class="bad">Remove</button></div></div>'; }).join("");
     if(no.length) html += '<div class="dgroup">Refused · '+no.length+'</div>'+no.map(function(d){ return '<div class="psrow"><span class="notr">'+esc(d.name)+' <small class="muted">'+esc(when(d.last_seen))+(where(d) ? ' · '+esc(where(d)) : '')+'</small></span><button class="pbtn small" data-dva="remove" data-id="'+d.id+'">Forget</button></div>'; }).join("");
+    if(own) html += '<div class="dgroup">Two-step code · authenticator app</div><div id="tf_box" class="backupnote" style="margin-top:0;">Checking…</div>';
     if(own) html += '<div class="dgroup">Recovery code</div><div class="backupnote" style="margin-top:0;">If you lose every approved phone, the recovery code approves a new one (once). '+(r.data.recoveryAt ? 'A code was made on '+esc(when(r.data.recoveryAt))+'.' : '<b>No code made yet.</b>')+'</div>'+
       '<button class="btn-additem" id="dv_rec">'+(r.data.recoveryAt ? 'Make a new recovery code (the old one stops working)' : 'Make a recovery code')+'</button>';
     if(own) html += '<div class="backupnote">Partners who lose their phone: approve their new phone here (it shows as waiting once they sign in on it).</div>';
@@ -3231,6 +3233,7 @@ function openOwnerSecurity(){
       else if(a==="refuse") askConfirm("Refuse "+(d ? d.name : "this phone")+"? It can’t sign in as owner, even with the PIN.", function(){ send(); }, { yes:"Refuse", danger:true });
       else send();
     }); });
+    if(own) twoStepBox(sheet.querySelector("#tf_box"));
     var dvr = sheet.querySelector("#dv_rec"); if(dvr) dvr.addEventListener("click", function(){
       askConfirm("Make a new recovery code? Write it on paper and keep it safe — it is shown only once.", function(){
         api("POST", "/api/devices/recovery").then(function(r3){ if(!r3.ok) return appAlert("Couldn’t make a code.");
@@ -3240,6 +3243,65 @@ function openOwnerSecurity(){
     });
   }).catch(function(){ sheet.innerHTML = '<div class="err" style="display:block;">You need internet for this.</div>'; });
 }
+// ---- Two-step code (owner): set up, turn off, and the code asked before past / money changes are saved ----
+function twoStepBox(box){
+  if(!box) return;
+  api("GET", "/api/2fa").then(function(r){
+    if(!r.ok){ box.textContent = "Couldn’t check (needs internet)."; return; }
+    var on = !!r.data.on;
+    box.innerHTML = on ? '✅ <b>On.</b> Changing past records (older than yesterday), deleting sales / purchases / expenses, or changing partner money, loans or salary settlements asks for the 6-digit code from your authenticator app — once per sign-in on each phone.'+(r.data.off ? ' <b>(Switched off on the server for now: OWNER_2FA=off.)</b>' : '')+
+        '<button class="btn-additem" id="tf_off" style="margin-top:8px;">Turn off the two-step code</button>'
+      : '<b>Off.</b> Turn it on so nobody can change old records or partner money with the PIN alone — they also need the code from your phone’s authenticator app (Google Authenticator, Microsoft Authenticator…).<button class="btn-save" id="tf_on" style="width:100%;margin-top:8px;">Turn on the two-step code</button>';
+    var bo = box.querySelector("#tf_on"); if(bo) bo.addEventListener("click", twoStepSetup);
+    var bf = box.querySelector("#tf_off"); if(bf) bf.addEventListener("click", function(){ askOwnerCode("Enter the current code to turn the two-step code off.", "/api/2fa/off", function(){ rjToast("Two-step code turned off"); openOwnerSecurity(); }); });
+  }).catch(function(){ box.textContent = "Couldn’t check (needs internet)."; });
+}
+function twoStepSetup(){
+  var sheet = document.getElementById("sheet");
+  api("POST", "/api/2fa/setup", {}).then(function(r){
+    if(!r.ok) return appAlert((r.data && r.data.error) || "Couldn’t start.");
+    var secret = r.data.secret, uri = r.data.uri;
+    sheet.innerHTML = '<h2 class="serif">🔐 Two-step code</h2><div class="backupnote">1. Install <b>Google Authenticator</b> (or Microsoft Authenticator) on <b>your</b> phone.<br>2. Tap <b>+</b> → <b>Scan a QR code</b> and scan this. (Or “Enter a setup key” and type the key below.)<br>3. Type the 6-digit code it shows.</div>'+
+      '<div id="tf_qr" style="text-align:center;margin:10px 0;"></div><div class="reccode notr" style="font-size:15px;letter-spacing:1px;word-break:break-all;">'+esc(secret.replace(/(.{4})/g, "$1 ").trim())+'</div>'+
+      '<div class="field"><label>6-digit code</label><input id="tf_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="font-size:22px;letter-spacing:4px;text-align:center;"></div>'+
+      '<div class="err" id="tf_err"></div><div class="sheetbtns"><button class="btn-cancel" id="tf_back">Back</button><button class="btn-save" id="tf_ok">Turn on</button></div>';
+    ensureQrLib().then(function(){ try{ var q = qrcode(0, "M"); q.addData(uri); q.make(); sheet.querySelector("#tf_qr").innerHTML = q.createSvgTag({ cellSize:5, margin:2 }); }catch(e){} }).catch(function(){});
+    sheet.querySelector("#tf_back").addEventListener("click", openOwnerSecurity);
+    sheet.querySelector("#tf_ok").addEventListener("click", function(){
+      var err = sheet.querySelector("#tf_err");
+      api("POST", "/api/2fa/confirm", { code: sheet.querySelector("#tf_code").value }).then(function(r2){
+        if(!r2.ok) return showFieldErr(err, (r2.data && r2.data.error) || "That code doesn’t match.", "tf_code");
+        rjToast("Two-step code is on", { sub:"Keep that authenticator app on your phone" }); openOwnerSecurity(); }).catch(function(){ showFieldErr(err, "You need internet for this.", "tf_code"); });
+    });
+  }).catch(function(){ appAlert("You need internet for this."); });
+}
+// A small box of its own (so it works even over an open form): asks for the code, sends it to `path`.
+function askOwnerCode(msg, path, onOk, onCancel){
+  var old = document.getElementById("tfAsk"); if(old) old.remove();
+  var bg = document.createElement("div"); bg.id = "tfAsk"; bg.className = "dlgbg on"; bg.style.zIndex = "9999";
+  bg.innerHTML = '<div class="dlg"><div class="dlgmsg"><b>🔐 Two-step code</b><br>'+esc(msg)+'<input id="tfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="display:block;width:100%;margin-top:10px;font-size:22px;letter-spacing:4px;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;"><div class="err" id="tfa_err"></div></div>'+
+    '<div class="dlgbtns"><button id="tfa_no">'+(onCancel ? "Cancel the change" : "Cancel")+'</button><button class="dlgyes" id="tfa_ok">OK</button></div></div>';
+  document.body.appendChild(bg);
+  var inp = bg.querySelector("#tfa_code"); setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 50);
+  bg.querySelector("#tfa_no").addEventListener("click", function(){ bg.remove(); if(onCancel) onCancel(); });
+  function go(){ var e = bg.querySelector("#tfa_err");
+    api("POST", path, { code: inp.value }).then(function(r){ if(!r.ok){ e.textContent = (r.data && r.data.error) || "Wrong code."; e.style.display = "block"; inp.value = ""; return; } bg.remove(); if(onOk) onOk(); })
+      .catch(function(){ e.textContent = "You need internet for this."; e.style.display = "block"; }); }
+  bg.querySelector("#tfa_ok").addEventListener("click", go);
+  inp.addEventListener("keyup", function(ev){ if(ev.key==="Enter" || inp.value.replace(/\D/g,"").length===6) go(); });
+}
+// The server refused a save until the code is given: hold the uploads, ask once, then send them.
+function codeNeededForSave(key){
+  cloud.codeKeys = cloud.codeKeys || {}; cloud.codeKeys[key] = true;
+  if(cloud.codeWait) return; cloud.codeWait = true; updateSaveIndicator();
+  askOwnerCode("This change touches past records or partner money. Enter the code from your authenticator app to save it.", "/api/2fa/check",
+    function(){ cloud.codeWait = false; cloud.codeKeys = {}; rjToast("Code OK — saving"); scheduleFlush(50); },
+    function(){ cloud.codeWait = false;
+      Object.keys(cloud.codeKeys||{}).forEach(function(k){ delete cloud.dirty[k]; var back = null; try{ back = cloud.base[k]!==undefined ? JSON.parse(cloud.base[k]) : null; }catch(e){}
+        setKeyValue(k, back===null ? (k===SETTINGS_KEY ? {} : []) : back); cacheWrite(k); });
+      cloud.codeKeys = {}; renderAll(); rjToast("Change cancelled", { sub:"The old record is back" }); });
+}
+
 // The owner hears about a phone asking for approval: on start, and every minute while the app is open.
 var pendPhonesSeen = 0;
 function checkPendingPhones(n){

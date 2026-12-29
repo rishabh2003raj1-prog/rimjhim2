@@ -626,6 +626,18 @@ Pick what the outlet is; it fills in the settings below (change any before Save)
 Tables are only added (never removed) up to the number shown. Catering, tiffin and hotel orders stay separate
 switches for any outlet. Stored as `settings.outletType` (staff phones can read it).
 
+### 🔐 Two-step code for the owner (More → Owner security → Two-step code)
+Turn it on, scan the QR (or type the key) in **Google Authenticator / Microsoft Authenticator** on your own phone, and
+type the 6-digit code. From then on the server refuses, until a fresh code is given **once per sign-in on each
+phone**:
+- changing or adding a record dated **before yesterday** in sales, purchases, expenses, bills, cash counts, cash moves,
+  udhaar payments or change & refunds;
+- **deleting** any of those records (even today's);
+- any change to **partner money, loans, between-partner dues or salary settlements**.
+Today's normal entries never ask. When a save needs it, the app asks for the code; **Cancel the change** puts the old
+record back. Turning it off needs the current code. Emergency switch (lost the authenticator phone): set the Cloudflare
+variable `OWNER_2FA` to `off`.
+
 ### ✉️ Correction requests (only the owner changes records)
 Partner and investor logins are **view only**: the server refuses every change from them (sales, purchases,
 expenses, partner money, photos, menu copy…), whatever the phone shows. Anyone who spots a mistake — partner,
