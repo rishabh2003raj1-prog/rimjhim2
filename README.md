@@ -609,6 +609,23 @@ cut short). Terminal chips let you untick QR codes that belong to another outlet
   Expense, Report), and in Records a **+ Add sale / + Add purchase / + Add expense / + Add partner money** button at
   the top of the open tab. Quick tally is in Records → Sales (day view) and on the Menu; PDF reports from the Dashboard.
 
+### 🏷️ Outlet type (Counter → ⚙️ Settings → Outlet type)
+Pick what the outlet is; it fills in the settings below (change any before Save):
+
+| Type | Billing style | Waiters | Several bills per table | Tables | Parking | General store |
+|---|---|---|---|---|---|---|
+| 🛺 Food cart | Cafe (tokens) | — | — | — | — | — |
+| 🏪 Self-service kiosk | Cafe (tokens) | — | — | — | — | — |
+| ☕ Cozy cafe (2–4 tables) | Standard (dine-in / takeaway / delivery) | — | — | 4 | — | — |
+| 🍽️ Restaurant | Restaurant (tables, KOT) | ✓ | ✓ | 8 | — | — |
+| 🚛 NH dhaba | Restaurant | ✓ | ✓ | 10 | ✓ truck parking | ✓ |
+| 🛍️ General store | Standard | — | — | — | — | ✓ |
+| 🏭 Central kitchen | Standard | — | — | — | — | — |
+| 📦 Central store | Standard | — | — | — | — | — |
+
+Tables are only added (never removed) up to the number shown. Catering, tiffin and hotel orders stay separate
+switches for any outlet. Stored as `settings.outletType` (staff phones can read it).
+
 ### ✉️ Correction requests (only the owner changes records)
 Partner and investor logins are **view only**: the server refuses every change from them (sales, purchases,
 expenses, partner money, photos, menu copy…), whatever the phone shows. Anyone who spots a mistake — partner,
