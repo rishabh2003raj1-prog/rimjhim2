@@ -16263,6 +16263,19 @@ function openTicketFor(table){ return liveOrders.find(function(t){ return t.type
 //   "cafe"        self service: token billing (rush hour) is how the Counter works — tap items, Pay now or Pay later.
 //   "restaurant"  waiters serve tables (indoor / outdoor); a table can hold several bills at the same time.
 //   ""            not chosen yet: the standard Counter, as before.
+// ---- Outlet types: what an outlet is decides its billing style, tables, waiters, parking and store ----
+var OUTLET_TYPES = [
+  { k:"cart", e:"🛺", n:"Food cart", style:"cafe", waiter:false, multi:false, d:"Quick counter: token billing (pay now / pay later), cash and UPI, small stock. No tables or waiters." },
+  { k:"kiosk", e:"🏪", n:"Self-service kiosk", style:"cafe", waiter:false, multi:false, d:"Order at the counter with a token, collect when called. No tables or waiters." },
+  { k:"cafe", e:"☕", n:"Cozy cafe (2–4 tables)", style:"", waiter:false, multi:false, tables:4, d:"Counter plus a few tables: each order is dine-in, takeaway or delivery. 4 tables to start; no waiter alerts." },
+  { k:"restaurant", e:"🍽️", n:"Restaurant", style:"restaurant", waiter:true, multi:true, tables:8, d:"Tables (indoor / outdoor) served by waiters: orders go to the kitchen (KOT), a table can have several bills, the counter bills at the end." },
+  { k:"dhaba", e:"🚛", n:"NH dhaba (truck parking)", style:"restaurant", waiter:true, multi:true, tables:10, parking:true, store:true, d:"Restaurant tables plus truck / vehicle parking fees and a general store." },
+  { k:"store", e:"🛍️", n:"General store", style:"", waiter:false, multi:false, store:true, d:"A shop: items with buying / selling price, stock and reorder levels." },
+  { k:"ckitchen", e:"🏭", n:"Central kitchen", style:"", waiter:false, multi:false, d:"Cooks for the other outlets: cooking batches, stock and purchases. Little or no customer billing." },
+  { k:"cstore", e:"📦", n:"Central store", style:"", waiter:false, multi:false, d:"Buys in bulk and sends stock to the outlets: stock, purchase orders, suppliers. No customer billing." }
+];
+function outletTypeInfo(k){ return OUTLET_TYPES.find(function(t){ return t.k===k; }) || null; }
+function outletType(){ return outletTypeInfo(settings.outletType); }
 function serviceStyle(){ var st = settings.serviceStyle; return st==="cafe" || st==="restaurant" ? st : ""; }
 var counterOneOff = null;   // cafe: this one bill is a delivery / Zomato / Swiggy order; the Counter goes back to tokens after it
 function rushOn(){ return serviceStyle()==="cafe" && !counterOneOff && !isWaiterLogin(); }
@@ -17199,6 +17212,10 @@ function openUpiSettings(){
       html += '<div class="field two" style="margin-top:8px;"><div><input id="of_name" placeholder="Offer name"></div><div class="two" style="display:flex;gap:8px;"><input type="number" inputmode="decimal" id="of_val" placeholder="Value" style="flex:1 1 auto;min-width:0;"><select id="of_kind" style="flex:0 0 64px;min-width:0;"><option value="pct">%</option><option value="amt">₹</option></select></div></div>'+
         '<button class="btn-additem" id="of_add">+ Add offer</button>';
     }
+    // Outlet type: picks sensible settings below in one go (each can still be changed before Save).
+    html += '<div class="dgroup">Outlet type · आउटलेट का प्रकार</div><div class="field"><label>What '+esc(OUTLET.name||"this outlet")+' is</label><select id="up_otype"><option value="">— not set —</option>'+
+      OUTLET_TYPES.map(function(t){ return '<option value="'+t.k+'"'+(settings.outletType===t.k?' selected':'')+'>'+t.e+' '+esc(t.n)+'</option>'; }).join("")+'</select>'+
+      '<div class="backupnote" id="up_otnote" style="margin:4px 0 0;"></div></div>';
     // One row per business with an on/off switch. The switch writes to the business's select (kept, hidden), which Save reads.
     html += '<div class="dgroup">Extra businesses at '+esc(OUTLET.name||"this outlet")+'</div><div class="p2biz">'+[
       ["up_park", lineIcon("parking"), "Parking", "Vehicle parking fees", parkingOn(), "On — vehicle parking"],
@@ -17231,7 +17248,7 @@ function openUpiSettings(){
           (x[0]!=="customer" ? '<div class="field two" style="margin:-2px 0 8px 28px;"><div><label>Commission %</label><input id="up_pc_'+x[0]+'" type="number" inputmode="decimal" value="'+esc(platformCfg(x[0]).commission)+'"></div><div><label>Packing ₹</label><input id="up_pp_'+x[0]+'" type="number" inputmode="decimal" value="'+esc(platformCfg(x[0]).packing)+'"></div></div>' : ''); }).join("");
     if(hasApprovedPhones()) html += '<button class="btn-additem" id="up_security" style="margin-top:8px;">🔐 '+(isOwner() ? 'Owner security · approved phones' : 'My approved phones')+(cloud.who && cloud.who.pendingPhones ? ' · <span class="bad">'+cloud.who.pendingPhones+' waiting</span>' : '')+'</button>';
     html += '<div class="err" id="up_err"></div><div class="sheetbtns"><button class="btn-cancel" id="up_cancel">Cancel</button><button class="btn-save" id="up_save">Save</button></div>';
-    var keep = {}; ["up_id","up_name","up_max","of_name","of_val","of_kind","up_dcharge","up_style","up_waiter","up_park","up_store","up_tiffin","up_cater","up_hotels","up_bname","up_baddr","up_bphone","up_bgst","up_bfoot","up_pc_zomato","up_pp_zomato","up_pc_swiggy","up_pp_swiggy"].forEach(function(k){ var e = document.getElementById(k); if(e) keep[k] = e.value; });
+    var keep = {}; ["up_otype","up_id","up_name","up_max","of_name","of_val","of_kind","up_dcharge","up_style","up_waiter","up_park","up_store","up_tiffin","up_cater","up_hotels","up_bname","up_baddr","up_bphone","up_bgst","up_bfoot","up_pc_zomato","up_pp_zomato","up_pc_swiggy","up_pp_swiggy"].forEach(function(k){ var e = document.getElementById(k); if(e) keep[k] = e.value; });
     sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
     Object.keys(keep).forEach(function(k){ var e = document.getElementById(k); if(e) e.value = keep[k]; });
     var syncStyle = function(){
@@ -17243,6 +17260,15 @@ function openUpiSettings(){
       document.getElementById("up_waiterwrap").style.display = v==="" ? "" : "none";
     };
     document.getElementById("up_style").addEventListener("change", syncStyle); syncStyle();
+    var otSel = document.getElementById("up_otype");
+    function otNote(){ var t = outletTypeInfo(otSel.value); document.getElementById("up_otnote").textContent = t ? t.d : "Pick what this outlet is — it sets the billing style, tables, parking and store below for you."; }
+    otSel.addEventListener("change", function(){ var t = outletTypeInfo(otSel.value); otNote(); if(!t) return;
+      function setSw(id, on){ var sel = document.getElementById(id); if(!sel) return; sel.value = on ? "on" : "off"; var b = sheet.querySelector('[data-p2sw="'+id+'"]'); if(b){ b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); } }
+      document.getElementById("up_style").value = t.style; setSw("up_park", !!t.parking); setSw("up_store", !!t.store);
+      var w = document.getElementById("up_waiter"); if(w){ w.value = t.waiter ? "on" : "off"; try{ p2SyncChips(sheet); }catch(e){} }
+      var mb = document.getElementById("up_multibill"); if(mb) mb.checked = !!t.multi;
+      syncStyle(); rjToast("Settings filled in for "+t.n, { sub:"Check them, then Save" }); });
+    otNote();
     p2Chips("up_waiter", { kind:"p2cards", deco:function(v, t){ var m = /^(\S+)\s+(.+)$/.exec(t); return m ? { icon:lineIcon(v==="on" ? "bell" : "user") || m[1], label:m[2] } : {}; } }); p2SyncChips(sheet);
     function err(m){ var e = document.getElementById("up_err"); e.textContent = m; e.style.display = "block"; }
     document.getElementById("up_cancel").addEventListener("click", closeForm);
@@ -17277,6 +17303,8 @@ function openUpiSettings(){
       settings.upiId = id; settings.upiName = nm; settings.maxDiscountPct = mx; settings.upiQrPhoto = qrPhoto || "";
       var dc = parseFloat(document.getElementById("up_dcharge").value); settings.deliveryCharge = dc>=0 ? dc : 0;
       var stSel = document.getElementById("up_style").value;
+      settings.outletType = document.getElementById("up_otype").value || "";
+      var otI = outletTypeInfo(settings.outletType); if(otI && otI.tables && cafeTables().length < otI.tables){ var tl = cafeTables().slice(); for(var ti = tl.length+1; ti <= otI.tables; ti++) tl.push("Table "+ti); settings.tables = tl; }
       settings.serviceStyle = stSel;
       settings.waiterService = stSel==="restaurant" ? true : stSel==="cafe" ? false : document.getElementById("up_waiter").value !== "off";
       if(stSel!=="cafe") settings.multiBill = !!document.getElementById("up_multibill").checked;
