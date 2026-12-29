@@ -638,6 +638,21 @@ Today's normal entries never ask. When a save needs it, the app asks for the cod
 record back. Turning it off needs the current code. Emergency switch (lost the authenticator phone): set the Cloudflare
 variable `OWNER_2FA` to `off`.
 
+### 📒 Month statement (Reports → 📒 Month statement / Statement PDF)
+The month the way it is written in a notebook, each part with its details, then one final summary:
+1. **Sales** by payment method (cash, UPI, card, udhaar) and day by day.
+2. **Purchases** by who paid — cafe cash, cafe account, each partner's own money, handover cash, vendor udhaar —
+   with every bill under it.
+3. **Expenses** by who paid, every entry.
+4. **Partners**: what each paid from their own money, how the cafe settled it (repaid by account / cash / handover
+   cash, or counted as their investment) and the **loan due** to them at the end.
+5. **Cafe cash and account**: opening and closing.
+6. **Final summary**: Sales − Purchases − Expenses = **profit or loss**; where the cafe stands (cash + account −
+   loan due to partners); and **two ways to read it** — *as it is* (account balance and the loan due) or *if the
+   account repays the loan now* (balance 0 and the loan still due). When the cafe started from nothing, what it is
+   short by is exactly the loss (e.g. account 4,099 with 11,448 due → short by 7,349 = the loss).
+For owner, partners and investors only (it shows partner money).
+
 ### 📕 Month close, profit share and all outlets (More → Month close · or Reports)
 One **exact profit / loss per month for each outlet**: sales (+ interest / parking) − purchases − expenses − salaries
 earned but not paid yet. One-time setup bills (and anything you untick in Reports → Choose what counts) are left out and
