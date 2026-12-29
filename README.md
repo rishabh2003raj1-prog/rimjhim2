@@ -194,26 +194,19 @@ The same switch is on the Dashboard: the date buttons (☀️ Today, 🌙 Yester
 
 ### How the cafe got by (monthly funding)
 Reports → **Profit & loss + how the cafe got by (PDF)**, or tick *How the cafe got by, month by month* in the report list.
-The report starts with a **Loss statement** or a **Profit statement**, whichever the period was:
-- **Loss**: 1. Total purchases, 2. Total expenses (salary, rent, bills), Total spent, 3. Total sales, **= LOSS** (red).
-  Then **How the loss was settled**: Loss to cover, then one line per source — "Loan from Dashrath Bhaiya + ₹12,123
-  (took ₹13,623, repaid ₹1,500)", partner own-pocket bills still owed, capital, udhaar, unpaid vendor bills… — ending
-  **= Cafe cash & bank went UP by** (or "Still short — went DOWN by"). This is the change over the period, not a
-  balance: **Actual balances** below shows the bank account (same as Records → Bank) and counter cash on the first
-  and last day.
-- **Profit**: 1. Total sales, 2. − Purchases, 3. − Expenses, **= PROFIT** (green). Then **From the profit**: loans
-  repaid, money taken out by partners…, ending **= Final balance: cafe cash & bank went UP by**.
-- **One-time setup & equipment** is shown apart: furniture, decoration, kitchen tools, ply / hardware / electrical
-  fitting, wallpaper… are not part of the running loss. Loss: 1. Running purchases, 2. Expenses, Total running cost,
-  3. Sales, **= LOSS from running the cafe**, then 4. One-time setup & equipment and "= Total spent beyond sales";
-  "How the loss and setup were paid for" covers both. Profit: "= PROFIT from running the cafe", then "One-time setup
-  & equipment bought" comes off it. A purchase is setup when its category is Furniture & assets, Decoration, Kitchen
-  tools & equipment or the new **Shop setup / renovation**, or when it is ticked in **Records → Purchases → 🛠️ Mark
-  setup & equipment** (for the period chosen in Records, with "Tick all that look like setup" by name: table, chair, bamboo, grass, ply,
-  hardware, electrical, sticker, wallpaper, tawa…).
-- **Every entry** behind it, in the same order (loss: purchases, expenses, sales; profit: sales, purchases, expenses),
-  each group with its total; sales are one line per day.
-- **Loans: owed at the start and end**: per lender, owed on the first day, taken, repaid, owed on the last day.
+The report starts with **Profit & loss**, always in one order: 1. Sales, 2. − Purchases, 3. − Expenses (4. −
+salaries earned, not paid yet), **= PROFIT** (green) or **= LOSS** (red). Then:
+- **Who paid the purchases and expenses**: cafe counter cash, cafe account (UPI / card / bank), each partner's own
+  money (with how much is still owed, now their loan, their investment, or repaid), handover cash, vendor udhaar.
+- **How the loss was covered** / **Where the profit went**: the profit or loss, loans per lender, partner bills,
+  udhaar…, ending "Cafe cash & bank went UP / DOWN by" (a change, not a balance), and **Actual balances** (bank
+  account and counter cash on the first and last day).
+- **Every entry**: sales one line per day, then one line per purchase **bill** and per expense, each with **Paid by**;
+  items left out of the profit / loss are listed last under "LEFT OUT".
+- **Loans: owed at the start and end** per lender.
+- **✍️ Choose what counts** (Reports sheet): tick / untick each expense, each one-time setup bill (left out unless
+  ticked), any other purchase bill and the salaries not paid yet, with the profit / loss updating as you tick. Your
+  choices are kept on this phone; **Back to automatic** clears them for the period.
 Partner capital and loans are never in the profit. The **Partner investment report** shows capital put in (all time,
 with shares) and a **Working capital loans from partners** table for the period, and no longer prints the all-time cafe
 profit next to partner money. The detailed section

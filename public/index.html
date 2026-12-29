@@ -14015,7 +14015,7 @@ function openQuoteForm(vendId, quoteIdx, presetItem){
 // The PDF library is loaded only when a report is made, so the rest of the app
 // keeps working offline. Standard PDF fonts have no ₹ glyph, so PDFs use "Rs.".
 var REPORT_SECTIONS = [
-  { id:"summary",   label:"Profit or loss statement (simple, with every entry and loans)" },
+  { id:"summary",   label:"Profit & loss (sales − purchases − expenses), who paid, every bill, loans" },
   { id:"funding",   label:"How the cafe got by, month by month (loans & funding)" },
   { id:"sales",     label:"Sales report" },
   { id:"purchases", label:"Purchase report" },
@@ -14098,6 +14098,8 @@ function openReportsSheet(){
     return '<button class="rptoggle'+(on?" on":"")+'" data-sec="'+sct.id+'"><span class="rpbox">'+(on?"✓":"")+'</span>'+esc(sct.label)+'</button>';
   }).join("");
 
+  var rpPL = reportPL(r.from, r.to);
+  html += '<button class="btn-additem" id="rpManual" style="margin-top:10px;">✍️ Choose what counts in profit / loss'+(rpPL.manual ? ' · <b>your choice</b>' : ' · automatic')+(rpPL.leftTotal ? ' · '+rupee(rpPL.leftTotal)+' left out' : '')+'</button>';
   html += '<div class="err" id="rpErr"></div>';
   html += '<div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="rpView" style="flex:1;">View on screen</button></div>';
   html += '<div class="sheetbtns" style="margin-top:8px;"><button class="btn-cancel" id="rpFund" style="flex:1;">Profit &amp; loss + how the cafe got by (PDF)</button></div>';
@@ -14128,6 +14130,7 @@ function openReportsSheet(){
   document.getElementById("rpAll").addEventListener("click", function(){ syncCustom(); REPORT_SECTIONS.forEach(function(x){ reportState.sections[x.id]=true; }); openReportsSheet(); });
   document.getElementById("rpNone").addEventListener("click", function(){ syncCustom(); reportState.sections = {}; openReportsSheet(); });
   document.getElementById("rpCancel").addEventListener("click", closeForm);
+  document.getElementById("rpManual").addEventListener("click", function(){ syncCustom(); openReportManual(); });
   function pickedOrError(only){
     syncCustom();
     var rr = reportRange();
@@ -14194,6 +14197,100 @@ function loanPeriodRows(F, T){
     .filter(function(r){ return r.start || r.taken || r.repaid || r.end; });
   function by(d){ return rows.filter(function(r){ return r.dir===d; }).sort(function(a,b){ return (a.partyType==="Partner"?0:1)-(b.partyType==="Partner"?0:1) || b.end-a.end; }); }
   return { owe:by("owe"), lent:by("lent") };
+}
+// ---- Report profit & loss: what counts, chosen automatically or by hand ----
+// Keys: "pb:<bill id>" for a purchase bill, "ex:<expense id>", "sal" for salaries earned not paid yet.
+// Automatic: a bill whose lines are all one-time setup is left out; everything else counts. Ticks made in
+// Reports → Choose what counts are kept on this phone (rp_manual_v1) and override the automatic choice.
+function rpManualMap(){ var m = p2Mem("rp_manual_v1"); return (m && typeof m==="object") ? m : {}; }
+function rpCounts(key, def){ var m = rpManualMap(); return Object.prototype.hasOwnProperty.call(m, key) ? !!m[key] : def; }
+function reportBills(P){
+  var map = {}, order = [];
+  P.forEach(function(p){ var id = p.billId || p.id;
+    var b = map[id] || (map[id] = { id:id, date:p.date, vendor:p.vendor||"", lines:[], total:0 }); if(!map[id].seen){ map[id].seen = true; order.push(id); }
+    b.lines.push(p); b.total += purchTotal(p); if(p.date < b.date) b.date = p.date; });
+  return order.map(function(id){ var b = map[id]; b.total = r2(b.total); b.setup = b.lines.every(isSetupPurch);
+    b.items = b.lines.map(function(p){ return p.item; }).filter(Boolean).slice(0, 6).join(", ")+(b.lines.length>6 ? " +"+(b.lines.length-6)+" more" : "");
+    b.paid = purchPayLabelShort(b.lines[0]); return b; }).sort(function(a,b){ return a.date.localeCompare(b.date); });
+}
+function purchPayLabelShort(p){ var k = purchasePay(p).key;
+  if(k==="cash") return "Counter cash"; if(k==="credit") return "Vendor udhaar"; if(k.indexOf("bank:")===0) return "Cafe account";
+  if(k.indexOf("partner:")===0) return k.split(":")[1]+" (own)"; if(k.indexOf("held:")===0) return k.slice(5)+" (handover)"; return ""; }
+function expPayGroup(x){
+  var pb = x.paidBy || (x.mode==="Cash" ? "Cafe cash" : "Cafe UPI/bank");
+  if(payerIsPersonal(pb)) return { key:"partner:"+payerPartner(pb), partner:payerPartner(pb) };
+  if(payerHeldBy(pb)) return { key:"held:"+payerHeldBy(pb) };
+  if(pb==="Cafe cash") return { key:"cash" };
+  return { key:"bank" };
+}
+function expPayLabel(x){ var g = expPayGroup(x); return g.key==="cash" ? "Counter cash" : g.key==="bank" ? "Cafe account" : g.partner ? g.partner+" (own)" : g.key.slice(5)+" (handover)"; }
+function reportPL(F, T){
+  var S = sales.filter(function(x){ return inRange(x.date,F,T); }), P = purchases.filter(function(x){ return inRange(x.date,F,T); }),
+      E = expenses.filter(function(x){ return inRange(expBookDate(x),F,T); });
+  var m = rpManualMap(), manual = false;
+  var out = { sales:r2(S.reduce(function(a,x){ return a+saleTotal(x); },0)), other:otherIncomeIn(function(d){ return inRange(d,F,T); }), bills:[], exps:[], left:[], purch:0, exp:0, salDue:0, leftTotal:0 };
+  reportBills(P).forEach(function(b){ var k = "pb:"+b.id; if(m.hasOwnProperty(k)) manual = true;
+    if(rpCounts(k, !b.setup)){ out.bills.push(b); out.purch += b.total; } else { out.left.push({ bill:b, amt:b.total }); out.leftTotal += b.total; } });
+  E.slice().sort(function(a,b){ return expBookDate(a).localeCompare(expBookDate(b)); }).forEach(function(x){ var k = "ex:"+x.id; if(m.hasOwnProperty(k)) manual = true;
+    if(rpCounts(k, true)){ out.exps.push(x); out.exp += expAmt(x); } else { out.left.push({ exp:x, amt:expAmt(x) }); out.leftTotal += expAmt(x); } });
+  var sd = salaryDueFor(datesBetween(F,T)); if(m.hasOwnProperty("sal")) manual = true;
+  out.salDueAll = r2(sd); out.salDue = rpCounts("sal", true) ? r2(sd) : 0;
+  out.purch = r2(out.purch); out.exp = r2(out.exp); out.leftTotal = r2(out.leftTotal); out.manual = manual;
+  out.net = r2(out.sales + out.other - out.purch - out.exp - out.salDue);
+  return out;
+}
+// Who paid: counter cash, cafe account, each partner's own money (and how it was settled), handover cash, vendor udhaar.
+function reportWhoPaid(P, E){
+  var by = {}, order = ["cash","bank"];
+  function row(key, label){ if(!by[key]){ by[key] = { key:key, label:label, p:0, e:0, partner:null, st:{ owed:0, loan:0, capital:0, repaid:0 } }; if(order.indexOf(key)<0) order.push(key); } return by[key]; }
+  function stAdd(r, settled, mode, amt){ if(!settled) r.st.owed += amt; else if(mode==="invest") r.st.loan += amt; else if(mode==="capital") r.st.capital += amt; else r.st.repaid += amt; }
+  P.forEach(function(p){ var k = purchasePay(p).key, a = purchTotal(p), r;
+    if(k==="cash") r = row("cash", "Cafe counter cash"); else if(k.indexOf("bank:")===0) r = row("bank", "Cafe account (UPI / card / bank)");
+    else if(k==="credit") r = row("credit", "Vendor udhaar (not paid yet)");
+    else if(k.indexOf("held:")===0) r = row(k, k.slice(5)+"’s handover cash");
+    else { var n = k.split(":")[1]; r = row("partner:"+n, n+"’s own money"); r.partner = n; var b = getBill(p.billId || p.id); stAdd(r, !!(b && b.settled), b && b.settleMode, a); }
+    r.p += a; });
+  E.forEach(function(x){ var g = expPayGroup(x), a = expAmt(x), r;
+    if(g.key==="cash") r = row("cash", "Cafe counter cash"); else if(g.key==="bank") r = row("bank", "Cafe account (UPI / card / bank)");
+    else if(g.partner){ r = row(g.key, g.partner+"’s own money"); r.partner = g.partner; stAdd(r, !!x.settled, x.settleMode, a); }
+    else r = row(g.key, g.key.slice(5)+"’s handover cash");
+    r.e += a; });
+  var rows = order.filter(function(k){ return by[k]; }).map(function(k){ var r = by[k]; r.p = r2(r.p); r.e = r2(r.e); Object.keys(r.st).forEach(function(s){ r.st[s] = r2(r.st[s]); }); return r; });
+  return { rows:rows, p:r2(rows.reduce(function(a,r){ return a+r.p; },0)), e:r2(rows.reduce(function(a,r){ return a+r.e; },0)) };
+}
+// Reports → Choose what counts: tick / untick expenses, setup and other purchase bills, and salaries not paid yet.
+function openReportManual(){
+  var rr = reportRange(), F = rr.from, T = rr.to, sheet = document.getElementById("sheet"), showAll = false;
+  var m = rpManualMap();
+  function draw(){
+    var PL = reportPL(F, T), P = purchases.filter(function(x){ return inRange(x.date,F,T); }), E = expenses.filter(function(x){ return inRange(expBookDate(x),F,T); });
+    var bills = reportBills(P), setup = bills.filter(function(b){ return b.setup; }), other = bills.filter(function(b){ return !b.setup; });
+    function cb(key, def, title, sub, amt){ var on = rpCounts(key, def);
+      return '<label class="cvrow" style="display:flex;gap:10px;align-items:flex-start;"><input type="checkbox" data-rpm="'+esc(key)+'"'+(on?' checked':'')+' style="margin-top:4px;width:22px;height:22px;">'+
+        '<span style="flex:1;min-width:0;"><span class="cvhead"><b class="notr">'+esc(title)+'</b><span>'+rupee(amt)+'</span></span><span class="meta">'+esc(sub)+(on===def ? '' : ' · <b>changed by you</b>')+'</span></span></label>'; }
+    var html = '<h2 class="serif">✍️ Choose what counts</h2><div class="backupnote">'+esc(pdfDate(F))+(F!==T?' – '+esc(pdfDate(T)):'')+'. Ticked items are subtracted from sales in the profit / loss. Untick what does not belong to this '+(datesBetween(F,T).length<=8 ? "week" : "month")+'’s running loss — a deposit, a big one-time repair, setup furniture… Unticked items are still listed in the report under “Left out”.</div>';
+    html += '<div class="card" style="margin:8px 0 12px;"><div class="psrow"><span>Sales</span><b>'+rupee(PL.sales)+'</b></div><div class="psrow"><span>− Purchases counted</span><b>'+rupee(PL.purch)+'</b></div>'+
+      '<div class="psrow"><span>− Expenses counted</span><b>'+rupee(PL.exp)+'</b></div>'+(PL.salDueAll ? '<div class="psrow"><span>− Salaries not paid yet</span><b>'+rupee(PL.salDue)+'</b></div>' : '')+
+      '<div class="psrow"><span><b>= '+(PL.net<0?'LOSS':'PROFIT')+'</b></span><b class="'+(PL.net<0?'bad':'ok')+'">'+rupee(Math.abs(PL.net))+'</b></div>'+
+      (PL.leftTotal ? '<div class="psrow"><span class="muted">Left out</span><b class="muted">'+rupee(PL.leftTotal)+'</b></div>' : '')+'</div>';
+    html += '<div class="dgroup">Expenses · '+E.length+'</div>'+(E.length ? E.slice().sort(function(a,b){ return expBookDate(a).localeCompare(expBookDate(b)); }).map(function(x){
+      return cb("ex:"+x.id, true, (x.category||"Expense")+(x.description ? " · "+x.description : ""), fmtD(expBookDate(x))+" · "+expPayLabel(x), expAmt(x)); }).join("") : '<div class="muted">None.</div>');
+    if(PL.salDueAll) html += '<div class="dgroup">Salaries</div>'+cb("sal", true, "Salaries earned, not paid yet", "earned in this period, paid later", PL.salDueAll);
+    html += '<div class="dgroup">One-time setup purchases · '+setup.length+' <span class="muted">(left out unless you tick)</span></div>'+(setup.length ? setup.map(function(b){ return cb("pb:"+b.id, false, (b.vendor||"Purchase")+" · "+b.items, fmtD(b.date)+" · "+b.paid, b.total); }).join("") : '<div class="muted">None. Mark setup bills in Records → Purchases → Mark setup &amp; equipment.</div>');
+    html += showAll ? '<div class="dgroup">Other purchase bills · '+other.length+'</div>'+other.map(function(b){ return cb("pb:"+b.id, true, (b.vendor||"Purchase")+" · "+b.items, fmtD(b.date)+" · "+b.paid, b.total); }).join("")
+      : (other.length ? '<button class="btn-additem" id="rpm_all" style="margin-top:8px;">Show the other '+other.length+' purchase bills</button>' : '');
+    html += '<div class="sheetbtns" style="margin-top:14px;"><button class="btn-cancel" id="rpm_reset">Back to automatic</button><button class="btn-save" id="rpm_done">Done</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-rpm]"), function(c){ c.addEventListener("change", function(){
+      var k = c.getAttribute("data-rpm"), def = k==="sal" || k.indexOf("ex:")===0 ? true : !(setup.some(function(b){ return "pb:"+b.id===k; }));
+      if(c.checked===def) delete m[k]; else m[k] = c.checked; p2Mem("rp_manual_v1", m); var st = sheet.scrollTop; draw(); sheet.scrollTop = st; }); });
+    var al = sheet.querySelector("#rpm_all"); if(al) al.addEventListener("click", function(){ showAll = true; var st = sheet.scrollTop; draw(); sheet.scrollTop = st; });
+    sheet.querySelector("#rpm_reset").addEventListener("click", function(){
+      var ids = {}; P.forEach(function(p){ ids["pb:"+(p.billId||p.id)] = 1; }); E.forEach(function(x){ ids["ex:"+x.id] = 1; }); ids.sal = 1;
+      Object.keys(ids).forEach(function(k){ delete m[k]; }); p2Mem("rp_manual_v1", m); draw(); rjToast("Back to automatic for this period"); });
+    sheet.querySelector("#rpm_done").addEventListener("click", openReportsSheet);
+  }
+  draw();
 }
 // How a period's profit / loss met the cafe's cash: the funding lines netted per person / lender, e.g. a loan taken
 // and partly repaid in the period is one line "Loan from X (took 13,623, repaid 1,500)". Sum of lines + profit = the
@@ -14349,11 +14446,10 @@ function buildReportPdf(rr, chosen, Ctor){
   chosen.forEach(function(sec){
 
     if(sec==="summary"){
-      // Two simple layouts. LOSS: purchases, expenses, sales, = loss, then how the loss was settled (loans from
-      // partners / outside, own-pocket bills…) down to the balance left. PROFIT: sales, purchases, expenses, = profit,
-      // then what came out of the profit (loans repaid, withdrawals…) down to the final balance. Then every entry.
-      var setupT = r2(P.filter(isSetupPurch).reduce(function(a,x){ return a+purchTotal(x); },0)), runP = r2(pTot - setupT), netRun = r2(net + setupT);
-      var ST = periodSettlement(F, T), isLoss = netRun < 0, days = datesBetween(F,T).length;
+      // Profit & loss in one order: Sales − Purchases − Expenses = PROFIT or LOSS. What counts is automatic (one-time
+      // setup left out) or chosen by hand (Reports → Choose what counts). Then who paid, how it was covered, every bill.
+      var PL = reportPL(F, T), net2 = PL.net, isLoss = net2 < 0, days = datesBetween(F,T).length;
+      var RED = [170,40,30], RBG = [253,236,234], GRN = [20,110,70], GBG = [231,244,238];
       function bigRows(rows, hiIdx, hiColor, hiBg){
         doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:"plain", body:rows, styles:{ fontSize:11, cellPadding:5, textColor:ink },
           columnStyles:{ 1:{ halign:"right", fontStyle:"bold" } },
@@ -14363,69 +14459,76 @@ function buildReportPdf(rr, chosen, Ctor){
             if(hiIdx.indexOf(d.row.index)>=0){ d.cell.styles.fontStyle = "bold"; d.cell.styles.fontSize = 12.5; d.cell.styles.textColor = hiColor; d.cell.styles.fillColor = hiBg; } } });
         y = doc.lastAutoTable.finalY + 8;
       }
-      var RED = [170,40,30], RBG = [253,236,234], GRN = [20,110,70], GBG = [231,244,238];
-      var salaryLine = salDueR ? [["Salaries earned, not paid yet", pdfMoney(salDueR)]] : [];
-      var otherLine = oTot ? [["Other income (bank interest, parking)", pdfMoney(oTot)]] : [];
-      if(isLoss){
-        title("Loss statement");
-        var rows1 = [[setupT ? "1. Running purchases (food, packing, supplies)" : "1. Total purchases", pdfMoney(runP)], ["2. Total expenses (salary, rent, bills)", pdfMoney(eTot)]].concat(salaryLine)
-          .concat([{ 0:"Total running cost", 1:pdfMoney(runP+eTot+salDueR), bold:true }]).concat([["3. Total sales", pdfMoney(sTot)]]).concat(otherLine)
-          .concat([[setupT ? "= LOSS from running the cafe" : "= LOSS (spent more than sales)", pdfMoney(-netRun)]]);
-        rows1 = rows1.map(function(r){ return Array.isArray(r) ? r : Object.assign([r[0], r[1]], { bold:r.bold }); });
-        var hi1 = [rows1.length-1];
-        if(setupT){ rows1.push(["4. One-time setup & equipment (furniture, decoration, tools, fitting)", pdfMoney(setupT)]); var tl = ["= Total spent beyond sales (running loss + setup)", pdfMoney(-net)]; tl.bold = true; rows1.push(tl); }
-        bigRows(rows1, hi1, RED, RBG); y += 8;
-        if(setupT) note("Setup is bought once and used for years — it is not part of the running loss. Mark which purchases are setup in Records → Purchases → Mark setup & equipment.");
-        sub(setupT ? "How the loss and setup were paid for" : "How the loss was settled");
-        var rows2 = [[setupT ? "Running loss + setup to cover" : "Loss to cover", "- "+pdfMoney(-net)]];
-        ST.lines.forEach(function(l){ var r = [l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]; rows2.push(r);
-          if(l.detail){ var d = ["      "+l.detail, ""]; d.sub = true; rows2.push(d); } });
-        rows2.push([ST.change>=0 ? "= Cafe cash & bank went UP by (in this period)" : "= Still short — cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
-        bigRows(rows2, [rows2.length-1], ST.change>=0 ? GRN : RED, ST.change>=0 ? GBG : RBG);
-        note(ST.lines.length ? "Loans must be paid back from future profit. They are not income." : "Nothing was brought in to cover the loss: it came out of the cafe's own cash & bank.");
-      } else {
-        title("Profit statement");
-        var rows3 = [["1. Total sales", pdfMoney(sTot)]].concat(otherLine).concat([[setupT ? "2. - Running purchases (food, packing, supplies)" : "2. - Purchases", pdfMoney(runP)], ["3. - Expenses (salary, rent, bills)", pdfMoney(eTot)]])
-          .concat(salaryLine.map(function(r){ return ["   - "+r[0], r[1]]; })).concat([[setupT ? "= PROFIT from running the cafe" : "= PROFIT", pdfMoney(netRun)]]);
-        bigRows(rows3, [rows3.length-1], GRN, GBG); y += 8;
-        sub("From the profit");
-        var rows4 = [["Profit", "+ "+pdfMoney(netRun)]];
-        if(setupT) rows4.push(["One-time setup & equipment bought", "- "+pdfMoney(setupT)]);
-        ST.lines.forEach(function(l){ rows4.push([l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]);
-          if(l.detail){ var d = ["      "+l.detail, ""]; d.sub = true; rows4.push(d); } });
-        rows4.push([ST.change>=0 ? "= Final balance: cafe cash & bank went UP by" : "= Cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
-        bigRows(rows4, [rows4.length-1], ST.change>=0 ? GRN : RED, ST.change>=0 ? GBG : RBG);
-      }
-      // The actual balances on the first and last day (bank as in the Bank balance card, counter cash as counted /
-      // expected), so "went up by" is never mistaken for the money in the account.
+      function subRow(t){ var r = ["      "+t, ""]; r.sub = true; return r; }
+      title("Profit & loss");
+      var rows1 = [["1. Sales (money from customers)", pdfMoney(PL.sales)]];
+      if(PL.other) rows1.push(["   + Other income (bank interest, parking)", pdfMoney(PL.other)]);
+      rows1.push(["2. - Purchases (food, packing, supplies)", pdfMoney(PL.purch)]);
+      rows1.push(["3. - Expenses (salary, rent, bills)", pdfMoney(PL.exp)]);
+      if(PL.salDue) rows1.push(["4. - Salaries earned, not paid yet", pdfMoney(PL.salDue)]);
+      rows1.push([isLoss ? "= LOSS for this period" : "= PROFIT for this period", pdfMoney(Math.abs(net2))]);
+      bigRows(rows1, [rows1.length-1], isLoss ? RED : GRN, isLoss ? RBG : GBG);
+      if(PL.leftTotal) note("Left out of this profit / loss: "+pdfMoney(PL.leftTotal)+" ("+PL.left.length+" item"+(PL.left.length!==1?"s":"")+(PL.manual ? ", chosen by you" : ", one-time setup")+") — listed at the end. Change it in Reports > Choose what counts.");
+      note("Partner capital and loans are not income, so they are never in this profit / loss.");
+
+      // Who paid what was spent (everything paid in the period, counted or left out)
+      sub("Who paid the purchases and expenses");
+      var WP = reportWhoPaid(P, E);
+      var wpRows = [];
+      WP.rows.forEach(function(r){ wpRows.push([r.label, pdfMoney(r.p), pdfMoney(r.e), pdfMoney(r.p + r.e)]);
+        if(r.partner){ var s2 = r.st, bits = [];
+          if(s2.owed) bits.push("still owed "+pdfMoney(s2.owed)); if(s2.loan) bits.push("now their loan "+pdfMoney(s2.loan));
+          if(s2.capital) bits.push("their investment "+pdfMoney(s2.capital)); if(s2.repaid) bits.push("repaid "+pdfMoney(s2.repaid));
+          if(bits.length){ var sr = ["   "+bits.join(" · "), "", "", ""]; sr.sub = true; wpRows.push(sr); } } });
+      doc.autoTable({ startY:y, margin:{left:M,right:M}, head:[["Paid by","Purchases","Expenses","Total"]], body:wpRows, foot:[["Total", pdfMoney(WP.p), pdfMoney(WP.e), pdfMoney(WP.p+WP.e)]],
+        theme:"striped", styles:{ fontSize:9, cellPadding:4, textColor:ink }, headStyles:{ fillColor:teal, textColor:255, fontStyle:"bold" }, footStyles:{ fillColor:[242,239,227], textColor:ink, fontStyle:"bold" },
+        columnStyles:{ 1:{halign:"right"}, 2:{halign:"right"}, 3:{halign:"right"} },
+        didParseCell: function(d){ if((d.section==="head" || d.section==="foot") && d.column.index>=1) d.cell.styles.halign = "right";
+          var r = d.section==="body" ? wpRows[d.row.index] : null; if(r && r.sub){ d.cell.styles.textColor = soft; d.cell.styles.fontSize = 8; d.cell.styles.fillColor = [255,255,255]; } } });
+      y = doc.lastAutoTable.finalY + 6;
+      if(WP.rows.some(function(r){ return r.partner; })) note("Partner's own money: a partner paid from their pocket. It is settled later as repaid, their loan to the cafe, or their investment (Partners).");
+
+      // How the profit / loss met the cafe's cash
+      var ST = periodSettlement(F, T);
+      sub(isLoss ? "How the loss was covered" : "Where the profit went");
+      var rows2 = [[isLoss ? "Loss (above)" : "Profit (above)", (isLoss ? "- " : "+ ")+pdfMoney(Math.abs(net2))]];
+      if(PL.salDue) rows2.push(["Salaries not paid yet (no money went out)", "+ "+pdfMoney(PL.salDue)]);
+      if(PL.leftTotal) rows2.push(["Left-out items, also paid", "- "+pdfMoney(PL.leftTotal)]);
+      ST.lines.forEach(function(l){ rows2.push([l.label, l.amt ? (l.amt>0 ? "+ " : "- ")+pdfMoney(Math.abs(l.amt)) : pdfMoney(0)]); if(l.detail) rows2.push(subRow(l.detail)); });
+      rows2.push([ST.change>=0 ? "= Cafe cash & bank went UP by" : "= Cafe cash & bank went DOWN by", pdfMoney(Math.abs(ST.change))]);
+      bigRows(rows2, [rows2.length-1], ST.change>=0 ? GRN : RED, ST.change>=0 ? GBG : RBG);
       var bS = bankBalanceAt(F), bE = bankBalanceAt(addDays(T, 1)), cS = openingCashFor(F), cE = openingCashFor(addDays(T, 1));
       if(bS || bE || cS || cE){
         sub("Actual balances");
-        var balRows = [["Bank account", pdfMoney(bS), pdfMoney(bE), (bE-bS>=0?"+ ":"- ")+pdfMoney(Math.abs(r2(bE-bS)))], ["Counter cash", pdfMoney(cS), pdfMoney(cE), (cE-cS>=0?"+ ":"- ")+pdfMoney(Math.abs(r2(cE-cS)))]];
-        table(["", "Start of "+pdfDate(F), "End of "+pdfDate(T), "Change"], balRows, { cols:{1:{halign:"right"},2:{halign:"right"},3:{halign:"right"}} });
-        note("The bank line is your account balance (as in Records > Bank). The \"went up / down by\" line above is the change in cash and bank together over the period — including cash kept by partners or staff — not a balance.");
+        table(["", "Start of "+pdfDate(F), "End of "+pdfDate(T), "Change"], [["Bank account", pdfMoney(bS), pdfMoney(bE), (bE-bS>=0?"+ ":"- ")+pdfMoney(Math.abs(r2(bE-bS)))], ["Counter cash", pdfMoney(cS), pdfMoney(cE), (cE-cS>=0?"+ ":"- ")+pdfMoney(Math.abs(r2(cE-cS)))]],
+          { cols:{1:{halign:"right"},2:{halign:"right"},3:{halign:"right"}} });
+        note("The bank line is your account balance (as in Records > Bank). \"Went up / down by\" is the change in cash and bank together, including cash kept by partners or staff — not a balance.");
       }
-      // Every entry behind the numbers: in the order of the statement above.
-      var ent = { p:[], e:[], s:[], u:[] };
-      P.slice().sort(function(a,b){ return a.date.localeCompare(b.date); }).forEach(function(x){ var su = isSetupPurch(x);
-        ent[su ? "u" : "p"].push([pdfDate(x.date), su ? "Setup" : "Purchase", [x.vendor, x.item].filter(Boolean).join(" - ") || "Purchase", pdfMoney(purchTotal(x))]); });
-      E.slice().sort(function(a,b){ return expBookDate(a).localeCompare(expBookDate(b)); }).forEach(function(x){ var ds = String(x.description||""), cat = String(x.category||"");
-        ent.e.push([pdfDate(expBookDate(x)), "Expense", (cat && ds.toLowerCase().indexOf(cat.toLowerCase())===0) ? ds : [cat, ds].filter(Boolean).join(" - "), pdfMoney(expAmt(x))]); });
-      var sd = {}; S.forEach(function(x){ var d = sd[x.date] || (sd[x.date] = { n:0, amt:0, one:null }); d.n++; d.amt += saleTotal(x); d.one = x; });
-      Object.keys(sd).sort().forEach(function(d){ var v = sd[d]; ent.s.push([pdfDate(d), "Sales", v.n===1 ? ([v.one.customer, v.one.desc].filter(Boolean).join(" - ") || "Sale") : v.n+" bills", pdfMoney(v.amt)]); });
-      var pLbl = setupT ? "Running purchases" : "Purchases";
-      var blocks = (isLoss ? [["p",pLbl,runP],["e","Expenses",eTot],["s","Sales",sTot]] : [["s","Sales",sTot],["p",pLbl,runP],["e","Expenses",eTot]]).concat([["u","Setup & equipment",setupT]]);
+
+      // Every entry: sales by day, then one line per purchase bill and per expense, with who paid; left-out ones last
       sub("Every entry");
-      var body = [];
-      blocks.forEach(function(bk){ if(!ent[bk[0]].length) return; body = body.concat(ent[bk[0]]); var t = ["", "", "Total "+bk[1].toLowerCase(), pdfMoney(bk[2])]; t.total = true; body.push(t); });
-      if(body.length) doc.autoTable({ startY:y, margin:{left:M,right:M}, head:[["Date","Type","Description","Amount"]], body:body, theme:"striped",
-          styles:{ fontSize:8.5, cellPadding:4, textColor:ink, overflow:"linebreak" }, headStyles:{ fillColor:teal, textColor:255, fontStyle:"bold" },
-          columnStyles:{ 0:{ cellWidth:66 }, 1:{ cellWidth:60 }, 3:{ halign:"right", cellWidth:80 } },
-          didParseCell: function(d){ if(d.section==="head" && d.column.index===3) d.cell.styles.halign = "right";
-            if(d.section==="body" && body[d.row.index] && body[d.row.index].total){ d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [242,239,227]; } } });
+      var body = [], sd = {};
+      S.forEach(function(x){ var d = sd[x.date] || (sd[x.date] = { n:0, amt:0, one:null }); d.n++; d.amt += saleTotal(x); d.one = x; });
+      function totalRow(lbl, v){ var t = ["", "", "", lbl, pdfMoney(v)]; t.total = true; return t; }
+      var sk = Object.keys(sd).sort();
+      sk.forEach(function(d){ var v = sd[d]; body.push([pdfDate(d), "Sales", v.n===1 ? ([v.one.customer, v.one.desc].filter(Boolean).join(" - ") || "Sale") : v.n+" bills", "", pdfMoney(v.amt)]); });
+      if(sk.length) body.push(totalRow("Total sales", PL.sales));
+      function billRow(b){ return [pdfDate(b.date), b.setup ? "Setup" : "Purchase", (b.vendor||"Purchase")+" - "+b.items, b.paid, pdfMoney(b.total)]; }
+      function expRow(x){ var ds = String(x.description||""), cat = String(x.category||"");
+        return [pdfDate(expBookDate(x)), "Expense", (cat && ds.toLowerCase().indexOf(cat.toLowerCase())===0) ? ds : [cat, ds].filter(Boolean).join(" - "), expPayLabel(x), pdfMoney(expAmt(x))]; }
+      if(PL.bills.length){ PL.bills.forEach(function(b){ body.push(billRow(b)); }); body.push(totalRow("Total purchases", PL.purch)); }
+      if(PL.exps.length){ PL.exps.forEach(function(x){ body.push(expRow(x)); }); body.push(totalRow("Total expenses", PL.exp)); }
+      if(PL.left.length){ var lh = ["", "", "LEFT OUT of profit / loss", "", ""]; lh.head2 = true; body.push(lh);
+        PL.left.forEach(function(it){ body.push(it.bill ? billRow(it.bill) : expRow(it.exp)); }); body.push(totalRow("Total left out", PL.leftTotal)); }
+      if(body.length) doc.autoTable({ startY:y, margin:{left:M,right:M}, head:[["Date","Type","Description","Paid by","Amount"]], body:body, theme:"striped",
+          styles:{ fontSize:8.2, cellPadding:3.6, textColor:ink, overflow:"linebreak" }, headStyles:{ fillColor:teal, textColor:255, fontStyle:"bold" },
+          columnStyles:{ 0:{ cellWidth:58 }, 1:{ cellWidth:50 }, 3:{ cellWidth:92 }, 4:{ halign:"right", cellWidth:66 } },
+          didParseCell: function(d){ if(d.section==="head" && d.column.index===4) d.cell.styles.halign = "right";
+            var r = d.section==="body" ? body[d.row.index] : null;
+            if(r && r.total){ d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [242,239,227]; }
+            if(r && r.head2){ d.cell.styles.fontStyle = "bold"; d.cell.styles.textColor = soft; } } });
       if(body.length) y = doc.lastAutoTable.finalY + 16; else note("No sales, purchases or expenses in this period.");
-      note("Average sales per day: "+pdfMoney(sTot / Math.max(1, days))+" over "+days+" day"+(days!==1?"s":"")+"."+(wastageValue(F, T, null) ? " Recorded wastage: "+pdfMoney(wastageValue(F, T, null))+"." : ""));
-      // Loans still owed: start and end of the period.
+      note("Average sales per day: "+pdfMoney(PL.sales / Math.max(1, days))+" over "+days+" day"+(days!==1?"s":"")+"."+(wastageValue(F, T, null) ? " Recorded wastage: "+pdfMoney(wastageValue(F, T, null))+"." : ""));
       var LP = loanPeriodRows(F, T);
       if(LP.owe.length || LP.lent.length){
         sub("Loans: owed at the start and end");
