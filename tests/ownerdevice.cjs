@@ -71,8 +71,8 @@ const login = (p, body) => p.evaluate(b => fetch('/api/login', { method:'POST', 
   const g2 = await G.p.evaluate(() => fetch('/api/devices').then(r => r.status));
   assert(r.status===200 && g2===403, 'a counter login signs in as before and cannot see owner phones');
   // Where to find it: More → Settings, and Counter → Settings
-  await E(A.p, 'closeForm(); openMoreSheet()'); await A.p.waitForTimeout(150);
-  assert(await A.p.$('[data-more="security"]') && /Owner security/.test(await A.p.textContent('[data-more="security"]')), 'More → Settings: "Owner security · approved phones"');
+  await E(A.p, 'closeForm(); openMoreSheet()'); await A.p.waitForTimeout(150); await A.p.click('[data-more="settings"]'); await A.p.waitForTimeout(150);
+  assert(await A.p.$('[data-more="security"]') && /Owner security/.test(await A.p.textContent('[data-more="security"]')), 'More → ⚙️ Settings: "Owner security · approved phones"');
   await A.p.click('[data-more="security"]'); await A.p.waitForSelector('#dv_close');
   await E(A.p, "closeForm(); showView('counter'); openUpiSettings()"); await A.p.waitForTimeout(200);
   assert(await A.p.$('#up_security'), 'Counter → Settings: Owner security button');

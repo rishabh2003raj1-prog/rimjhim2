@@ -25658,7 +25658,7 @@ function navMark(v){
   });
   try{ syncBottomStack(); }catch(e){}
 }
-var MORE_ICONS = { mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+var MORE_ICONS = { gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"/>',
   cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.2 4.4 4.4 0 0 0 7 18z"/><path d="M12 10.5v5M9.8 13.4 12 15.6l2.2-2.2"/>',
   key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M14 9l1.8 1.8"/>',
@@ -25674,6 +25674,41 @@ function navLabel(b){
   return String(t||"").replace(/\s+/g, " ").trim();
 }
 // The More sheet: Screens (tiles), Settings (rows that open the existing sheets), then Sign out on its own.
+// What a More / Settings row does. back: where Back goes from Logins and Activity.
+function moreActs(back){
+  return { settings:function(){ openSettingsHub(); }, transfers:function(){ openTransfers(); }, monthclose:function(){ openMonthClose(); }, corrin:function(){ openCorrectionsInbox(); }, corrask:function(){ openCorrectionForm("", ""); },
+    mymoney:function(){ closeForm(); goRec("partners"); setTimeout(function(){ var c = document.getElementById("mp_card"); if(c) try{ c.scrollIntoView({ block:"start" }); }catch(e){} }, 60); },
+    security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = back; openLoginsSheet(); }, roles:function(){ sheetBackTo = back; openFeatureSheet("manager"); },
+    activity:function(){ sheetBackTo = back; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm,
+    counter:function(){ openUpiSettings(); document.getElementById("sheetBg").classList.add("on"); }, meals:function(){ openMealSettingsForm(); document.getElementById("sheetBg").classList.add("on"); },
+    shares:function(){ openProfitShares(mcShift(fmtDate(new Date()).slice(0,7), -1)); document.getElementById("sheetBg").classList.add("on"); } };
+}
+// ⚙️ Settings: everything that is set up once, in one place, grouped by what it is about.
+function openSettingsHub(){
+  var sheet = document.getElementById("sheet"), hi = hindiOn();
+  function row(k, icon, label, right, sub){ return '<button type="button" class="morerow" data-more="'+k+'"><span class="mi">'+moreIcon(icon)+'</span><span>'+esc(label)+(sub ? '<small class="muted" style="display:block;font-weight:400;">'+esc(sub)+'</small>' : '')+'</span>'+(right ? '<span class="mr notr">'+esc(right)+'</span>' : '')+'</button>'; }
+  var outlet = [], people = [], app = [];
+  if(canWriteKey(SETTINGS_KEY)) outlet.push(row("counter", "store", "Counter, billing & outlet type", "", "UPI, bill details, discounts, billing style, tables, add-ons"));
+  if(canWriteKey(SETTINGS_KEY) && typeof openMealSettingsForm==="function") outlet.push(row("meals", "user", "Staff meals", "", "Who eats, how many meals a day"));
+  if(canCloseMonths()) outlet.push(row("shares", "user", "Profit shares", "", "How this outlet’s profit is split between partners"));
+  outlet.push(canSwitchStores() ? row("outlets", "store", "Outlets", OUTLET.name, "Switch, add or rename outlets") : row("account", "user", "My account", OUTLET.name));
+  if(cloud.who && isOwner()){ people.push(row("logins", "key", "Logins & roles", "", "Each person’s login, role and stores")); people.push(row("roles", "key", "What each role can use", "", "Switch screens on or off per role")); }
+  if(hasApprovedPhones()) people.push(row("security", "lock", isOwner() ? "Owner security · approved phones" : "My approved phones", cloud.who && cloud.who.pendingPhones ? cloud.who.pendingPhones+" waiting" : "", isOwner() ? "Phones, two-step code, sign out all" : ""));
+  if(cloud.who && cloud.who.role==="store") people.push(row("pw", "lock", "Change my password"));
+  app.push(row("lang", "globe", "Language", hi ? "English" : "हिंदी"));
+  var bb = document.getElementById("backupBtn"); if(bb && bb.style.display!=="none") app.push(row("backup", "cloud", "Backup & restore"));
+  if(canSwitchStores()) app.push(row("activity", "clock", "Activity", "", "Who changed what, and when"));
+  var html = '<div class="moresheet"><h2 class="serif">⚙️ Settings</h2>';
+  html += '<h3>This outlet · '+esc(OUTLET.name)+'</h3>'+outlet.join("");
+  if(people.length) html += '<h3>People &amp; access</h3>'+people.join("");
+  html += '<h3>App</h3>'+app.join("")+'</div>';
+  html += '<div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="set_back">Back</button><button class="btn-cancel" id="set_close">Close</button></div>';
+  sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+  var acts = moreActs(openSettingsHub);
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-more]"), function(b){ b.addEventListener("click", function(){ var f = acts[b.getAttribute("data-more")]; if(f) f(); }); });
+  document.getElementById("set_back").addEventListener("click", openMoreSheet);
+  document.getElementById("set_close").addEventListener("click", closeForm);
+}
 function openMoreSheet(){
   var sheet = document.getElementById("sheet"), nav = document.querySelector("nav.tabs"); if(!sheet || !nav) return;
   var hi = hindiOn(), cur = currentViewName(), staffUI = isStaffUI();
@@ -25693,30 +25728,26 @@ function openMoreSheet(){
       recTiles.push(tile('data-morer="'+esc(r)+'"', REC_ICONS[r] || "", String(REC_FULL[r] || (rs ? rs.textContent : b.textContent) || "").trim(), cur==="records" && typeof recSub!=="undefined" && recSub===r));
     });
   }
-  var rows = [row("lang", "globe", "Language", hi ? "English" : "हिंदी")];
-  var bb = document.getElementById("backupBtn");
-  if(bb && bb.style.display!=="none") rows.push(row("backup", "cloud", "Backup & restore"));
-  if(cloud.who && isOwner()) rows.push(row("logins", "key", "Logins & roles"));
+  // More: money items and requests, then one way into Settings (everything set up once lives there).
+  var rows = [];
   if(isOwner() && cloud.who) rows.push(row("corrin", "mail", "Correction requests", corrOpen().length ? corrOpen().length+" waiting" : ""));
   else if(cloud.who && canWriteKey(CORR_KEY)) rows.push(row("corrask", "mail", "Ask the owner for a correction", (function(){ var n = corrections.filter(function(c){ return c.by===myLogin() && c.status!=="open" && c.status && !c.seen; }).length; return n ? n+" answered" : ""; })()));
   if(myAccess()==="partner" && PARTNERS.length) rows.push(row("mymoney", "user", "My partner money", (function(){ var me = myPartnerName(); if(!me) return ""; var o = partnerBalances().filter(function(b){ return b.from===me; }).reduce(function(a,b){ return a+b.amount; },0); return o ? "I owe "+rupee(o) : ""; })()));
   if(cloud.who && ((canTransfer() && !isViewOnly() && (outletList.length>1 || !canSwitchStores())) || transfers.length)) rows.push(row("transfers", "store", "Transfers between outlets", trWaiting().length ? trWaiting().length+" to receive" : ""));
   if(cloud.who && isFullAccess() && navAllowed("records")) rows.push(row("monthclose", "lock", "Month close & profit share", (function(){ var pm = mcShift(fmtDate(new Date()).slice(0,7), -1); return monthClosed(pm) ? "" : monthLabel(pm)+" open"; })()));
-  if(hasApprovedPhones()) rows.push(row("security", "lock", isOwner() ? "Owner security · approved phones" : "My approved phones", cloud.who && cloud.who.pendingPhones ? cloud.who.pendingPhones+" waiting" : ""));
-  if(canSwitchStores()) rows.push(row("activity", "clock", "Activity"));
-  rows.push(canSwitchStores() ? row("outlets", "store", "Outlets", OUTLET.name) : row("account", "user", "My account"));
-  if(cloud.who && cloud.who.role==="store") rows.push(row("pw", "lock", "Change my password"));
+  var setRows = [row("settings", "gear", "Settings", cloud.who && cloud.who.pendingPhones && isOwner() ? cloud.who.pendingPhones+" phone(s) waiting" : (canSwitchStores() ? OUTLET.name : "")), row("lang", "globe", "Language", hi ? "English" : "हिंदी")];
   var html = '<div class="moresheet"><h2 class="serif">More</h2>';
   if(tiles.length) html += '<h3>Screens</h3><div class="moregrid">'+tiles.join("")+'</div>';
   if(recTiles.length) html += '<h3>Records</h3><div class="moregrid">'+recTiles.join("")+'</div>';
-  html += '<h3>Settings</h3>'+rows.join("");
+  if(rows.length) html += '<h3>Money &amp; requests</h3>'+rows.join("");
+  html += '<h3>Settings</h3>'+setRows.join("");
   html += '<div class="moredanger"><button type="button" id="more_signout">'+moreIcon("logout")+'<span>Sign out</span></button></div></div>';
   html += '<div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="more_close" style="flex:1;">Close</button></div>';
   sheet.innerHTML = html;
   document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morev]"), function(b){ b.addEventListener("click", function(){ closeForm(); showView(b.getAttribute("data-morev")); window.scrollTo(0, 0); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morer]"), function(b){ b.addEventListener("click", function(){ closeForm(); goRec(b.getAttribute("data-morer")); }); });
-  var acts = { transfers:function(){ openTransfers(); }, monthclose:function(){ openMonthClose(); }, corrin:function(){ openCorrectionsInbox(); }, corrask:function(){ openCorrectionForm("", ""); }, mymoney:function(){ closeForm(); goRec("partners"); setTimeout(function(){ var c = document.getElementById("mp_card"); if(c) try{ c.scrollIntoView({ block:"start" }); }catch(e){} }, 60); }, security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
+  var acts = moreActs(openMoreSheet);
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-more]"), function(b){ b.addEventListener("click", function(){ var f = acts[b.getAttribute("data-more")]; if(f) f(); }); });
   document.getElementById("more_signout").addEventListener("click", function(){ closeForm(); signOut(); });
   document.getElementById("more_close").addEventListener("click", closeForm);

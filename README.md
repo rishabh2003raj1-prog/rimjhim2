@@ -677,6 +677,16 @@ no cash count, vendor udhaar, salaries not paid, open correction requests. A mon
   leave out setup bills and unpaid salaries), the total, and **each partner's share across all outlets**.
 Partners and investors can see all of this; only the owner closes, reopens or changes shares.
 
+### ⚙️ Settings in one place (More → Settings)
+More now keeps only the everyday money items (correction requests, my partner money, transfers, month close), plus
+**⚙️ Settings** and Language. Everything set up once is in Settings, grouped:
+- **This outlet**: Counter, billing & outlet type (UPI, bill details, discounts, billing style, tables, add-ons) ·
+  Staff meals · Profit shares · Outlets (or My account).
+- **People & access** (owner): Logins & roles · What each role can use · Owner security (approved phones, two-step
+  code, sign out all). Staff see their approved phones and Change my password.
+- **App**: Language · Backup & restore · Activity.
+Each row opens the same screen as before; Back from Logins or Activity returns to Settings.
+
 ### 🚚 Transfers between outlets (More → Transfers between outlets)
 For a **central kitchen or central store** that supplies the outlets (any outlet can send). **+ Send to another
 outlet**: pick the outlet, the items from your stock list (the cost per unit fills in from the last purchase or your
