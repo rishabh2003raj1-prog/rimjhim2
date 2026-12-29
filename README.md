@@ -633,10 +633,26 @@ phone**:
 - changing or adding a record dated **before yesterday** in sales, purchases, expenses, bills, cash counts, cash moves,
   udhaar payments or change & refunds;
 - **deleting** any of those records (even today's);
-- any change to **partner money, loans, between-partner dues or salary settlements**.
+- any change to **partner money, loans, between-partner dues, salary settlements or a month close**.
 Today's normal entries never ask. When a save needs it, the app asks for the code; **Cancel the change** puts the old
 record back. Turning it off needs the current code. Emergency switch (lost the authenticator phone): set the Cloudflare
 variable `OWNER_2FA` to `off`.
+
+### 📕 Month close, profit share and all outlets (More → Month close · or Reports)
+One **exact profit / loss per month for each outlet**: sales (+ interest / parking) − purchases − expenses − salaries
+earned but not paid yet. One-time setup bills (and anything you untick in Reports → Choose what counts) are left out and
+listed. **Investments, loans, partner money, between-partner dues and handover cash are never profit or cost**, so
+nothing is counted twice. Before closing, a checklist shows what is unfinished: bills paid from a partner's own money
+not settled yet, settled bills with no loan / investment entry (**Fix now**), expenses with no category, sale days with
+no cash count, vendor udhaar, salaries not paid, open correction requests. A month can be closed only after it ends.
+- **Close** (owner only, with the two-step code when it is on) keeps the month's figures fixed in `monthclose_v1`:
+  the profit / loss, what was left out, who paid the costs, and the profit share. If a record in that month changes
+  later, the closed figure stays and the screen shows the live difference — **Reopen** and close again.
+- **Profit share**: by each partner's capital at month end, or set your own % per outlet (**Set profit shares**, must
+  add to 100%) — e.g. a hotel tie-up or an investor with a different split.
+- **All outlets together**: each outlet's month (🔒 closed figures, or "live" if not closed there yet — live figures
+  leave out setup bills and unpaid salaries), the total, and **each partner's share across all outlets**.
+Partners and investors can see all of this; only the owner closes, reopens or changes shares.
 
 ### ✉️ Correction requests (only the owner changes records)
 Partner and investor logins are **view only**: the server refuses every change from them (sales, purchases,

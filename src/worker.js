@@ -308,7 +308,7 @@ const FEATURES = {
   dashboard: { from: "manager", keys: [] },
   calendar:  { from: "manager", keys: [] },
   notes:     { from: "chef", keys: ["notes_v1"] },
-  money:     { fullOnly: true, keys: ["investments_v1", "loans_v1", "partnerdues_v1"] },
+  money:     { fullOnly: true, keys: ["investments_v1", "loans_v1", "partnerdues_v1", "monthclose_v1"] },
   salary:    { fullOnly: true, keys: ["payroll_v1", "expenses_v1"] },
   backup:    { fullOnly: true, keys: [] }
 };
@@ -700,7 +700,7 @@ async function markStepped(req, env, who) {
   return set ? { "Set-Cookie": set } : {};
 }
 // Which owner changes need the code.
-const MONEY_KEYS = ["investments_v1", "loans_v1", "partnerdues_v1", "payroll_v1"];
+const MONEY_KEYS = ["investments_v1", "loans_v1", "partnerdues_v1", "payroll_v1", "monthclose_v1"];
 const BOOK_KEYS = ["sales_v1", "purchases_v1", "expenses_v1", "bills_v1", "cashdays_v1", "cashmoves_v1", "shiftcash_v1", "creditpayments_v1", "custpayments_v1", "changebook_v1"].concat(MONEY_KEYS);
 function needsCode(key, cur, sent) {
   if (BOOK_KEYS.indexOf(key) < 0 || !Array.isArray(sent)) return false;

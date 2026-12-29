@@ -2392,7 +2392,7 @@ var parking = [], storeItems = [], storeSales = [], storeBuys = [];
 var SYNC_KEYS = [SALES_KEY, PURCH_KEY, NOTES_KEY, INVEST_KEY, EXPENSE_KEY, PARTNERS_KEY, BILLS_KEY, CASH_KEY, CAFEUSE_KEY,
   PAYROLL_KEY, CASHMOVE_KEY, LOANS_KEY, RETAIL_KEY, RSALE_KEY, WASTE_KEY, PREP_KEY, AUDIT_KEY, CUST_KEY, CUSTPAY_KEY, OFFERS_KEY, CREDPAY_KEY, ASSETS_KEY,
   VENDORS_KEY, MENU_KEY, ING_KEY, DISH_KEY, SETTINGS_KEY, STAFF_KEY, ROSTER_KEY, ATTEND_KEY, TASKS_KEY, CONDUCT_KEY, CHECKS_KEY, POS_KEY, LIVE_KEY, PARK_KEY, STORE_ITEMS_KEY, STORE_SALES_KEY, STORE_BUYS_KEY,
-  "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1", "changebook_v1", "partnerdues_v1", "corrections_v1"];
+  "tiffinplans_v1", "tiffinsubs_v1", "tiffinmenu_v1", "tiffinpicks_v1", "catermenu_v1", "caterorders_v1", "hotels_v1", "hotelorders_v1", "checkins_v1", "shiftcash_v1", "changebook_v1", "partnerdues_v1", "corrections_v1", "monthclose_v1"];
 var PHOTO_FIELDS = {}; PHOTO_FIELDS["parking_v1"] = "photo"; PHOTO_FIELDS[BILLS_KEY] = "image"; PHOTO_FIELDS[ASSETS_KEY] = "photo"; PHOTO_FIELDS[INVEST_KEY] = "photo"; PHOTO_FIELDS[EXPENSE_KEY] = "photo"; PHOTO_FIELDS[MENU_KEY] = "photo"; PHOTO_FIELDS[ING_KEY] = "photo"; PHOTO_FIELDS["staff_v1"] = "idPhoto";
 // Every place in a list that can hold a photo: the item's own field, and for menu
 // items each SOP step's photo too.
@@ -2736,7 +2736,7 @@ function setKeyValue(key, v){
     case PARK_KEY: parking = arr; break;            case STORE_ITEMS_KEY: storeItems = arr; break;
     case STORE_SALES_KEY: storeSales = arr; break;  case STORE_BUYS_KEY: storeBuys = arr; break;
     case "tiffinplans_v1": tiffinPlans = arr; break; case "tiffinsubs_v1": tiffinSubs = arr; break; case "tiffinmenu_v1": tiffinMenu = arr; break; case "tiffinpicks_v1": tiffinPicks = arr; break;
-    case "catermenu_v1": caterMenu = arr; break;    case "caterorders_v1": caterOrders = arr; break; case "hotels_v1": hotels = arr; break; case "hotelorders_v1": hotelOrders = arr; break; case "checkins_v1": checkins = arr; break; case "shiftcash_v1": shiftCash = arr; break; case "changebook_v1": changeBook = arr; break; case "partnerdues_v1": partnerDues = arr; break; case "corrections_v1": corrections = arr; break;
+    case "catermenu_v1": caterMenu = arr; break;    case "caterorders_v1": caterOrders = arr; break; case "hotels_v1": hotels = arr; break; case "hotelorders_v1": hotelOrders = arr; break; case "checkins_v1": checkins = arr; break; case "shiftcash_v1": shiftCash = arr; break; case "changebook_v1": changeBook = arr; break; case "partnerdues_v1": partnerDues = arr; break; case "corrections_v1": corrections = arr; break; case "monthclose_v1": monthCloses = arr; break;
     case WASTE_KEY: wastage = arr; break;           case PREP_KEY: prepBatches = arr; break;
     case AUDIT_KEY: stockAudits = arr; break;       case CUST_KEY: customers = arr; break;
     case CUSTPAY_KEY: custPayments = arr; break;    case OFFERS_KEY: offers = arr; break;  case CHECKS_KEY: checks = arr; break;  case POS_KEY: pos = arr; break;  case LIVE_KEY: liveOrders = arr; break;
@@ -3794,7 +3794,7 @@ var AUDIT_KEY_LABEL = { sales_v1:"Sales", purchases_v1:"Purchases", expenses_v1:
   custpayments_v1:"Customer payments", offers_v1:"Offers", conduct_v1:"Conduct", checks_v1:"Daily checks", pos_v1:"Purchase orders", liveorders_v1:"Live orders",
   parking_v1:"Parking", storeitems_v1:"Store items", storesales_v1:"Store sales", storebuys_v1:"Store purchases", tiffinplans_v1:"Tiffin plans",
   tiffinsubs_v1:"Tiffin customers", tiffinmenu_v1:"Tiffin menu", tiffinpicks_v1:"Tiffin picks", catermenu_v1:"Catering menu", caterorders_v1:"Party orders",
-  hotels_v1:"Hotels", hotelorders_v1:"Hotel orders", checkins_v1:"Check-ins", shiftcash_v1:"Shift cash counts", changebook_v1:"Change & refunds", partnerdues_v1:"Between partners", corrections_v1:"Correction requests" };
+  hotels_v1:"Hotels", hotelorders_v1:"Hotel orders", checkins_v1:"Check-ins", shiftcash_v1:"Shift cash counts", changebook_v1:"Change & refunds", partnerdues_v1:"Between partners", corrections_v1:"Correction requests", monthclose_v1:"Month close" };
 // Any key without a label still reads as words: "newthing_v2" -> "Newthing".
 function auditKeyLabel(k){ if(AUDIT_KEY_LABEL[k]) return AUDIT_KEY_LABEL[k]; var t = String(k||"").replace(/_v\d+$/, "").replace(/_/g, " ").trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : String(k||""); }
 function openActivitySheet(){
@@ -3955,7 +3955,7 @@ function readLists(){
   wastage = Array.isArray(wa) ? wa : [];
   prepBatches = Array.isArray(pb) ? pb : [];
   stockAudits = Array.isArray(au) ? au : [];
-  [[PARK_KEY,"parking"],[STORE_ITEMS_KEY,"storeItems"],[STORE_SALES_KEY,"storeSales"],[STORE_BUYS_KEY,"storeBuys"],["tiffinplans_v1"],["tiffinsubs_v1"],["tiffinmenu_v1"],["tiffinpicks_v1"],["catermenu_v1"],["caterorders_v1"],["hotels_v1"],["hotelorders_v1"],["checkins_v1"],["shiftcash_v1"],["changebook_v1"],["partnerdues_v1"],["corrections_v1"]].forEach(function(x){ var v = lsGet(x[0]); setKeyValue(x[0], Array.isArray(v) ? v : []); });
+  [[PARK_KEY,"parking"],[STORE_ITEMS_KEY,"storeItems"],[STORE_SALES_KEY,"storeSales"],[STORE_BUYS_KEY,"storeBuys"],["tiffinplans_v1"],["tiffinsubs_v1"],["tiffinmenu_v1"],["tiffinpicks_v1"],["catermenu_v1"],["caterorders_v1"],["hotels_v1"],["hotelorders_v1"],["checkins_v1"],["shiftcash_v1"],["changebook_v1"],["partnerdues_v1"],["corrections_v1"],["monthclose_v1"]].forEach(function(x){ var v = lsGet(x[0]); setKeyValue(x[0], Array.isArray(v) ? v : []); });
   var rt = lsGet(RETAIL_KEY), rs = lsGet(RSALE_KEY);
   retailItems = Array.isArray(rt) ? rt : [];
   retailSales = Array.isArray(rs) ? rs : [];
@@ -7264,7 +7264,7 @@ function saveEverything(){
   saveMenu(); saveIngredients(); saveDishLog(); saveVendors(); saveAssets(); saveCustomers(); saveCreditPayments();
   saveWastage(); savePrep(); saveAudits(); saveRetail(); saveRetailSales(); saveCafeUse(); saveCustPayments(); saveOffers(); saveChecks(); savePos(); savePayroll(); saveCashMoves(); saveLoans();
   saveParking(); saveStoreItems(); saveStoreSales(); saveStoreBuys();
-  saveTfPlans(); saveTfSubs(); saveTfMenu(); saveTfPicks(); saveCaterMenu(); saveCaterOrders(); saveHotels(); saveHotelOrders(); saveShiftCash(); savePartnerDues(); saveCorrections();
+  saveTfPlans(); saveTfSubs(); saveTfMenu(); saveTfPicks(); saveCaterMenu(); saveCaterOrders(); saveHotels(); saveHotelOrders(); saveShiftCash(); savePartnerDues(); saveCorrections(); saveMonthCloses();
 }
 
 function importBackup(file){
@@ -14266,6 +14266,7 @@ function openReportsSheet(keep){
 
   var rpPL = reportPL(r.from, r.to);
   html += '<button class="btn-additem" id="rpManual" style="margin-top:10px;">✍️ Choose what counts in profit / loss'+(rpPL.manual ? ' · <b>your choice</b>' : ' · automatic')+(rpPL.leftTotal ? ' · '+rupee(rpPL.leftTotal)+' left out' : '')+'</button>';
+  if(isFullAccess()) html += '<button class="btn-additem" id="rpMonthClose" style="margin-top:8px;">📕 Month close · profit share · all outlets</button>';
   html += '<div class="err" id="rpErr"></div>';
   html += '<div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="rpView" style="flex:1;">View on screen</button></div>';
   html += '<div class="sheetbtns" style="margin-top:8px;"><button class="btn-cancel" id="rpFund" style="flex:1;">Profit &amp; loss + how the cafe got by (PDF)</button></div>';
@@ -14304,6 +14305,7 @@ function openReportsSheet(keep){
   document.getElementById("rpNone").addEventListener("click", function(){ syncCustom(); reportState.sections = {}; openReportsSheet(true); });
   document.getElementById("rpCancel").addEventListener("click", closeForm);
   document.getElementById("rpManual").addEventListener("click", function(){ syncCustom(); openReportManual(); });
+  var rmc = document.getElementById("rpMonthClose"); if(rmc) rmc.addEventListener("click", function(){ var k = reportState.preset==="pick" && reportState.pk; openMonthClose(k && k.m ? k.m : null); });
   function pickedOrError(only){
     syncCustom();
     var rr = reportRange();
@@ -14411,6 +14413,201 @@ function reportPL(F, T){
   out.purch = r2(out.purch); out.exp = r2(out.exp); out.leftTotal = r2(out.leftTotal); out.manual = manual;
   out.net = r2(out.sales + out.other - out.purch - out.exp - out.salDue);
   return out;
+}
+// ---- Month close: one exact profit / loss per month, per outlet ----
+// monthclose_v1: [{ id:"YYYY-MM", month, closedAt, by, sales, other, purch, exp, salDue, net, leftTotal, manual,
+//   left:[{what, amt}], paid:[{label, amt}], shares:[{name, pct}] }]. Only the owner closes / reopens a month (with the
+// two-step code when it is on). The closed figures stay as they were even if a record in that month changes later;
+// the screen then shows the difference so the owner can reopen and close again.
+var MCLOSE_KEY = "monthclose_v1", monthCloses = [];
+function saveMonthCloses(){ return lsSet(MCLOSE_KEY, monthCloses); }
+function monthClosed(mk){ return monthCloses.find(function(c){ return c && c.month===mk; }) || null; }
+function canCloseMonths(){ return myAccess()==="owner"; }
+function mcShift(mk, n){ var y = +mk.slice(0,4), m = +mk.slice(5,7) - 1 + n; y += Math.floor(m/12); m = ((m%12)+12)%12; return y+"-"+String(m+1).padStart(2,"0"); }
+// Profit share per partner: Settings → partnerShares {name:%} when set, else each partner's capital share at month end.
+function sharesFrom(set, invs, partners, upto){
+  var ps = set && set.partnerShares, out = [];
+  if(ps && typeof ps==="object"){ Object.keys(ps).forEach(function(n){ var p = +ps[n]||0; if(p>0) out.push({ name:n, pct:p }); }); }
+  var how = "set";
+  if(!out.length){ how = "capital"; var cap = {};
+    (invs||[]).forEach(function(v){ if(!v || !v.partner || (upto && v.date > upto) || invKind(v)!=="capital") return; cap[v.partner] = (cap[v.partner]||0) + (+v.amount||0); });
+    out = Object.keys(cap).filter(function(n){ return cap[n]>0; }).map(function(n){ return { name:n, pct:cap[n] }; });
+    if(!out.length && partners && partners.length) out = partners.map(function(n){ return { name:n, pct:1 }; });
+  }
+  var tot = out.reduce(function(a,x){ return a+x.pct; },0);
+  out = out.map(function(x){ return { name:x.name, pct: tot>0 ? Math.round(x.pct/tot*1000)/10 : 0 }; }).sort(function(a,b){ return b.pct-a.pct; });
+  out.how = how; return out;
+}
+function profitShares(mk){ return sharesFrom(settings, investments, PARTNERS, loanMonthEnd(mk)); }
+function monthPL(mk){ return reportPL(mk+"-01", loanMonthEnd(mk)); }
+// Before closing: what is still unfinished in the month.
+function monthChecks(mk){
+  var F = mk+"-01", T = loanMonthEnd(mk), out = [], today = fmtDate(new Date());
+  if(T >= today) out.push({ lvl:"bad", block:true, t:"This month is not over yet. Close it from "+pdfDate(addDays(T,1))+"." });
+  var P = purchases.filter(function(x){ return inRange(x.date,F,T); }), E = expenses.filter(function(x){ return inRange(expBookDate(x),F,T); });
+  var wp = reportWhoPaid(P, E), owed = 0, credit = 0;
+  wp.rows.forEach(function(r){ if(r.partner) owed += r.st.owed; if(r.key==="credit") credit += r.p; });
+  if(owed > 0) out.push({ lvl:"warn", t:rupee(r2(owed))+" of bills were paid from a partner’s own money and are not settled yet (repaid, loan or investment). Settle them in Partners so it is clear who is owed." });
+  var miss = owedEntryCheck().missing.filter(function(it){ return it.date && it.date.slice(0,7)===mk; });
+  if(miss.length) out.push({ lvl:"bad", t:miss.length+" bill(s) settled as a partner’s loan or investment have no loan / investment entry.", fix:"owed" });
+  if(credit > 0) out.push({ lvl:"info", t:rupee(r2(credit))+" bought on vendor udhaar this month — it counts as a cost now and is paid later." });
+  var nocat = E.filter(function(x){ return !x.category; }).length;
+  if(nocat) out.push({ lvl:"warn", t:nocat+" expense(s) have no category." });
+  var saleDays = {}; sales.forEach(function(s){ if(inRange(s.date,F,T)) saleDays[s.date] = 1; });
+  var noCount = Object.keys(saleDays).filter(function(d){ return !cashDayFor(d); }).length;
+  if(noCount) out.push({ lvl:"warn", t:noCount+" day(s) with sales have no cash count." });
+  var PL = monthPL(mk);
+  if(PL.salDueAll) out.push({ lvl:"info", t:rupee(PL.salDueAll)+" of salaries earned this month are not paid yet"+(PL.salDue ? " — counted as a cost." : " — left out by your choice.") });
+  if(PL.leftTotal) out.push({ lvl:"info", t:rupee(PL.leftTotal)+" left out of the profit / loss (one-time setup or unticked). Check in Reports → Choose what counts." });
+  var cor = corrOpen().length; if(cor) out.push({ lvl:"warn", t:cor+" correction request(s) are waiting.", fix:"corr" });
+  if(!out.some(function(c){ return c.lvl!=="info"; })) out.unshift({ lvl:"ok", t:"Nothing unfinished found." });
+  return out;
+}
+function monthSnapshot(mk){
+  var F = mk+"-01", T = loanMonthEnd(mk), PL = monthPL(mk);
+  var P = purchases.filter(function(x){ return inRange(x.date,F,T); }), E = expenses.filter(function(x){ return inRange(expBookDate(x),F,T); });
+  var w = cloud.who || {};
+  return { id:mk, month:mk, closedAt:new Date().toISOString(), by:w.name || w.login || "Owner",
+    sales:PL.sales, other:PL.other, purch:PL.purch, exp:PL.exp, salDue:PL.salDue, net:PL.net, leftTotal:PL.leftTotal, manual:!!PL.manual,
+    left:PL.left.map(function(l){ return { what: l.bill ? (l.bill.vendor||"Purchase")+" · "+l.bill.items : (l.exp.category||"Expense")+(l.exp.description ? " · "+l.exp.description : ""), amt:r2(l.amt) }; }),
+    paid:reportWhoPaid(P, E).rows.map(function(r){ return { label:r.label, amt:r2(r.p + r.e) }; }),
+    shares:profitShares(mk).map(function(s){ return { name:s.name, pct:s.pct }; }) };
+}
+function plRows(x){
+  return '<div class="psrow"><span>Sales</span><b>'+rupee(x.sales)+'</b></div>'+(x.other ? '<div class="psrow"><span>+ Other income</span><b>'+rupee(x.other)+'</b></div>' : '')+
+    '<div class="psrow"><span>− Purchases</span><b>'+rupee(x.purch)+'</b></div><div class="psrow"><span>− Expenses</span><b>'+rupee(x.exp)+'</b></div>'+
+    (x.salDue ? '<div class="psrow"><span>− Salaries not paid yet</span><b>'+rupee(x.salDue)+'</b></div>' : '')+
+    '<div class="psrow"><span><b>= '+(x.net<0 ? 'LOSS' : 'PROFIT')+'</b></span><b class="'+(x.net<0?'bad':'ok')+'" id="mc_net">'+rupee(Math.abs(x.net))+'</b></div>'+
+    (x.leftTotal ? '<div class="psrow"><span class="muted">Left out (setup / unticked)</span><b class="muted">'+rupee(x.leftTotal)+'</b></div>' : '');
+}
+function shareRows(shares, net){
+  if(!shares || !shares.length) return '<div class="backupnote" style="margin:0;">No partners yet.</div>';
+  return shares.map(function(s){ var amt = r2(net * s.pct / 100);
+    return '<div class="psrow"><span>'+esc(s.name)+' · '+s.pct+'%</span><b class="'+(amt<0?'bad':'ok')+'">'+(amt>0?'+':'')+rupeeSigned(amt)+'</b></div>'; }).join("");
+}
+function openMonthClose(mk){
+  var now = fmtDate(new Date()).slice(0,7);
+  if(!mk) mk = mcShift(now, -1);
+  var sheet = document.getElementById("sheet"), snap = monthClosed(mk), PL = monthPL(mk), owner = canCloseMonths();
+  var html = '<h2 class="serif">📕 Month close</h2>';
+  html += '<div class="mcnav" style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;"><button class="btn-cancel" id="mc_prev" style="flex:0 0 auto;">‹</button>'+
+    '<b style="flex:1;text-align:center;font-size:17px;">'+esc(monthLabel(mk))+'</b><button class="btn-cancel" id="mc_next" style="flex:0 0 auto;"'+(mk>=now?' disabled':'')+'>›</button></div>';
+  html += '<div class="backupnote">One exact profit / loss for '+esc(OUTLET.name)+': sales minus what the month cost. Investments, loans, partner money and handover cash are not profit or cost, so they are kept out. Closing the month keeps these figures fixed.</div>';
+  if(snap){
+    var diff = r2(PL.net - snap.net);
+    html += '<div class="card" style="margin-bottom:12px;"><h3>Closed <span class="pill ok">🔒 closed</span></h3><div class="meta" style="margin-bottom:6px;">'+esc(fmtD(String(snap.closedAt).slice(0,10)))+' by '+esc(snap.by||"")+'</div>'+plRows(snap)+'</div>';
+    if(Math.abs(diff) >= 1) html += '<div class="card owedcard" style="margin-bottom:12px;"><b>Records changed after closing.</b><div class="meta">Live figure now: '+(PL.net<0?'loss ':'profit ')+rupee(Math.abs(PL.net))+' ('+(diff>0?'+':'')+rupeeSigned(diff)+'). '+(owner ? 'Reopen and close again to update.' : 'Ask the owner to check.')+'</div></div>';
+    if(snap.paid && snap.paid.length) html += '<div class="card" style="margin-bottom:12px;"><h3>Who paid the costs</h3>'+snap.paid.map(function(p){ return '<div class="psrow"><span>'+esc(p.label)+'</span><b>'+rupee(p.amt)+'</b></div>'; }).join("")+'</div>';
+    html += '<div class="card" style="margin-bottom:12px;"><h3>Profit share</h3>'+shareRows(snap.shares, snap.net)+'</div>';
+    if(owner) html += '<button class="btn-additem" id="mc_reopen">Reopen '+esc(monthLabel(mk))+'</button>';
+  } else {
+    html += '<div class="card" style="margin-bottom:12px;"><h3>'+(mk>=now ? 'So far' : 'Not closed yet')+'</h3>'+plRows(PL)+'</div>';
+    var checks = monthChecks(mk), block = checks.some(function(c){ return c.block; });
+    html += '<div class="card" style="margin-bottom:12px;"><h3>Before you close</h3>'+checks.map(function(c){
+      var ic = c.lvl==="ok" ? "✅" : c.lvl==="bad" ? "⛔" : c.lvl==="warn" ? "⚠️" : "ℹ️";
+      return '<div class="mccheck" data-lvl="'+c.lvl+'" style="display:flex;gap:8px;margin:6px 0;"><span>'+ic+'</span><span style="flex:1;">'+esc(c.t)+
+        (c.fix==="owed" && owner ? ' <button class="linkbtn" id="mc_fixowed">Fix now</button>' : '')+(c.fix==="corr" && owner ? ' <button class="linkbtn" id="mc_corr">Open</button>' : '')+'</span></div>'; }).join("")+'</div>';
+    var sh = profitShares(mk);
+    html += '<div class="card" style="margin-bottom:12px;"><h3>Profit share</h3><div class="meta" style="margin-bottom:6px;">'+(sh.how==="set" ? 'Shares you set for this outlet.' : 'By each partner’s capital at month end.')+'</div>'+shareRows(sh, PL.net)+
+      (owner ? '<button class="btn-additem" id="mc_shares" style="margin-top:8px;">Set profit shares</button>' : '')+'</div>';
+    if(owner) html += '<button class="btn-save" id="mc_close" style="width:100%;"'+(block?' disabled':'')+'>🔒 Close '+esc(monthLabel(mk))+'</button>';
+  }
+  html += '<button class="btn-additem" id="mc_all" style="margin-top:10px;">All outlets together · '+esc(monthLabel(mk))+'</button>';
+  var closed = monthCloses.filter(function(c){ return c && c.month; }).sort(function(a,b){ return b.month.localeCompare(a.month); });
+  if(closed.length) html += '<div class="dgroup">Closed months</div>'+closed.map(function(c){
+    return '<div class="entry" data-mcgo="'+esc(c.month)+'"><div><div class="who">'+esc(monthLabel(c.month))+'</div><div class="meta">Sales '+rupee(c.sales)+' · closed '+esc(fmtD(String(c.closedAt).slice(0,10)))+'</div></div>'+
+      '<div class="amt '+(c.net<0?'purch':'sale')+'">'+rupeeSigned(c.net)+'</div></div>'; }).join("");
+  html += '<div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="mc_done" style="flex:1;">Close</button></div>';
+  sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+  function on(id, f){ var b = document.getElementById(id); if(b) b.addEventListener("click", f); }
+  on("mc_prev", function(){ openMonthClose(mcShift(mk, -1)); });
+  on("mc_next", function(){ if(mk < now) openMonthClose(mcShift(mk, 1)); });
+  on("mc_done", closeForm);
+  on("mc_all", function(){ openAllOutletsPL(mk); });
+  on("mc_fixowed", function(){ var n = fixMissingOwedEntries(); rjToast(n+" entr"+(n===1?"y":"ies")+" added"); renderAll(); openMonthClose(mk); });
+  on("mc_corr", function(){ openCorrectionsInbox(); });
+  on("mc_shares", function(){ openProfitShares(mk); });
+  on("mc_close", function(){
+    var warn = monthChecks(mk).filter(function(c){ return c.lvl==="warn" || c.lvl==="bad"; }).length;
+    askConfirm("Close "+monthLabel(mk)+" with "+(PL.net<0?"a loss of ":"a profit of ")+rupee(Math.abs(PL.net))+"?"+(warn ? " "+warn+" item(s) above are still unfinished." : ""), function(){
+      monthCloses = monthCloses.filter(function(c){ return c && c.month!==mk; }); monthCloses.push(monthSnapshot(mk)); saveMonthCloses();
+      rjToast(monthLabel(mk)+" closed"); openMonthClose(mk); }, { yes:"Close the month" });
+  });
+  on("mc_reopen", function(){ askConfirm("Reopen "+monthLabel(mk)+"? The closed figures are removed; close it again when the records are right.", function(){
+      monthCloses = monthCloses.filter(function(c){ return c && c.month!==mk; }); saveMonthCloses(); rjToast(monthLabel(mk)+" reopened"); openMonthClose(mk); }, { yes:"Reopen", danger:true }); });
+  Array.prototype.forEach.call(sheet.querySelectorAll("[data-mcgo]"), function(r){ r.addEventListener("click", function(){ openMonthClose(r.getAttribute("data-mcgo")); }); });
+}
+// Profit shares for this outlet (owner only). Empty = by capital.
+function openProfitShares(mk){
+  var sheet = document.getElementById("sheet"), cur = (settings.partnerShares && typeof settings.partnerShares==="object") ? settings.partnerShares : {};
+  var names = PARTNERS.slice(); Object.keys(cur).forEach(function(n){ if(names.indexOf(n)<0) names.push(n); });
+  var html = '<h2 class="serif">Profit shares · '+esc(OUTLET.name)+'</h2><div class="backupnote">How this outlet’s profit or loss is split between partners, in %. Leave all empty to split by each partner’s capital. Each outlet has its own shares (a hotel tie-up or an investor can have a different split).</div>';
+  html += names.map(function(n, i){ return '<div class="field"><label>'+esc(n)+' %</label><input type="number" inputmode="decimal" min="0" max="100" step="0.1" data-psh="'+i+'" value="'+(cur[n]!=null ? esc(String(cur[n])) : '')+'"></div>'; }).join("") || '<div class="muted">Add partners in Records → Partners first.</div>';
+  html += '<div class="err" id="psh_err"></div><div class="sheetbtns" style="margin-top:14px;"><button class="btn-cancel" id="psh_cancel">Back</button><button class="btn-save" id="psh_save">Save</button></div>';
+  sheet.innerHTML = html;
+  document.getElementById("psh_cancel").addEventListener("click", function(){ openMonthClose(mk); });
+  document.getElementById("psh_save").addEventListener("click", function(){
+    var out = {}, tot = 0, any = false;
+    Array.prototype.forEach.call(sheet.querySelectorAll("[data-psh]"), function(inp){ var v = inp.value.trim(); if(v==="") return; var p = +v; if(!(p>=0)) return; any = true; out[names[+inp.getAttribute("data-psh")]] = p; tot += p; });
+    var err = document.getElementById("psh_err");
+    if(any && Math.abs(tot-100) > 0.5){ err.textContent = "The shares add up to "+r2(tot)+"%. Make them add up to 100%."; err.style.display = "block"; return; }
+    if(any) settings.partnerShares = out; else delete settings.partnerShares;
+    saveSettings(); rjToast("Profit shares saved"); openMonthClose(mk);
+  });
+}
+// A month's profit / loss from another outlet's records (as loaded from the server): the closed figures when that
+// month is closed there, else a live figure (one-time setup bills left out; salaries not paid yet not counted).
+function plFromItems(items, mk){
+  function val(k){ var it = items && items[k]; return (it && it.value!=null) ? it.value : null; }
+  function arr(k){ var v = val(k); return Array.isArray(v) ? v : []; }
+  var F = mk+"-01", T = loanMonthEnd(mk);
+  var snap = arr(MCLOSE_KEY).find(function(c){ return c && c.month===mk; });
+  var set = val(SETTINGS_KEY) || {};
+  if(snap) return { closed:true, sales:snap.sales, other:snap.other||0, purch:snap.purch, exp:snap.exp, salDue:snap.salDue||0, net:snap.net, leftTotal:snap.leftTotal||0,
+    shares: (snap.shares && snap.shares.length) ? snap.shares : sharesFrom(set, arr(INVEST_KEY), arr(PARTNERS_KEY), T) };
+  var s = r2(arr(SALES_KEY).filter(function(x){ return inRange(x.date,F,T); }).reduce(function(a,x){ return a+saleTotal(x); },0));
+  var o = r2(arr(CASHMOVE_KEY).filter(function(x){ return x.type==="interest" && inRange(x.date,F,T); }).reduce(function(a,x){ return a+(+x.amount||0); },0));
+  var bills = {}; arr(PURCH_KEY).forEach(function(p){ if(!inRange(p.date,F,T)) return; var id = p.billId || p.id, b = bills[id] || (bills[id] = { t:0, setup:true }); b.t += purchTotal(p); if(!isSetupPurch(p)) b.setup = false; });
+  var pu = 0, left = 0; Object.keys(bills).forEach(function(id){ if(bills[id].setup) left += bills[id].t; else pu += bills[id].t; });
+  var e = r2(arr(EXPENSE_KEY).filter(function(x){ return inRange(expBookDate(x),F,T); }).reduce(function(a,x){ return a+expAmt(x); },0));
+  pu = r2(pu);
+  return { closed:false, sales:s, other:o, purch:pu, exp:e, salDue:0, net:r2(s+o-pu-e), leftTotal:r2(left), shares:sharesFrom(set, arr(INVEST_KEY), arr(PARTNERS_KEY), T) };
+}
+// All outlets for one month: each outlet's profit / loss, the total, and each partner's share across outlets.
+function openAllOutletsPL(mk){
+  var sheet = document.getElementById("sheet"), list = (canSwitchStores() && outletList.length) ? outletList : [{ id:OUTLET.id, name:OUTLET.name }];
+  var res = {}, done = 0;
+  function here(){ var snap = monthClosed(mk), PL = monthPL(mk);
+    return snap ? { closed:true, sales:snap.sales, other:snap.other||0, purch:snap.purch, exp:snap.exp, salDue:snap.salDue||0, net:snap.net, leftTotal:snap.leftTotal||0, shares:snap.shares||profitShares(mk) }
+                : { closed:false, sales:PL.sales, other:PL.other, purch:PL.purch, exp:PL.exp, salDue:PL.salDue, net:PL.net, leftTotal:PL.leftTotal, shares:profitShares(mk) }; }
+  function draw(){
+    var html = '<h2 class="serif">All outlets · '+esc(monthLabel(mk))+'</h2><div class="backupnote">Each outlet’s own profit / loss, added up, and each partner’s share. 🔒 = month closed there (fixed figures); “live” = not closed yet, may still change.</div>';
+    var tot = { sales:0, other:0, purch:0, exp:0, salDue:0, net:0 }, byP = {}, wait = 0, failed = 0;
+    html += list.map(function(o){ var r = res[o.id];
+      if(!r){ wait++; return '<div class="entry"><div><div class="who">'+esc(o.name)+'</div><div class="meta">Loading…</div></div></div>'; }
+      if(r.err){ failed++; return '<div class="entry"><div><div class="who">'+esc(o.name)+'</div><div class="meta bad">Couldn’t load — needs internet</div></div></div>'; }
+      ["sales","other","purch","exp","salDue","net"].forEach(function(k){ tot[k] += +r[k]||0; });
+      (r.shares||[]).forEach(function(s){ var a = r2(r.net * s.pct / 100); var p = byP[s.name] || (byP[s.name] = { amt:0, parts:[] }); p.amt += a; p.parts.push(o.name+" "+s.pct+"%"); });
+      return '<div class="entry mcout" data-mco="'+esc(o.id)+'"><div><div class="who">'+esc(o.name)+' '+(r.closed ? '<span class="pill ok">🔒</span>' : '<span class="pill">live</span>')+'</div>'+
+        '<div class="meta">Sales '+rupee(r.sales)+' · costs '+rupee(r2(r.purch+r.exp+(r.salDue||0)))+'</div></div><div class="amt '+(r.net<0?'purch':'sale')+'">'+rupeeSigned(r.net)+'</div></div>'; }).join("");
+    Object.keys(tot).forEach(function(k){ tot[k] = r2(tot[k]); });
+    if(!wait){
+      html += '<div class="card" style="margin:10px 0 12px;"><h3>All outlets together</h3>'+plRows(tot).replace('id="mc_net"', 'id="mc_allnet"')+(failed ? '<div class="meta bad">'+failed+' outlet(s) missing.</div>' : '')+'</div>';
+      var names = Object.keys(byP).sort(function(a,b){ return byP[b].amt - byP[a].amt; });
+      html += '<div class="card" style="margin-bottom:12px;"><h3>Each partner’s share</h3>'+(names.length ? names.map(function(n){ var p = byP[n];
+        return '<div class="psrow"><span>'+esc(n)+'<br><small class="muted">'+esc(p.parts.join(" · "))+'</small></span><b class="'+(p.amt<0?'bad':'ok')+'" data-pshare="'+esc(n)+'">'+(p.amt>0?'+':'')+rupeeSigned(r2(p.amt))+'</b></div>'; }).join("")
+        : '<div class="backupnote" style="margin:0;">No partners yet.</div>')+'<div class="meta" style="margin-top:6px;">Shares are set per outlet in Month close → Set profit shares; without them, by capital.</div></div>';
+    }
+    html += '<div class="sheetbtns" style="margin-top:12px;"><button class="btn-cancel" id="ao_back" style="flex:1;">Back</button></div>';
+    sheet.innerHTML = html; document.getElementById("sheetBg").classList.add("on");
+    document.getElementById("ao_back").addEventListener("click", function(){ openMonthClose(mk); });
+  }
+  list.forEach(function(o){
+    if(o.id===OUTLET.id){ res[o.id] = here(); return; }
+    api("GET", "/api/data?outlet="+encodeURIComponent(o.id)).then(function(r){ res[o.id] = (r.ok===false) ? { err:true } : plFromItems((r.data && r.data.items) || {}, mk); })
+      .catch(function(){ res[o.id] = { err:true }; }).then(function(){ if(document.getElementById("ao_back")) draw(); });
+  });
+  draw();
 }
 // Who paid: counter cash, cafe account, each partner's own money (and how it was settled), handover cash, vendor udhaar.
 function reportWhoPaid(P, E){
@@ -25143,6 +25340,7 @@ function openMoreSheet(){
   if(isOwner() && cloud.who) rows.push(row("corrin", "mail", "Correction requests", corrOpen().length ? corrOpen().length+" waiting" : ""));
   else if(cloud.who && canWriteKey(CORR_KEY)) rows.push(row("corrask", "mail", "Ask the owner for a correction", (function(){ var n = corrections.filter(function(c){ return c.by===myLogin() && c.status!=="open" && c.status && !c.seen; }).length; return n ? n+" answered" : ""; })()));
   if(myAccess()==="partner" && PARTNERS.length) rows.push(row("mymoney", "user", "My partner money", (function(){ var me = myPartnerName(); if(!me) return ""; var o = partnerBalances().filter(function(b){ return b.from===me; }).reduce(function(a,b){ return a+b.amount; },0); return o ? "I owe "+rupee(o) : ""; })()));
+  if(cloud.who && isFullAccess() && navAllowed("records")) rows.push(row("monthclose", "lock", "Month close & profit share", (function(){ var pm = mcShift(fmtDate(new Date()).slice(0,7), -1); return monthClosed(pm) ? "" : monthLabel(pm)+" open"; })()));
   if(hasApprovedPhones()) rows.push(row("security", "lock", isOwner() ? "Owner security · approved phones" : "My approved phones", cloud.who && cloud.who.pendingPhones ? cloud.who.pendingPhones+" waiting" : ""));
   if(canSwitchStores()) rows.push(row("activity", "clock", "Activity"));
   rows.push(canSwitchStores() ? row("outlets", "store", "Outlets", OUTLET.name) : row("account", "user", "My account"));
@@ -25157,7 +25355,7 @@ function openMoreSheet(){
   document.getElementById("sheetBg").classList.add("on");
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morev]"), function(b){ b.addEventListener("click", function(){ closeForm(); showView(b.getAttribute("data-morev")); window.scrollTo(0, 0); }); });
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-morer]"), function(b){ b.addEventListener("click", function(){ closeForm(); goRec(b.getAttribute("data-morer")); }); });
-  var acts = { corrin:function(){ openCorrectionsInbox(); }, corrask:function(){ openCorrectionForm("", ""); }, mymoney:function(){ closeForm(); goRec("partners"); setTimeout(function(){ var c = document.getElementById("mp_card"); if(c) try{ c.scrollIntoView({ block:"start" }); }catch(e){} }, 60); }, security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
+  var acts = { monthclose:function(){ openMonthClose(); }, corrin:function(){ openCorrectionsInbox(); }, corrask:function(){ openCorrectionForm("", ""); }, mymoney:function(){ closeForm(); goRec("partners"); setTimeout(function(){ var c = document.getElementById("mp_card"); if(c) try{ c.scrollIntoView({ block:"start" }); }catch(e){} }, 60); }, security:function(){ openOwnerSecurity(); }, lang:toggleLang, backup:openBackupSheet, logins:function(){ sheetBackTo = openMoreSheet; openLoginsSheet(); }, activity:function(){ sheetBackTo = openMoreSheet; openActivitySheet(); }, outlets:openOutletSheet, account:openStoreAccountSheet, pw:openOwnPasswordForm };
   Array.prototype.forEach.call(sheet.querySelectorAll("[data-more]"), function(b){ b.addEventListener("click", function(){ var f = acts[b.getAttribute("data-more")]; if(f) f(); }); });
   document.getElementById("more_signout").addEventListener("click", function(){ closeForm(); signOut(); });
   document.getElementById("more_close").addEventListener("click", closeForm);
