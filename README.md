@@ -308,12 +308,12 @@ Every person can have their own login with a **role** (Outlets → Logins & role
 | Role | Sees and changes |
 |---|---|
 | Owner (PIN) | Everything, every store, logins, backups |
-| Partner | **Sees** everything for one store or **all stores** (sales, purchases, expenses, partner money, reports, activity log) but **changes nothing** — only the owner (master partner) alters data. Opening an entry shows it view-only with **✉️ Ask the owner to correct this**; Add buttons say it is view only. Own approved phones and password only |
-| Area manager | The manager's rights for one store or **all stores** (switches stores); no partner money, loans, bank or salaries |
+| Partner | **Sees** everything for one store, **chosen stores** or **all stores** (sales, purchases, expenses, partner money, reports, activity log) but **changes nothing** — only the owner (master partner) alters data. Opening an entry shows it view-only with **✉️ Ask the owner to correct this**; Add buttons say it is view only. Own approved phones and password only |
+| Area manager | The manager's rights for one store, **chosen stores** or **all stores** (switches between them); no partner money, loans, bank or salaries |
 | Waiter / captain | Counter screen in **dine-in only**: picks a table, adds items, **Send to kitchen** / Add to table; Kitchen (live orders); own duty. No bills, payments, cash or udhaar ("The counter makes the bill") |
 | Cook / helper | Kitchen screen (orders to cook, mark ready), menu & recipes to read, own duty |
 | Store keeper | Stock & counts, purchases, purchase orders, suppliers (central store / store room); no sales or cash |
-| Investor | Sees Dashboard, Calendar and Records (sales, purchases, expenses, invest, partners, loans, cash, bank) of one store or all stores; changes nothing; can send correction requests |
+| Investor | Sees Dashboard, Calendar and Records (sales, purchases, expenses, invest, partners, loans, cash, bank) of one store, chosen stores or all stores; changes nothing; can send correction requests |
 | Manager | Sales, purchases, expenses (salary payments shown without names), bills, customers, stock, menu, assets, vendors, cash count & handover, staff (no pay), roster, attendance, tasks, meals |
 | Chef / kitchen | Menu & recipes, stock, purchases (adds), purchase orders, assets, vendors (view), **My duty**, team roster (view), staff meals |
 | Billing / counter | **Counter** (adds sales, customers, udhaar payments; last two days only), **blind cash count** (expected amount not shown), **Stock — view only** (levels, low / out, days left, last bought; no prices), **purchase orders** (ask for stock → manager / owner approves → receive the delivery), **My duty**, team roster (view), zones / cleaning checks, notes |
@@ -348,6 +348,10 @@ Purchases, Purchase orders, Vendors, Assets & checklists, Expenses & bills, Cust
 handover, Staff (team / roster / attendance / tasks), Staff meals, Dashboard & reports, Calendar, Quick notes, and —
 partners only — Partner money / loans / bank, Salaries, Backup & restore. The table above is the usual set
 ("↺ Usual set" restores it). Off hides the screens **and** the server stops sending that feature's lists
+**Chosen stores** (Logins & roles → a partner, investor or area manager login → Store → *Chosen stores…*, tick
+them): the login opens only those stores (e.g. an investor in two of your outlets); the store switcher and the
+all-outlets figures show only those; everything else is refused by the server. Staff roles stay one store each.
+
 (`FEATURES` / `FEATURE_DEFAULTS` in `src/worker.js`; saved in the `meta` table as `role_features`, for all stores).
 A list shared by several features (e.g. the menu, used by Billing and Kitchen) is withheld only when all of them
 are off, so one switch never breaks another screen. A feature switched on beyond a role's usual job uses that

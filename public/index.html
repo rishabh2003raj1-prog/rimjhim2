@@ -2949,6 +2949,11 @@ function applyWho(w){
     if(w.role==="store" && w.outlet==="*"){
       // A partner for every store opens stores like the owner.
       localStorage.removeItem(STORE_LOGIN);
+    } else if(w.role==="store" && String(w.outlet||"").indexOf(",")>=0){
+      // A login for a chosen few stores switches between those only.
+      localStorage.removeItem(STORE_LOGIN);
+      var oset = w.outlet.split(",");
+      if(oset.indexOf(OUTLET.id)<0){ localStorage.setItem(CURRENT_OUTLET, oset[0]); location.reload(); return true; }
     } else if(w.role==="store"){
       var prev = storeLogin();
       localStorage.setItem(STORE_LOGIN, JSON.stringify({ id:w.outlet, name:w.outletName || w.outlet }));
@@ -3000,7 +3005,8 @@ function canEditTasks(){ return canEditKey(TASKS_KEY) && keyRule(TASKS_KEY)!=="t
 function canToggleTask(t){ if(!canWriteKey(TASKS_KEY) || !t) return false; if(canEditTasks()) return true;
   var me = myStaff(); if(t.staffId && !(me && t.staffId===me.id)) return false; return !t.done || t.doneBy===myLogin(); }
 function setTaskDone(t, done){ t.done = !!done; if(t.done){ t.doneAt = fmtDate(new Date()); t.doneBy = myLogin(); } else { t.doneAt = null; delete t.doneBy; } saveTasks(); }
-function canSwitchStores(){ return isOwner() || (cloud.who && cloud.who.outlet==="*"); }
+function canSwitchStores(){ return isOwner() || (cloud.who && (cloud.who.outlet==="*" || String(cloud.who.outlet||"").indexOf(",")>=0)); }
+function loginStoresText(o){ if(o==="*") return "All stores"; var ids = String(o||"").split(","); return ids.map(function(id){ var x = outletList.find(function(q){ return q.id===id; }); return x ? x.name : id; }).join(", "); }
 var ACCESS_LABEL = { owner:"Owner", partner:"Partner", investor:"Investor", area:"Area manager", waiter:"Waiter / captain", cook:"Cook / helper", store:"Store keeper", full:"Full access", manager:"Manager", chef:"Chef / kitchen", billing:"Billing / counter" };
 // Each role's screens. Anything not listed is hidden.
 var ROLE_SCREENS = {
@@ -3611,7 +3617,7 @@ function openStoreAccountSheet(){
   var w = cloud.who || {};
   var sheet = document.getElementById("sheet");
   var html = '<h2 class="serif">'+esc(OUTLET.name)+'</h2>';
-  html += '<div class="backupnote">Signed in as <b>'+esc(w.name || w.login || "")+'</b>'+(w.name && w.login ? ' ('+esc(w.login)+')' : '')+' · '+esc(ACCESS_LABEL[myAccess()]||"")+(w.outlet==="*" ? ' - opens every store.' : ' - this login opens only this store.')+' This phone stays signed in until 4 AM.</div>';
+  html += '<div class="backupnote">Signed in as <b>'+esc(w.name || w.login || "")+'</b>'+(w.name && w.login ? ' ('+esc(w.login)+')' : '')+' · '+esc(ACCESS_LABEL[myAccess()]||"")+(w.outlet==="*" ? ' - opens every store.' : String(w.outlet||"").indexOf(",")>=0 ? ' - opens '+esc(loginStoresText(w.outlet))+'.' : ' - this login opens only this store.')+' This phone stays signed in until 4 AM.</div>';
   html += '<button class="btn-additem" id="sa_pw">Change my password</button>';
   html += '<div class="dangerzone"><button class="btn-danger-outline" id="sa_out">Sign out</button></div>';
   html += '<div class="sheetbtns" style="margin-top:16px;"><button class="btn-cancel" id="sa_close" style="flex:1;">Close</button></div>';
@@ -3671,8 +3677,8 @@ function openLoginsSheet(){
     html += '<button class="btn-additem" id="lg_feat" style="margin-bottom:12px;">'+ico("users")+'What each role can use · कौन क्या देखे</button>';
     var olds = users.filter(function(u){ return (u.access||"full")==="full"; });
     if(olds.length) html += '<div class="attmwarn">'+olds.length+' older login'+(olds.length!==1?'s have':' has')+' full access to '+(olds.length!==1?'their store':'its store')+'. Tap '+(olds.length!==1?'each':'it')+' and pick a role (manager, chef or billing) to limit what it sees.</div>';
-    var partners = users.filter(function(u){ return u.outlet==="*"; });
-    html += '<div class="card" style="margin-bottom:12px;"><h3>Partners · all stores</h3>'+(partners.length ? partners.map(row).join("") : '<div class="backupnote" style="margin:0;">No partner logins yet. Partners can stop sharing the owner PIN and get their own.</div>')+
+    var partners = users.filter(function(u){ return u.outlet==="*" || String(u.outlet||"").indexOf(",")>=0; });
+    html += '<div class="card" style="margin-bottom:12px;"><h3>Partners, investors &amp; area managers · several stores</h3>'+(partners.length ? partners.map(function(u){ return row(u).replace('</span><b class="muted"', ' <small class="muted">'+esc(loginStoresText(u.outlet))+'</small></span><b class="muted"'); }).join("") : '<div class="backupnote" style="margin:0;">No partner logins yet. Partners can stop sharing the owner PIN and get their own.</div>')+
             '<button class="btn-additem" data-lgadd="*" style="margin-top:8px;">+ Add a partner login</button></div>';
     outletList.forEach(function(o){
       var mine = users.filter(function(u){ return u.outlet===o.id; });
@@ -3680,7 +3686,7 @@ function openLoginsSheet(){
         (mine.length ? mine.map(row).join("") : '<div class="backupnote" style="margin:0;">No login yet - only the owner can open this store.</div>')+
         '<button class="btn-additem" data-lgadd="'+esc(o.id)+'" style="margin-top:8px;">+ Add login for '+esc(o.name)+'</button></div>';
     });
-    var orphan = users.filter(function(u){ return u.outlet!=="*" && !outletList.some(function(o){ return o.id===u.outlet; }); });
+    var orphan = users.filter(function(u){ return u.outlet!=="*" && String(u.outlet||"").indexOf(",")<0 && !outletList.some(function(o){ return o.id===u.outlet; }); });
     if(orphan.length) html += '<div class="card"><h3>Store no longer listed</h3>'+orphan.map(row).join("")+'</div>';
     html += '<div class="sheetbtns" style="margin-top:8px;"><button class="btn-cancel" id="lg_back" style="flex:1;">Back</button></div>';
     sheet.innerHTML = html;
@@ -3753,15 +3759,20 @@ function openLoginForm(u, outletId){
   html += '<div class="field"><label>Role</label><select id="lf_access">'+["partner","investor","area","manager","billing","waiter","chef","cook","store"].concat(curAccess==="full"?["full"]:[]).map(function(a){
             return '<option value="'+a+'"'+(a===curAccess?" selected":"")+'>'+esc(ACCESS_LABEL[a])+'</option>'; }).join("")+'</select></div>';
   html += '<div class="backupnote" id="lf_help" style="margin-top:-4px;"></div>';
+  var multiCur = String(curOutlet||"").indexOf(",")>=0 ? curOutlet.split(",") : [];
   html += '<div class="field"><label>Store</label><select id="lf_outlet">'+'<option value="*"'+(curOutlet==="*"?" selected":"")+'>All stores (partners, investors, area managers)</option>'+
+          (outletList.length>2 || multiCur.length ? '<option value="__pick"'+(multiCur.length?" selected":"")+'>Chosen stores… (partners, investors, area managers)</option>' : '')+
           outletList.map(function(o){ return '<option value="'+esc(o.id)+'"'+(curOutlet===o.id?" selected":"")+'>'+esc(o.name)+'</option>'; }).join("")+'</select></div>';
+  html += '<div class="field" id="lf_pickwrap" style="display:none;"><label>Which stores</label>'+outletList.map(function(o){ return '<label class="cvrow" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" data-lfo="'+esc(o.id)+'"'+(multiCur.indexOf(o.id)>=0?" checked":"")+' style="width:20px;height:20px;"> '+esc(o.name)+'</label>'; }).join("")+'</div>';
   html += '<div class="field"><label>'+(u ? "New password (leave blank to keep the current one)" : "Password (6+ characters)")+'</label><input type="text" id="lf_pw" autocomplete="new-password" autocapitalize="none" spellcheck="false"></div>';
   html += '<div class="backupnote">Login IDs use small letters, numbers, dot, dash or underscore. A new password, role or store signs this login out on every phone.</div>';
   html += '<div class="err" id="lf_err"></div><div class="sheetbtns"><button class="btn-cancel" id="lf_back">Back</button>'+(u?'<button class="btn-del" id="lf_del">Delete</button>':'')+'<button class="btn-save" id="lf_save">Save</button></div>';
   sheet.innerHTML = html;
+  var MULTI_OK = { partner:1, investor:1, area:1 };
   function help(){ var a = document.getElementById("lf_access").value; document.getElementById("lf_help").textContent = ACCESS_HELP[a] || "";
-    var os = document.getElementById("lf_outlet"); if(a!=="partner" && os.value==="*") os.value = (outletList[0]||{}).id || "rimjhim"; }
-  document.getElementById("lf_access").addEventListener("change", help); help();
+    var os = document.getElementById("lf_outlet"); if(!MULTI_OK[a] && (os.value==="*" || os.value==="__pick")) os.value = (outletList[0]||{}).id || "rimjhim"; pickShow(); }
+  function pickShow(){ document.getElementById("lf_pickwrap").style.display = document.getElementById("lf_outlet").value==="__pick" ? "" : "none"; }
+  document.getElementById("lf_access").addEventListener("change", help); document.getElementById("lf_outlet").addEventListener("change", help); help();
   document.getElementById("lf_back").addEventListener("click", openLoginsSheet);
   if(u) document.getElementById("lf_del").addEventListener("click", function(){
     askConfirm("Delete the login "+u.login+"? Phones using it are signed out straight away.", function(){
@@ -3774,7 +3785,10 @@ function openLoginForm(u, outletId){
     var access = document.getElementById("lf_access").value, outlet = document.getElementById("lf_outlet").value;
     if(!/^[a-z0-9._-]{3,32}$/.test(id) || id==="owner" || id==="admin"){ err.textContent = "Login ID: 3-32 small letters, numbers, dot, dash or underscore (not owner/admin)."; err.style.display = "block"; return; }
     if((!u || pw) && pw.length < 6){ err.textContent = "Password must be at least 6 characters."; err.style.display = "block"; return; }
-    if(outlet==="*" && access!=="partner"){ err.textContent = "Only a partner login can be for all stores."; err.style.display = "block"; return; }
+    if(outlet==="__pick"){ var picked = Array.prototype.filter.call(sheet.querySelectorAll("[data-lfo]"), function(c){ return c.checked; }).map(function(c){ return c.getAttribute("data-lfo"); });
+      if(!picked.length){ err.textContent = "Tick the stores this login opens."; err.style.display = "block"; return; }
+      outlet = picked.join(","); }
+    if((outlet==="*" || outlet.indexOf(",")>=0) && !MULTI_OK[access]){ err.textContent = "Only a partner, investor or area manager login can be for several stores."; err.style.display = "block"; return; }
     var btn = document.getElementById("lf_save"); btn.disabled = true;
     api("POST", "/api/users", { login:id, name:document.getElementById("lf_name").value.trim(), outlet:outlet, access:access, password: pw || null }).then(function(r){
       btn.disabled = false;

@@ -581,6 +581,11 @@ function permsFor(who) {
 // The store's display name, from the shared outlet list (store logins can't read that list).
 async function outletNameOf(env, id) {
   if (id === "*") return "All stores";
+  if (typeof id === "string" && id.indexOf(",") >= 0) {
+    const names = [];
+    for (const one of id.split(",")) names.push(await outletNameOf(env, one));
+    return names.join(", ");
+  }
   try {
     const cur = await readOne(env, "_global", "outlets_v1");
     const o = Array.isArray(cur.value) ? cur.value.find((x) => x && x.id === id) : null;
@@ -590,8 +595,16 @@ async function outletNameOf(env, id) {
 }
 // Store logins only reach their own store's data.
 // A partner login can be for every store ("*"); the store list itself stays read-only for it.
+// A partner, investor or area manager login can also be for a chosen few stores: outlet "id1,id2,...".
+const MULTI_ACCESS = { partner: true, investor: true, area: true };
+function outletSet(who) { return who && typeof who.outlet === "string" && who.outlet.indexOf(",") >= 0 ? who.outlet.split(",") : null; }
 function canUseOutlet(who, outlet) {
-  return who.role === "owner" || outlet === who.outlet || (who.outlet === "*" && (outlet !== "_global" || who.access === "partner" || who.access === "investor" || who.access === "area"));
+  if (who.role === "owner" || outlet === who.outlet) return true;
+  const several = who.outlet === "*" || !!outletSet(who);
+  if (several && outlet === "_global") return !!MULTI_ACCESS[who.access];
+  if (who.outlet === "*") return true;
+  const set = outletSet(who);
+  return !!set && set.indexOf(outlet) >= 0;
 }
 
 // ---- owner phones: the PIN alone is not enough ----
@@ -1050,11 +1063,18 @@ async function handleUsers(req, env, path) {
   if (req.method === "POST" && path === "/api/users") {
     let body;
     try { body = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
-    const login = cleanLogin(body.login), outlet = String(body.outlet || "").trim(), name = String(body.name || "").trim().slice(0, 60);
+    const login = cleanLogin(body.login), outlet0 = String(body.outlet || "").trim(), name = String(body.name || "").trim().slice(0, 60);
     const password = body.password === undefined || body.password === null ? "" : String(body.password);
     const access = ACCESS_LEVELS.indexOf(body.access) >= 0 ? body.access : null;
     if (!validLogin(login)) return json({ error: "Login ID: 3-32 letters, numbers, dot, dash or underscore (not 'owner' or 'admin')." }, 400);
-    if (!(/^[a-z0-9_-]{1,40}$/i.test(outlet) || outlet === "*") || outlet === "_global") return json({ error: "Pick a store." }, 400);
+    let outlet = outlet0;
+    const parts = outlet.split(",").map((x) => x.trim()).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+    if (parts.length > 1) {
+      if (parts.length > 30 || parts.some((x) => !/^[a-z0-9_-]{1,40}$/i.test(x) || x === "_global")) return json({ error: "Pick the stores again." }, 400);
+      if (!MULTI_ACCESS[access]) return json({ error: "Only a partner, investor or area manager login can be for several stores." }, 400);
+      outlet = parts.join(",");
+    } else if (parts.length === 1) outlet = parts[0];
+    if (!(/^[a-z0-9_-]{1,40}$/i.test(outlet) || outlet === "*" || parts.length > 1) || outlet === "_global") return json({ error: "Pick a store." }, 400);
     if (outlet === "*" && access !== "partner" && access !== "investor" && access !== "area") return json({ error: "Only a partner, investor or area manager login can be for all stores." }, 400);
     const cur = await env.DB.prepare("SELECT login, access FROM users WHERE login = ?").bind(login).first();
     if (!cur && password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
@@ -1175,6 +1195,9 @@ async function handleData(req, env, url, path, who) {
     const serverTime = Date.now();
     const since = parseInt(url.searchParams.get("since") || "0", 10) || 0;
     const items = await readAll(env, outlet, since);
+    // A login for chosen stores sees only those stores in the store list.
+    const oset = outletSet(who);
+    if (oset && outlet === "_global" && items.outlets_v1 && Array.isArray(items.outlets_v1.value)) items.outlets_v1.value = items.outlets_v1.value.filter((o) => o && oset.indexOf(o.id) >= 0);
     if (!isFull(who) || featuresLimit(who)) {
       for (const k of Object.keys(items)) {
         const v = readView(ruleFor(who, k), items[k].value, who);
