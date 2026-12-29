@@ -651,6 +651,10 @@ The month the way it is written in a notebook, each part with its details, then 
    loan due to partners); and **two ways to read it** — *as it is* (account balance and the loan due) or *if the
    account repays the loan now* (balance 0 and the loan still due). When the cafe started from nothing, what it is
    short by is exactly the loss (e.g. account 4,099 with 11,448 due → short by 7,349 = the loss).
+7. **Partner investment** (its own page, also a report on its own): per partner, **# Capital investment** — each
+   amount and what it was for (shop purchase, security deposit…) — and **# Loan** — each bill paid from their own
+   money and what for, the total, what they **took back** (repaid with cafe account / cash / handover cash) and
+   **Settled, no dues** or the **Dues** left.
 For owner, partners and investors only (it shows partner money).
 
 ### 📕 Month close, profit share and all outlets (More → Month close · or Reports)

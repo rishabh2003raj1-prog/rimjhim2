@@ -14155,6 +14155,7 @@ function openQuoteForm(vendId, quoteIdx, presetItem){
 // keeps working offline. Standard PDF fonts have no ₹ glyph, so PDFs use "Rs.".
 var REPORT_SECTIONS = [
   { id:"statement", label:"Month statement: sales by payment, purchases & expenses by who paid, partners, final summary" },
+  { id:"partnerinv", label:"Partner investment: capital (what for) and loans (paid back, dues) per partner" },
   { id:"summary",   label:"Profit & loss (sales − purchases − expenses), who paid, every bill, loans" },
   { id:"funding",   label:"How the cafe got by, month by month (loans & funding)" },
   { id:"sales",     label:"Sales report" },
@@ -14166,7 +14167,7 @@ var REPORT_SECTIONS = [
   { id:"customers", label:"Customer dues & loyalty" },
   { id:"cash",      label:"Cash counter report" }
 ];
-var reportState = { preset:"pick", pk:null, from:null, to:null, sections:{statement:true, summary:true, funding:true, sales:true, purchases:true, expenses:true} };
+var reportState = { preset:"pick", pk:null, from:null, to:null, sections:{statement:true, partnerinv:true, summary:true, funding:true, sales:true, purchases:true, expenses:true} };
 
 function loadScript(src){
   return new Promise(function(resolve, reject){
@@ -14263,7 +14264,7 @@ function openReportsSheet(keep){
 
   html += '<label class="billlabel">Include</label>';
   html += '<div class="addrow"><button class="sale" id="rpAll">Select all</button><button class="expense" id="rpNone">Clear</button></div>';
-  html += REPORT_SECTIONS.filter(function(sct){ return isFullAccess() || ["invest","funding","staff","statement"].indexOf(sct.id)<0; }).map(function(sct){
+  html += REPORT_SECTIONS.filter(function(sct){ return isFullAccess() || ["invest","funding","staff","statement","partnerinv"].indexOf(sct.id)<0; }).map(function(sct){
     var on = !!reportState.sections[sct.id];
     return '<button class="rptoggle'+(on?" on":"")+'" data-sec="'+sct.id+'"><span class="rpbox">'+(on?"✓":"")+'</span>'+esc(sct.label)+'</button>';
   }).join("");
@@ -14342,8 +14343,8 @@ function openReportsSheet(keep){
   }
   document.getElementById("rpGo").addEventListener("click", function(){ makePdf("rpGo"); });
   document.getElementById("rpFund").addEventListener("click", function(){ makePdf("rpFund", ["summary","funding"]); });
-  if(document.getElementById("rpStmt")){ document.getElementById("rpStmt").addEventListener("click", function(){ makePdf("rpStmt", ["statement"]); });
-  document.getElementById("rpStmtView").addEventListener("click", function(){ var p = pickedOrError(["statement"]); if(p) showReportOnScreen(p.rr, ["statement"]); }); }
+  if(document.getElementById("rpStmt")){ document.getElementById("rpStmt").addEventListener("click", function(){ makePdf("rpStmt", ["statement","partnerinv"]); });
+  document.getElementById("rpStmtView").addEventListener("click", function(){ var p = pickedOrError(["statement","partnerinv"]); if(p) showReportOnScreen(p.rr, ["statement","partnerinv"]); }); }
 }
 
 // ---- How the cafe got by, month by month ----
@@ -14491,6 +14492,27 @@ function monthStatement(F, T){
     partners:parts, cash:cash, bank:bank, PL:PL, dueEnd:dueEnd, dueStart:dueStart, have:have, netEnd:netEnd, netStart:netStart,
     // If the cafe's cash and account were used to repay partners now: what would be left owing (or left over).
     ifRepaid: { left: r2(Math.max(0, have - dueEnd)), stillDue: r2(Math.max(0, dueEnd - have)) } };
+}
+// Partner investment for a period, notebook style: per partner, # Capital (each amount and what it was for) and
+// # Loan (bills paid from own money and direct loans, what the cafe paid back and how, and the dues left).
+function partnerInvestStatement(F, T){
+  var MS = monthStatement(F, T), prev = addDays(F, -1);
+  return PARTNERS.map(function(n){
+    var cap = [], loan = [], back = [], wd = 0;
+    investments.forEach(function(v){ if(v.partner!==n || !inRange(v.date, F, T)) return; var k = invKind(v), a = +v.amount||0;
+      if(k==="capital") cap.push({ date:v.date, amt:a, what:invCategory(v), note:v.viaBill ? "a bill paid from own money, counted as investment" : (v.notes||""), fundedBy:v.fundedBy||"" });
+      else if(k==="loan" && !v.viaBill) loan.push({ date:v.date, amt:a, what:v.notes || "Loan to the cafe"+(v.mode ? " ("+v.mode+")" : "") });
+      else if(k==="withdraw") wd += a; });
+    var pBills = 0, pN = 0;
+    billGroups().forEach(function(g){ if(payerIsPersonal(g.paidBy) && payerPartner(g.paidBy)===n && inRange(g.date, F, T)){ pBills += g.lines.reduce(function(a,p){ return a+purchTotal(p); },0); pN++; } });
+    expenses.forEach(function(x){ if(payerIsPersonal(x.paidBy) && payerPartner(x.paidBy)===n && inRange(expBookDate(x), F, T)) loan.push({ date:expBookDate(x), amt:expAmt(x), what:(x.description ? x.description : x.category||"Expense")+(x.description && x.category ? " ("+x.category+")" : "") }); });
+    if(pN) loan.push({ date:"", amt:r2(pBills), what:"Purchases support ("+pN+" bill"+(pN!==1?"s":"")+")" });
+    var P = MS.partners.find(function(x){ return x.name===n; }) || { rep:{ bank:0, cash:0, held:0 }, cap:0, start:partnerDueAt(n, prev), end:partnerDueAt(n, T) };
+    if(P.rep.bank) back.push({ how:"cafe account", amt:P.rep.bank }); if(P.rep.cash) back.push({ how:"cafe cash", amt:P.rep.cash }); if(P.rep.held) back.push({ how:"handover cash", amt:P.rep.held });
+    var loanTot = r2(loan.reduce(function(a,l){ return a+l.amt; },0));
+    return { name:n, cap:cap, capTotal:r2(cap.reduce(function(a,c){ return a+c.amt; },0)), loan:loan, loanTotal:loanTot, back:back, backTotal:r2(back.reduce(function(a,b){ return a+b.amt; },0)),
+      toCapital:r2(P.cap||0), start:r2(P.start||0), due:r2(P.end||0), withdrawn:r2(wd) };
+  });
 }
 // ---- Transfers between outlets (central kitchen / central store → outlets) ----
 // transfers_v1 holds every transfer this outlet sent or received. The server writes both outlets' copies together
@@ -15030,6 +15052,38 @@ function buildReportPdf(rr, chosen, Ctor){
   var gross = sTot - pTot, net = gross - eTot - salDueR + oTot;
 
   chosen.forEach(function(sec){
+
+    if(sec==="partnerinv"){
+      var PI = partnerInvestStatement(F, T);
+      if(y > M + 120){ doc.addPage(); y = M; }
+      title("Partner investment");
+      sub("# Capital investment");
+      kv(PI.map(function(x, i){ return [(i+1)+") "+x.name, pdfMoney(x.capTotal)]; }));
+      var capRows = [];
+      PI.forEach(function(x){ x.cap.forEach(function(c){ capRows.push([x.name, pdfDate(c.date), pdfMoney(c.amt)+" for "+c.what+(c.fundedBy ? " (paid by "+c.fundedBy+")" : "")+(c.note ? " - "+c.note : "")]); }); });
+      if(capRows.length) table(["Partner","Date","Amount and what for"], capRows);
+      sub("# Loan");
+      PI.forEach(function(x, i){
+        var rows = [];
+        if(x.start) rows.push(["Due from before", pdfMoney(x.start)]);
+        x.loan.forEach(function(l){ rows.push([(l.date ? pdfDate(l.date)+"  " : "")+"for "+l.what, pdfMoney(l.amt)]); });
+        if(x.loan.length > 1) rows.push(["Total", pdfMoney(x.loanTotal)]);
+        x.back.forEach(function(b){ rows.push(["- Took back (repaid with "+b.how+")", pdfMoney(b.amt)]); });
+        if(x.toCapital) rows.push(["- Counted as investment instead", pdfMoney(x.toCapital)]);
+        var settled = !x.due && (x.loan.length || x.start);
+        rows.push([x.due ? "= Dues" : settled ? "= Settled, no dues" : "= Nothing", pdfMoney(x.due)]);
+        y += 4; sub("   "+(i+1)+") "+x.name+(x.loan.length || x.start ? "" : "  -  Rs. 0"));
+        if(x.loan.length || x.start || x.due){
+          doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:"plain", body:rows, styles:{ fontSize:10, cellPadding:4, textColor:ink }, columnStyles:{ 1:{ halign:"right", fontStyle:"bold" } },
+            didParseCell: function(d){ if(d.row.index===rows.length-1){ d.cell.styles.fontStyle = "bold"; d.cell.styles.textColor = x.due ? [170,40,30] : [20,110,70]; d.cell.styles.fillColor = x.due ? [253,236,234] : [231,244,238]; } } });
+          y = doc.lastAutoTable.finalY + 8;
+        }
+        if(x.withdrawn) note(x.name+" also took out "+pdfMoney(x.withdrawn)+" as a withdrawal (profit share / personal).");
+      });
+      var dueAll = r2(PI.reduce(function(a,x){ return a+x.due; },0));
+      kv([["Total capital put in this period", pdfMoney(r2(PI.reduce(function(a,x){ return a+x.capTotal; },0)))], ["Total loan dues to partners", pdfMoney(dueAll)]]);
+      note("Capital stays in the business (it is each partner's share). Loans are paid back from the cafe's money; neither is profit or cost.");
+    }
 
     if(sec==="statement"){
       // Notebook-style month statement: each part with its details, then one final summary.
