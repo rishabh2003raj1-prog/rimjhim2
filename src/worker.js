@@ -200,7 +200,7 @@ const POSTS = {
   area:   { base: "manager", keys: null },
   waiter: { base: "billing", keys: COMMON_STAFF_KEYS.concat(["liveorders_v1", "menu_v1", "ingredients_v1", "offers_v1", "customers_v1"]), over: { customers_v1: "r" } },
   cook:   { base: "chef", keys: COMMON_STAFF_KEYS.concat(["liveorders_v1", "menu_v1", "ingredients_v1", "dishlog_v1", "tiffinmenu_v1", "catermenu_v1", "caterorders_v1", "hotelorders_v1"]), over: { menu_v1: "r", ingredients_v1: "r", dishlog_v1: "r", tiffinmenu_v1: "r" } },
-  store:  { base: "chef", keys: COMMON_STAFF_KEYS.concat(["ingredients_v1", "purchases_v1", "bills_v1", "vendors_v1", "pos_v1", "stockaudits_v1", "wastage_v1", "prepbatches_v1", "cafeuse_v1", "retail_v1", "menu_v1", "storeitems_v1", "storebuys_v1"]), over: { vendors_v1: "rw", menu_v1: "r", prepbatches_v1: "r", storeitems_v1: "r", storebuys_v1: "append" } }
+  store:  { base: "chef", keys: COMMON_STAFF_KEYS.concat(["ingredients_v1", "purchases_v1", "bills_v1", "vendors_v1", "pos_v1", "stockaudits_v1", "wastage_v1", "prepbatches_v1", "cafeuse_v1", "retail_v1", "menu_v1", "storeitems_v1", "storebuys_v1", "transfers_v1"]), over: { vendors_v1: "rw", menu_v1: "r", prepbatches_v1: "r", storeitems_v1: "r", storebuys_v1: "append" } }
 };
 function baseRole(acc) { return POSTS[acc] ? POSTS[acc].base : acc; }
 const FULL_ACCESS = { owner: true, partner: true, investor: true, full: true };
@@ -250,6 +250,7 @@ const POLICY = {
   changebook_v1:     { manager: "rw", billing: "append" },
   // Correction requests: anyone asks (append only); the owner answers (done / refused) — only the owner can change them.
   corrections_v1:    { manager: "append", chef: "append", billing: "append" },
+  transfers_v1:      { manager: "r", chef: "r", billing: "r" },
   assets_v1:         { manager: "rw", chef: "r" },
   cashdays_v1:       { manager: "rw", billing: "append2" },
   shiftcash_v1:      { manager: "rw", billing: "append2" },
@@ -1193,6 +1194,7 @@ async function handleData(req, env, url, path, who) {
     const sent = body.value === undefined ? null : body.value;
     const rule = ruleFor(who, key);
     if (!rule || rule === "r" || rule === "staffpub" || rule === "settingspub" || rule === "cashbill") return json({ error: "This login can't change this.", readOnly: true }, 403);
+    if (key === TRANSFER_KEY) return json({ error: "Transfers change only through Send / Receive.", readOnly: true }, 403);
     if (outlet === "_global" && who.role !== "owner") return json({ error: "Only the owner can change the store list.", readOnly: true }, 403);
     const cur = await readOne(env, outlet, key);
     if (cur.rev !== baseRev) return json({ conflict: true, rev: cur.rev, value: isFull(who) ? cur.value : readView(rule, cur.value, who) }, 409);
@@ -1231,6 +1233,80 @@ async function handleData(req, env, url, path, who) {
     return isFull(who) ? json({ rev: r.rev }) : json({ rev: r.rev, value: readView(rule, value, who) });
   }
   return json({ error: "not found" }, 404);
+}
+
+// ---- transfers between outlets (central kitchen / central store → outlets) ----
+// One entry, kept in transfers_v1 of BOTH outlets, written only here so the two copies always match:
+// { id, date, from, fromName, to, toName, lines:[{ item, ingId, qty, unit, rate }], total, note, by, at,
+//   status:"sent"|"received"|"cancelled", recvBy, recvAt, recvDate, recvNote }.
+// Send: owner, full access, manager / area manager, chef, store keeper of the sending outlet. Receive: the same posts
+// at the receiving outlet. Cancel: the sender while not received yet (the owner any time).
+const TRANSFER_KEY = "transfers_v1";
+const TRANSFER_POSTS = { owner: true, full: true, manager: true, chef: true };
+function mayTransfer(who) { const a = accessOf(who); return !isViewOnly(who) && (who.role === "owner" || !!TRANSFER_POSTS[baseRole(a)] || a === "store"); }
+async function transferEdit(env, outlet, fn) {
+  for (let i = 0; i < 5; i++) {
+    const cur = await readOne(env, outlet, TRANSFER_KEY);
+    const next = fn(arr(cur.value).slice());
+    if (next === null) return { error: "Transfer not found." };
+    const r = await writeOne(env, outlet, TRANSFER_KEY, next, cur.rev);
+    if (!r.conflict) return r.tooBig ? { error: "too big" } : { ok: true, value: next, rev: r.rev };
+  }
+  return { error: "Busy, try again." };
+}
+async function handleTransfer(req, env, who) {
+  let b = {}; try { b = await req.json(); } catch (e) { return json({ error: "bad json" }, 400); }
+  if (!mayTransfer(who)) return json({ error: "This login can't send or receive transfers.", readOnly: true }, 403);
+  const outlets = arr((await readOne(env, "_global", "outlets_v1")).value);
+  const nameOf = (id) => { const o = outlets.find((x) => x && x.id === id); return o ? o.name : (id === "rimjhim" ? "Rimjhim Cafe" : ""); };
+  const okId = (id) => typeof id === "string" && /^[a-z0-9_-]{1,40}$/i.test(id) && id !== "_global" && !!nameOf(id);
+  const by = who.role === "owner" ? "Owner" : (who.name || who.login || "");
+  if (b.action === "send") {
+    const from = String(b.from || ""), to = String(b.to || "");
+    if (!okId(from) || !okId(to) || from === to) return json({ error: "Pick the outlet to send to." }, 400);
+    if (!canUseOutlet(who, from)) return json({ error: "This login can't send from that outlet." }, 403);
+    const lines = arr(b.lines).slice(0, 200).map((l) => ({ item: String((l && l.item) || "").trim().slice(0, 80), ingId: String((l && l.ingId) || "").slice(0, 40),
+      qty: Math.round((+l.qty || 0) * 1000) / 1000, unit: String((l && l.unit) || "").slice(0, 20), rate: Math.round((+l.rate || 0) * 100) / 100 }))
+      .filter((l) => l.item && l.qty > 0 && l.rate >= 0);
+    if (!lines.length) return json({ error: "Add at least one item with a quantity." }, 400);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : istDay(0);
+    if (date > istDay(0)) return json({ error: "The date can't be in the future." }, 400);
+    if (date < istDay(-1) && who.role !== "owner") return json({ error: "Only the owner can enter a transfer for an older date." }, 403);
+    if (who.role === "owner" && date < istDay(-1) && (await ownerTotp(env)) && !(await steppedUp(req, env)))
+      return json({ error: "Enter your 6-digit two-step code to enter an older transfer.", needCode: true }, 403);
+    const rec = { id: crypto.randomUUID().replace(/-/g, "").slice(0, 16), date, from, fromName: nameOf(from), to, toName: nameOf(to), lines,
+      total: Math.round(lines.reduce((a, l) => a + l.qty * l.rate, 0) * 100) / 100, note: String(b.note || "").slice(0, 200), by, at: Date.now(), status: "sent" };
+    const a = await transferEdit(env, from, (v) => v.concat([rec]));
+    if (a.error) return json({ error: a.error }, 409);
+    const c = await transferEdit(env, to, (v) => v.concat([rec]));
+    if (c.error) { await transferEdit(env, from, (v) => v.filter((x) => x && x.id !== rec.id)); return json({ error: c.error }, 409); }
+    return json({ ok: true, transfer: rec, value: a.value, rev: a.rev });
+  }
+  if (b.action === "receive" || b.action === "cancel") {
+    const outlet = String(b.outlet || ""), id = String(b.id || "");
+    if (!okId(outlet) || !canUseOutlet(who, outlet)) return json({ error: "not allowed" }, 403);
+    const t = arr((await readOne(env, outlet, TRANSFER_KEY)).value).find((x) => x && x.id === id);
+    if (!t) return json({ error: "Transfer not found." }, 404);
+    let patch;
+    if (b.action === "receive") {
+      if (t.to !== outlet) return json({ error: "Only the outlet it was sent to can receive it." }, 403);
+      if (t.status !== "sent") return json({ error: t.status === "received" ? "Already received." : "This transfer was cancelled." }, 409);
+      patch = { status: "received", recvBy: by, recvAt: Date.now(), recvDate: istDay(0), recvNote: String(b.note || "").slice(0, 200) };
+    } else {
+      if (t.from !== outlet) return json({ error: "Only the sending outlet can cancel it." }, 403);
+      if (t.status === "cancelled") return json({ error: "Already cancelled." }, 409);
+      if (t.status === "received" && who.role !== "owner") return json({ error: "Already received — only the owner can cancel it now." }, 403);
+      if (who.role === "owner" && (t.status === "received" || t.date < istDay(-1)) && (await ownerTotp(env)) && !(await steppedUp(req, env)))
+        return json({ error: "Enter your 6-digit two-step code to cancel this transfer.", needCode: true }, 403);
+      patch = { status: "cancelled", cancelBy: by, cancelAt: Date.now() };
+    }
+    const upd = (v) => { const i = v.findIndex((x) => x && x.id === id); if (i < 0) return v; v[i] = Object.assign({}, v[i], patch); return v; };
+    const r1 = await transferEdit(env, outlet, upd);
+    if (r1.error) return json({ error: r1.error }, 409);
+    await transferEdit(env, outlet === t.from ? t.to : t.from, upd);
+    return json({ ok: true, value: r1.value, rev: r1.rev });
+  }
+  return json({ error: "bad action" }, 400);
 }
 
 async function handleExport(env, url, who) {
@@ -1685,6 +1761,12 @@ export default {
       if (path === "/api/menucopy" && req.method === "POST") return await handleMenuCopy(req, env, url, who);
       if (path === "/api/devices" || path === "/api/devices/recovery") return await handleDevices(req, env, url, path, who);
       if (path === "/api/2fa" || path.startsWith("/api/2fa/")) return await handleTwoStep(req, env, path, who);
+      if (path === "/api/transfer" && req.method === "POST") return await handleTransfer(req, env, who);
+      if (path === "/api/transfer" && req.method === "GET") {
+        // Where a transfer can go: every outlet's id and name (store logins can't read the outlet list itself).
+        const list = arr((await readOne(env, "_global", "outlets_v1")).value).filter((o) => o && o.id).map((o) => ({ id: o.id, name: o.name || o.id }));
+        return json({ outlets: list.length ? list : [{ id: "rimjhim", name: "Rimjhim Cafe" }], may: mayTransfer(who) });
+      }
       if (path === "/api/logout-all" && req.method === "POST") {
         if (who.role !== "owner") return json({ error: "Only the owner can sign out every phone." }, 403);
         return await handleLogoutAll(env);

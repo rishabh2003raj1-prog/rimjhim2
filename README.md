@@ -654,6 +654,23 @@ no cash count, vendor udhaar, salaries not paid, open correction requests. A mon
   leave out setup bills and unpaid salaries), the total, and **each partner's share across all outlets**.
 Partners and investors can see all of this; only the owner closes, reopens or changes shares.
 
+### 🚚 Transfers between outlets (More → Transfers between outlets)
+For a **central kitchen or central store** that supplies the outlets (any outlet can send). **+ Send to another
+outlet**: pick the outlet, the items from your stock list (the cost per unit fills in from the last purchase or your
+set cost), the quantity and an optional note. The receiving outlet sees **🚚 N transfers to receive** under Needs
+attention and taps **Received — add to stock**.
+- **Stock**: leaves the sender's stock on the transfer date; enters the receiver's stock when received (matched by
+  item name; units converted like purchases).
+- **Profit / loss**: the sender shows **+ Sent to other outlets (at cost)**, the receiver **− Received from other
+  outlets**, both on the transfer date — so **All outlets together** is not changed and nothing is counted twice.
+  No cash moves.
+- **Who**: owner, full access, manager / area manager, chef and store keeper send from and receive at their own outlet.
+  Billing, waiter, cook, partners and investors cannot. Only the owner enters a transfer dated before yesterday.
+- **Cancel**: the sender cancels while it is on the way (the owner also after it was received, with the two-step
+  code); stock and books go back in both outlets. Month close warns about transfers not received yet.
+- Kept in `transfers_v1` of **both** outlets, written only by the server (`POST /api/transfer`), so the two copies
+  always match; normal saving can't change it.
+
 ### ✉️ Correction requests (only the owner changes records)
 Partner and investor logins are **view only**: the server refuses every change from them (sales, purchases,
 expenses, partner money, photos, menu copy…), whatever the phone shows. Anyone who spots a mistake — partner,
