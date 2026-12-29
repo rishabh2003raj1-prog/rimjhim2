@@ -14414,13 +14414,16 @@ function purchPayLabelShort(p){ var k = purchasePay(p).key;
   if(k==="cash") return "Counter cash"; if(k==="credit") return "Vendor udhaar"; if(k.indexOf("bank:")===0) return "Cafe account";
   if(k.indexOf("partner:")===0) return k.split(":")[1]+" (own)"; if(k.indexOf("held:")===0) return k.slice(5)+" (handover)"; return ""; }
 function expPayGroup(x){
-  var pb = x.paidBy || (x.mode==="Cash" ? "Cafe cash" : "Cafe UPI/bank");
-  if(payerIsPersonal(pb)) return { key:"partner:"+payerPartner(pb), partner:payerPartner(pb) };
-  if(payerHeldBy(pb)) return { key:"held:"+payerHeldBy(pb) };
-  if(pb==="Cafe cash") return { key:"cash" };
+  var pb = x.paidBy || "";
+  if(pb && payerIsPersonal(pb)) return { key:"partner:"+payerPartner(pb), partner:payerPartner(pb) };
+  if(pb && payerHeldBy(pb)) return { key:"held:"+payerHeldBy(pb) };
+  // The cafe's own money: the payment mode decides which it left, exactly as the counter cash and bank balances
+  // count it ("Cafe cash" + UPI comes off the bank, so it is shown as the cafe account).
+  if(x.mode==="Credit") return { key:"credit" };
+  if(x.mode==="Cash") return { key:"cash" };
   return { key:"bank" };
 }
-function expPayLabel(x){ var g = expPayGroup(x); return g.key==="cash" ? "Counter cash" : g.key==="bank" ? "Cafe account" : g.partner ? g.partner+" (own)" : g.key.slice(5)+" (handover)"; }
+function expPayLabel(x){ var g = expPayGroup(x); return g.key==="cash" ? "Counter cash" : g.key==="bank" ? "Cafe account" : g.key==="credit" ? "Vendor udhaar" : g.partner ? g.partner+" (own)" : g.key.slice(5)+" (handover)"; }
 function reportPL(F, T){
   var S = sales.filter(function(x){ return inRange(x.date,F,T); }), P = purchases.filter(function(x){ return inRange(x.date,F,T); }),
       E = expenses.filter(function(x){ return inRange(expBookDate(x),F,T); });
@@ -14458,6 +14461,74 @@ function partnerDueAt(name, upto){
   billGroups().forEach(function(g){ if(payerIsPersonal(g.paidBy)) item(g.paidBy, r2(g.lines.reduce(function(a,p){ return a+purchTotal(p); },0)), g.date, getBill(g.id)); });
   return r2(due + partnerMoney(name, upto).outstanding);
 }
+// Counter cash at the start of a day. Before the first cash count (and with no opening cash set) it is worked out
+// from the entries: cash sales and money in, minus everything paid from the till, from the first record on.
+function cashTracked(upto){ return (settings.openingCash!==null && settings.openingCash!==undefined && settings.openingCash!=="") || cashDays.some(function(c){ return c.date <= upto && c.counted!==null && c.counted!==undefined && c.counted!==""; }); }
+function cashBalanceAt(dateStr){
+  if(cashTracked(addDays(dateStr, -1)) || cashDayFor(dateStr)) return +openingCashFor(dateStr) || 0;
+  var d = earliestRecordDate(), bal = 0, guard = 0;
+  while(d < dateStr && guard < 1500){ var m = cashMovement(d); bal += (m.inflow||0) - (m.outflow||0); d = addDays(d, 1); guard++; }
+  return r2(bal);
+}
+// Why cash + account − loans due changed by a different amount than the profit / loss, line by line.
+function stmtBridge(F, T, PL, change){
+  var rows = [], partnerCap = function(rec){ return rec && rec.settled && rec.settleMode==="capital"; };
+  function add(label, amt, detail, check){ amt = r2(amt); if(Math.abs(amt) >= 1) rows.push({ label:label, amt:amt, detail:detail||"", check:!!check }); }
+  // Costs of this period paid in another month, and earlier months' costs paid now (the money moved then, not now).
+  var later = 0, laterW = [], earlier = 0, earlierW = [];
+  expenses.forEach(function(x){ if(!x.date || x.mode==="Credit" || (payerIsPersonal(x.paidBy) && partnerCap(x))) return; var b = expBookDate(x), a = expAmt(x);
+    if(inRange(b, F, T) && !inRange(x.date, F, T) && rpCounts("ex:"+x.id, true)){ later += a; laterW.push((x.description||x.category||"Expense")+" (paid "+fmtD(x.date)+")"); }
+    else if(inRange(x.date, F, T) && !inRange(b, F, T)){ earlier += a; earlierW.push((x.description||x.category||"Expense")+" (for "+monthLabel(b.slice(0,7))+")"); } });
+  add("+ Costs of this month paid in another month", later, laterW.join(", "));
+  add("- Costs of other months paid this month", -earlier, earlierW.join(", "));
+  if(PL.salDue) add("+ Salaries earned, not paid yet", PL.salDue);
+  // Costs a partner paid that were made their investment: in the loss, but nobody is owed for them.
+  var capC = 0, capW = [];
+  reportBills(purchases.filter(function(x){ return inRange(x.date,F,T); })).forEach(function(b){ var p0 = b.lines[0]; if(payerIsPersonal(p0.paidBy) && partnerCap(getBill(b.id)) && rpCounts("pb:"+b.id, !b.setup)){ capC += b.total; capW.push((b.vendor||"Purchase")+" "+rupee(b.total)); } });
+  expenses.forEach(function(x){ if(inRange(expBookDate(x),F,T) && payerIsPersonal(x.paidBy) && partnerCap(x) && rpCounts("ex:"+x.id, true)){ capC += expAmt(x); capW.push((x.description||x.category)+" "+rupee(expAmt(x))); } });
+  add("+ Costs paid by a partner and made their investment", capC, capW.join(", "));
+  // Left-out items (setup / unticked) that the cafe paid or still owes for.
+  var leftOwed = 0;
+  (PL.left||[]).forEach(function(l){ if(l.bill){ var p0 = l.bill.lines[0]; if((p0.mode||"Cash")==="Credit" || (payerIsPersonal(p0.paidBy) && partnerCap(getBill(l.bill.id)))) return; }
+    else if(l.exp){ var x = l.exp; if(x.mode==="Credit" || (payerIsPersonal(x.paidBy) && partnerCap(x)) || !inRange(x.date, F, T)) return; }
+    leftOwed += l.amt; });
+  add("- Left-out items paid by the cafe or owed to a partner", -leftOwed);
+  // Partner loans paid straight to someone with no bill or expense behind them: owed, but never counted as a cost.
+  var dl = 0, dlW = [];
+  investments.forEach(function(v){ if(invKind(v)==="loan" && !v.viaBill && inRange(v.date, F, T) && invDest(v)==="direct"){ dl += +v.amount||0; dlW.push(v.partner+": "+(v.notes||"loan")+" "+rupee(+v.amount||0)); } });
+  add("- Partner loans paid straight to someone (no expense entered)", -dl, dlW.join(", "), true);
+  // Capital that came into the cafe's cash / bank, and withdrawals.
+  var capIn = 0, wd = 0;
+  investments.forEach(function(v){ if(!inRange(v.date, F, T)) return; var k = invKind(v), d = invDest(v);
+    if(k==="capital" && d!=="direct") capIn += +v.amount||0; else if(k==="withdraw" && d!=="direct") wd += +v.amount||0; });
+  cashMoves.forEach(function(m){ if(m.type==="withdraw" && inRange(m.date, F, T)) wd += +m.amount||0; });
+  add("+ Partner capital paid into the cafe", capIn); add("- Taken out by partners (withdrawals)", -wd);
+  if(PL.tout || PL.tin) add("- Stock sent / received between outlets (no cash)", PL.tin - PL.tout);
+  var credit = 0; sales.forEach(function(x){ if(inRange(x.date, F, T)) credit += modeAmt(x, "Credit"); });
+  add("- Sales on udhaar, not collected yet", -credit);
+  var vcred = 0; purchases.forEach(function(p){ if(inRange(p.date, F, T) && (p.mode||"Cash")==="Credit") vcred += purchTotal(p); });
+  add("+ Bought on vendor udhaar, not paid yet", vcred);
+  var expected = r2(PL.net + rows.reduce(function(a,r){ return a+r.amt; },0)), other = r2(change - expected);
+  if(Math.abs(other) >= 1) rows.push({ label:"Other (udhaar collected, vendor udhaar paid, handover cash, adjustments)", amt:other, detail:"", check:false });
+  return { rows:rows, change:change, other:other };
+}
+// Entries worth checking before trusting the month: likely duplicates, loans with no cost behind them, wrong months.
+function stmtChecks(F, T){
+  var out = [], seen = {};
+  investments.forEach(function(v){ if(!inRange(v.date, F, T)) return; var k = v.partner+"|"+invKind(v)+"|"+(+v.amount||0)+"|"+v.date+"|"+(v.viaBill ? "bill" : (v.notes||""));
+    if(seen[k]){ if(seen[k]===1) out.push({ t:v.partner+": two "+rupee(+v.amount||0)+" "+(invKind(v)==="capital" ? "investment" : invKind(v))+" entries on "+fmtD(v.date)+(v.viaBill ? " for a bill paid from own money" : (v.notes ? " (“"+v.notes+"”)" : ""))+" — one is probably a duplicate, so "+v.partner+"’s "+(invKind(v)==="capital" ? "capital" : "loan")+" is "+rupee(+v.amount||0)+" too high." }); seen[k]++; }
+    else seen[k] = 1; });
+  investments.forEach(function(v){ if(invKind(v)==="loan" && !v.viaBill && inRange(v.date, F, T) && invDest(v)==="direct")
+    out.push({ t:v.partner+"’s loan "+rupee(+v.amount||0)+" on "+fmtD(v.date)+(v.notes ? " (“"+v.notes+"”)" : "")+" was paid straight to someone, with no expense or bill. If it paid for something the cafe used (a repair, equipment, a bill), add it as an expense paid by "+v.partner+" and settle it as their loan — then it counts as a cost. Now the loss leaves it out." }); });
+  var MN = "January|February|March|April|May|June|July|August|September|October|November|December";
+  function wrongMonth(txt, date){ var m = new RegExp("paid on (\\d{1,2})(?:st|nd|rd|th)? ("+MN+")", "i").exec(txt||""); if(!m) return null; var mi = MN.split("|").map(function(x){ return x.toLowerCase(); }).indexOf(m[2].toLowerCase()) + 1;
+    return mi && mi!==+date.slice(5,7) ? m[0] : null; }
+  investments.forEach(function(v){ if(!inRange(v.date, F, T)) return; var w = wrongMonth(v.notes, v.date); if(w) out.push({ t:v.partner+" "+rupee(+v.amount||0)+" is dated "+fmtD(v.date)+" but the note says “"+w+"” — check the date (it may belong to another month)." }); });
+  expenses.forEach(function(x){ if(!inRange(expBookDate(x), F, T)) return; var w = wrongMonth(x.description, x.date); if(w) out.push({ t:(x.description||x.category)+" "+rupee(expAmt(x))+" — the note says “"+w+"”; check the date." }); });
+  var miss = owedEntryCheck().missing.filter(function(it){ return inRange(it.date, F, T); });
+  if(miss.length) out.push({ t:miss.length+" bill(s) settled as a partner’s loan or investment have no loan / investment entry (Records → Partners → Fix)." });
+  return out;
+}
 function monthStatement(F, T){
   var S = sales.filter(function(x){ return inRange(x.date,F,T); }), P = purchases.filter(function(x){ return inRange(x.date,F,T); }),
       E = expenses.filter(function(x){ return inRange(expBookDate(x),F,T); });
@@ -14475,14 +14546,17 @@ function monthStatement(F, T){
   // 3) Expenses by who paid, each one
   var eg = {};
   E.slice().sort(function(a,b){ return expBookDate(a).localeCompare(expBookDate(b)); }).forEach(function(x){ var gk = expPayGroup(x), g = stmtPayGroup(gk.key), r = eg[g.k] || (eg[g.k] = { k:g.k, label:g.label, partner:g.partner, items:[], total:0 });
-    r.items.push({ date:expBookDate(x), what:(x.category||"Expense")+(x.description ? " · "+x.description : ""), amt:expAmt(x), left:!rpCounts("ex:"+x.id, true) }); r.total += expAmt(x); });
+    r.items.push({ date:expBookDate(x), paidOn: (x.date && x.date!==expBookDate(x) && !inRange(x.date, F, T)) ? x.date : "", what:(x.category||"Expense")+(x.description ? " · "+x.description : ""), amt:expAmt(x), left:!rpCounts("ex:"+x.id, true) }); r.total += expAmt(x); });
   function fin(m){ return Object.keys(m).sort().map(function(k){ m[k].total = r2(m[k].total); return m[k]; }); }
   var purch = fin(pg), exps = fin(eg);
   // 4) Partner settlement
   var prev = addDays(F, -1), parts = [];
   PARTNERS.forEach(function(n){
-    var paid = 0, paidP = 0, paidE = 0;
-    purch.forEach(function(g){ if(g.partner===n){ paidP += g.total; } }); exps.forEach(function(g){ if(g.partner===n){ paidE += g.total; } }); paid = r2(paidP + paidE);
+    var paid = 0, paidP = 0, paidE = 0, later = 0;
+    purch.forEach(function(g){ if(g.partner===n){ paidP += g.total; } });
+    expenses.forEach(function(x){ if(!payerIsPersonal(x.paidBy) || payerPartner(x.paidBy)!==n) return;
+      if(inRange(x.date, F, T)) paidE += expAmt(x); else if(inRange(expBookDate(x), F, T) && x.date > T) later += expAmt(x); });
+    paid = r2(paidP + paidE);
     var rep = { bank:0, cash:0, held:0 }, cap = 0, newLoan = 0;
     partnerRepayments().forEach(function(r){ if(r.partner!==n) return;
       if(r.mode==="capital"){ /* counted below by bill date */ return; }
@@ -14494,15 +14568,16 @@ function monthStatement(F, T){
       if(k==="repay"){ if(v.mode==="Cash") rep.cash += +v.amount||0; else rep.bank += +v.amount||0; }
       else if(k==="loan" && !v.viaBill) newLoan += +v.amount||0; });
     var start = partnerDueAt(n, prev), end = partnerDueAt(n, T);
-    if(!(paid || start || end || rep.bank || rep.cash || rep.held || newLoan || cap)) return;
-    parts.push({ name:n, paid:paid, paidP:r2(paidP), paidE:r2(paidE), start:start, newLoan:r2(newLoan), cap:r2(cap), rep:{ bank:r2(rep.bank), cash:r2(rep.cash), held:r2(rep.held) }, repaid:r2(rep.bank+rep.cash+rep.held), end:end });
+    if(!(paid || start || end || rep.bank || rep.cash || rep.held || newLoan || cap || later)) return;
+    parts.push({ name:n, paid:paid, paidP:r2(paidP), paidE:r2(paidE), later:r2(later), start:start, newLoan:r2(newLoan), cap:r2(cap), rep:{ bank:r2(rep.bank), cash:r2(rep.cash), held:r2(rep.held) }, repaid:r2(rep.bank+rep.cash+rep.held), end:end });
   });
   // 5) Cash and account
-  var cash = { open:r2(openingCashFor(F)||0), close:r2(openingCashFor(addDays(T,1))||0) }, bank = { open:r2(bankBalanceAt(F)||0), close:r2(bankBalanceAt(addDays(T,1))||0) };
+  var cash = { open:r2(cashBalanceAt(F)), close:r2(cashBalanceAt(addDays(T,1))), counted: cashTracked(T) }, bank = { open:r2(bankBalanceAt(F)||0), close:r2(bankBalanceAt(addDays(T,1))||0) };
   // 6) Final summary
   var PL = reportPL(F, T), dueEnd = r2(parts.reduce(function(a,p){ return a+p.end; },0)), dueStart = r2(parts.reduce(function(a,p){ return a+p.start; },0));
   var have = r2(cash.close + bank.close), netEnd = r2(have - dueEnd), netStart = r2(cash.open + bank.open - dueStart);
-  return { from:F, to:T, sales:sales1, purch:purch, purchTotal:r2(purch.reduce(function(a,g){ return a+g.total; },0)), exps:exps, expTotal:r2(exps.reduce(function(a,g){ return a+g.total; },0)),
+  var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart)), checks = stmtChecks(F, T);
+  return { bridge:bridge, checks:checks, from:F, to:T, sales:sales1, purch:purch, purchTotal:r2(purch.reduce(function(a,g){ return a+g.total; },0)), exps:exps, expTotal:r2(exps.reduce(function(a,g){ return a+g.total; },0)),
     partners:parts, cash:cash, bank:bank, PL:PL, dueEnd:dueEnd, dueStart:dueStart, have:have, netEnd:netEnd, netStart:netStart,
     // If the cafe's cash and account were used to repay partners now: what would be left owing (or left over).
     ifRepaid: { left: r2(Math.max(0, have - dueEnd)), stillDue: r2(Math.max(0, dueEnd - have)) } };
@@ -14519,13 +14594,14 @@ function partnerInvestStatement(F, T){
       else if(k==="withdraw") wd += a; });
     var pBills = 0, pN = 0;
     billGroups().forEach(function(g){ if(payerIsPersonal(g.paidBy) && payerPartner(g.paidBy)===n && inRange(g.date, F, T)){ pBills += g.lines.reduce(function(a,p){ return a+purchTotal(p); },0); pN++; } });
-    expenses.forEach(function(x){ if(payerIsPersonal(x.paidBy) && payerPartner(x.paidBy)===n && inRange(expBookDate(x), F, T)) loan.push({ date:expBookDate(x), amt:expAmt(x), what:(x.description ? x.description : x.category||"Expense")+(x.description && x.category ? " ("+x.category+")" : "") }); });
+    // By the day the partner actually paid (the same day their dues count it).
+    expenses.forEach(function(x){ if(payerIsPersonal(x.paidBy) && payerPartner(x.paidBy)===n && inRange(x.date, F, T)) loan.push({ date:x.date, amt:expAmt(x), what:(x.description ? x.description : x.category||"Expense")+(x.description && x.category ? " ("+x.category+")" : "") }); });
     if(pN) loan.push({ date:"", amt:r2(pBills), what:"Purchases support ("+pN+" bill"+(pN!==1?"s":"")+")" });
     var P = MS.partners.find(function(x){ return x.name===n; }) || { rep:{ bank:0, cash:0, held:0 }, cap:0, start:partnerDueAt(n, prev), end:partnerDueAt(n, T) };
     if(P.rep.bank) back.push({ how:"cafe account", amt:P.rep.bank }); if(P.rep.cash) back.push({ how:"cafe cash", amt:P.rep.cash }); if(P.rep.held) back.push({ how:"handover cash", amt:P.rep.held });
     var loanTot = r2(loan.reduce(function(a,l){ return a+l.amt; },0));
     return { name:n, cap:cap, capTotal:r2(cap.reduce(function(a,c){ return a+c.amt; },0)), loan:loan, loanTotal:loanTot, back:back, backTotal:r2(back.reduce(function(a,b){ return a+b.amt; },0)),
-      toCapital:r2(P.cap||0), start:r2(P.start||0), due:r2(P.end||0), withdrawn:r2(wd) };
+      toCapital:r2(P.cap||0), start:r2(P.start||0), due:r2(P.end||0), withdrawn:r2(wd), later:r2(P.later||0) };
   });
 }
 // ---- Transfers between outlets (central kitchen / central store → outlets) ----
@@ -14874,6 +14950,7 @@ function reportWhoPaid(P, E){
     r.p += a; });
   E.forEach(function(x){ var g = expPayGroup(x), a = expAmt(x), r;
     if(g.key==="cash") r = row("cash", "Cafe counter cash"); else if(g.key==="bank") r = row("bank", "Cafe account (UPI / card / bank)");
+    else if(g.key==="credit") r = row("credit", "Vendor udhaar (not paid yet)");
     else if(g.partner){ r = row(g.key, g.partner+"’s own money"); r.partner = g.partner; stAdd(r, !!x.settled, x.settleMode, a); }
     else r = row(g.key, g.key.slice(5)+"’s handover cash");
     r.e += a; });
@@ -15093,6 +15170,7 @@ function buildReportPdf(rr, chosen, Ctor){
           y = doc.lastAutoTable.finalY + 8;
         }
         if(x.withdrawn) note(x.name+" also took out "+pdfMoney(x.withdrawn)+" as a withdrawal (profit share / personal).");
+        if(x.later) note(pdfMoney(x.later)+" of this month's costs paid by "+x.name+" were paid after the month, so they are in the next month's loan.");
       });
       var dueAll = r2(PI.reduce(function(a,x){ return a+x.due; },0));
       kv([["Total capital put in this period", pdfMoney(r2(PI.reduce(function(a,x){ return a+x.capTotal; },0)))], ["Total loan dues to partners", pdfMoney(dueAll)]]);
@@ -15123,7 +15201,7 @@ function buildReportPdf(rr, chosen, Ctor){
         if(!groups.length){ note("Nothing recorded in this period."); return; }
         kv(groups.map(function(g){ return [g.label, pdfMoney(g.total)]; }));
         groups.forEach(function(g){ sub("   "+g.label);
-          table(["Date","Details","Amount"], g.items.map(function(it){ return [pdfDate(it.date), it.what+(it.setup ? "  (one-time setup, left out of profit / loss)" : it.left ? "  (left out of profit / loss)" : ""), pdfMoney(it.amt)]; }),
+          table(["Date","Details","Amount"], g.items.map(function(it){ return [pdfDate(it.date), it.what+(it.paidOn ? "  (paid "+pdfDate(it.paidOn)+")" : "")+(it.setup ? "  (one-time setup, left out of profit / loss)" : it.left ? "  (left out of profit / loss)" : ""), pdfMoney(it.amt)]; }),
             { cols:{ 2:{ halign:"right" } }, foot:["", "Total", pdfMoney(g.total)] }); });
       }
       byWho(2, "Purchases", MS.purch, MS.purchTotal);
@@ -15140,11 +15218,13 @@ function buildReportPdf(rr, chosen, Ctor){
         if(pp.rep.cash) rows.push(["- Repaid by cafe cash", pdfMoney(pp.rep.cash)]);
         if(pp.rep.held) rows.push(["- Repaid from handover cash", pdfMoney(pp.rep.held)]);
         if(pp.cap) rows.push(["- Counted as "+pp.name+"'s investment (not repaid)", pdfMoney(pp.cap)]);
+        if(pp.later){ var lr = ["   ("+pdfMoney(pp.later)+" of this month's costs "+pp.name+" paid later, on their payment date - in next month's dues)", ""]; lr.sub = true; rows.push(lr); }
         rows.push([pp.end ? "= Due to "+pp.name+" (loan)" : "= Nothing due to "+pp.name, pdfMoney(pp.end)]);
         y += 4; sub("   "+pp.name); hiRows(rows, [rows.length-1], pp.end ? brick : GRs, pp.end ? RBs : GBs);
       });
       // 5) Cash and account
       sub("5) Cafe cash and account");
+      if(!MS.cash.counted) note("Cash: no cash count or opening cash yet, so it is worked out from the entries (cash sales and money in, minus what was paid from the counter).");
       kv([["Cafe opening cash", pdfMoney(MS.cash.open)], ["Cafe closing cash", pdfMoney(MS.cash.close)], ["Cafe opening account balance", pdfMoney(MS.bank.open)], ["Cafe closing account balance", pdfMoney(MS.bank.close)]]);
       // Final summary
       var PLs = MS.PL, loss = PLs.net < 0;
@@ -15168,8 +15248,20 @@ function buildReportPdf(rr, chosen, Ctor){
         kv([["1. As it is: account balance"+(MS.cash.close ? " + cash" : "")+" / loan due", pdfMoney(MS.have)+"  /  "+pdfMoney(MS.dueEnd)],
             ["2. If the account"+(MS.cash.close ? " and cash" : "")+" repays the loan now: balance / loan still due", pdfMoney(MS.ifRepaid.left)+"  /  "+pdfMoney(MS.ifRepaid.stillDue)]]);
       }
-      if(Math.abs(MS.netStart) < 1 && Math.abs(MS.netEnd - PLs.net) < 1) note("The cafe started this period with nothing in hand and nothing owed, so what it is short by at the end is exactly the "+(loss?"loss":"profit")+".");
-      else if(Math.abs((MS.netEnd - MS.netStart) - PLs.net) >= 1) note("Cash + account - loans due changed by "+pdfMoney(r2(MS.netEnd - MS.netStart))+(MS.netEnd - MS.netStart < 0 ? " (down)" : " (up)")+". It differs from the "+(loss?"loss":"profit")+" because of partner capital or withdrawals, udhaar, vendor bills not paid, left-out items or salaries not paid yet.");
+      // From the loss to the change in cash + account - loans: every rupee explained.
+      var ch = MS.bridge.change;
+      y += 4; sub("Why cash + account - loans changed by "+(ch<0?"-":"+")+pdfMoney(Math.abs(ch))+(MS.bridge.rows.length ? " and not by the "+(loss?"loss":"profit") : ""));
+      if(!MS.bridge.rows.length) note("It changed by exactly the "+(loss?"loss":"profit")+(Math.abs(MS.netStart) < 1 ? " (the cafe started with nothing in hand and nothing owed)" : "")+".");
+      else {
+        var br = [[(loss ? "Loss" : "Profit")+" (above)", (PLs.net<0?"-":"+")+pdfMoney(Math.abs(PLs.net))]];
+        MS.bridge.rows.forEach(function(r){ br.push([r.label+(r.check ? "  - CHECK" : ""), (r.amt<0?"-":"+")+pdfMoney(Math.abs(r.amt))]); if(r.detail){ var d = ["      "+r.detail, ""]; d.sub = true; br.push(d); } });
+        br.push(["= Change in cash + account - loans due", (ch<0?"-":"+")+pdfMoney(Math.abs(ch))]);
+        hiRows(br, [br.length-1], ch<0 ? RDs : GRs, ch<0 ? RBs : GBs);
+      }
+      if(MS.checks.length){
+        y += 4; sub("Please check these entries");
+        MS.checks.forEach(function(c, i){ note((i+1)+". "+c.t); });
+      }
     }
 
     if(sec==="summary"){

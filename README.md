@@ -655,6 +655,16 @@ The month the way it is written in a notebook, each part with its details, then 
    loan due to partners); and **two ways to read it** — *as it is* (account balance and the loan due) or *if the
    account repays the loan now* (balance 0 and the loan still due). When the cafe started from nothing, what it is
    short by is exactly the loss (e.g. account 4,099 with 11,448 due → short by 7,349 = the loss).
+   Then **why cash + account − loans changed by a different amount than the loss**, line by line: costs of this
+   month paid in another month (e.g. a salary paid on 3 Sep shows “(paid 3 Sep)”), salaries not paid, costs a partner
+   paid that were made their investment, left-out items, **partner loans paid straight to someone with no expense
+   (CHECK)**, capital paid in, withdrawals, udhaar — and “Other” for anything left, so every rupee is explained.
+   **Please check these entries** lists likely mistakes: two identical investment entries (duplicate), a partner loan
+   with no expense behind it (a repair or equipment entered only as a loan never counts as a cost), and a note saying
+   “paid on 11 September” on an entry dated in August.
+   Expenses show under the pot the money really left: “Cafe cash” with UPI is the cafe account, as the bank balance
+   counts it. Cash with no count yet is worked out from the entries. Partner rows use the day the partner paid,
+   the same day their dues count it, so each partner's lines add up.
 7. **Partner investment** (its own page, also a report on its own): per partner, **# Capital investment** — each
    amount and what it was for (shop purchase, security deposit…) — and **# Loan** — each bill paid from their own
    money and what for, the total, what they **took back** (repaid with cafe account / cash / handover cash) and

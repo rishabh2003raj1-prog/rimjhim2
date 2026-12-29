@@ -1,0 +1,59 @@
+// Month statement checks (synthetic month shaped like a real one): a salary for the month paid in the next month,
+// a partner bill made their investment (counted as a cost), a setup bill made investment (left out), a partner loan
+// paid straight to a repairman with no expense, a duplicate investment entry, a note saying "paid on <other month>",
+// and electricity entered as "Cafe cash" but paid by UPI. The statement must explain every rupee between the loss and
+// the change in cash + account − loans, list the entries to check, and label the electricity as the cafe account.
+const { chromium } = require(process.env.PW_MODULE || 'playwright');
+const fs = require('fs');
+const HTML = fs.readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'),'utf8').replace('\n})();\n</script>', '\nwindow.__ev=function(c){return eval(c);};\n})();\n</script>');
+const E = (p, c) => p.evaluate(x => window.__ev(x), c);
+const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const p = await (await b.newContext({ viewport:{width:400,height:850}, timezoneId:'Asia/Kolkata' })).newPage();
+  p.on('pageerror', e => errs.push(e.message)); await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
+  await p.goto('http://127.0.0.1:8787/'); await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin', '1234'); await p.click('#loginGo');
+  await p.waitForFunction(() => !document.querySelector('#loginBg.on'), null, { timeout:60000 }).catch(()=>{}); await p.waitForTimeout(800);
+  await E(p, `PARTNERS=['Asha','Bhanu']; savePartners(); delete settings.openingCash; delete settings.openingCashDate; saveSettings();
+    sales=[{id:'s1',date:'2026-08-03',amount:6000,mode:'UPI'},{id:'s2',date:'2026-08-10',amount:4000,mode:'UPI'}];
+    purchases=[{id:'p1',date:'2026-08-04',vendor:'Grocer',item:'Rice',qty:1,unit:'kg',rate:2000,gst:0,mode:'UPI',paidBy:'Cafe UPI/bank',category:'Grocery'},
+               {id:'p2',date:'2026-08-08',vendor:'Hardware',item:'Door lock',qty:1,unit:'pc',rate:3000,gst:0,mode:'Cash',paidBy:'Asha (personal)',category:'Repairs'},
+               {id:'p3',date:'2026-08-14',vendor:'Furniture shop',item:'Tables',qty:1,unit:'pc',rate:20000,gst:0,mode:'Cash',paidBy:'Bhanu (personal)',category:'Furniture & assets'}];
+    bills=[{id:'p2',settled:true,settleMode:'capital',settledOn:'2026-08-31'},{id:'p3',settled:true,settleMode:'capital',settledOn:'2026-08-31'}];
+    expenses=[{id:'e1',date:'2026-08-01',category:'Rent',description:'Rent - August 2026',amount:5000,mode:'UPI',paidBy:'Asha (personal)'},
+              {id:'e2',date:'2026-08-31',category:'Electricity',description:'Electricity - August 2026',amount:1000,mode:'UPI',paidBy:'Cafe cash'},
+              {id:'e3',date:'2026-09-03',category:'Staff Salary',description:'Helper - August 2026 salary (final settlement)',amount:600,mode:'Cash',paidBy:'Bhanu (personal)'}];
+    investments=[{id:'c1',date:'2026-08-08',partner:'Asha',invType:'Investment',purpose:'Other capital',amount:3000,mode:'Cash',via:'direct',viaBill:true,fromOwed:'p2',notes:'Paid Hardware from own pocket'},
+                 {id:'c1b',date:'2026-08-08',partner:'Asha',invType:'Investment',purpose:'Other capital',amount:3000,mode:'Cash',via:'direct',viaBill:true,notes:'Paid Hardware from own pocket'},
+                 {id:'c2',date:'2026-08-14',partner:'Bhanu',invType:'Investment',purpose:'Equipment / furniture',amount:20000,mode:'Cash',via:'direct',viaBill:true,fromOwed:'p3',notes:'Paid Furniture shop from own pocket'},
+                 {id:'c3',date:'2026-08-30',partner:'Asha',invType:'Investment',purpose:'Shop renovation / interiors',amount:5000,mode:'Cash',via:'direct',notes:'Light board, paid on 11 September'},
+                 {id:'l1',date:'2026-08-27',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:700,mode:'Cash',via:'direct',notes:'Stove repair'}];
+    cashDays=[]; cashMoves=[]; loans=[]; payroll=[]; staff=[]; monthCloses=[]; transfers=[];
+    saveSales(); savePurch(); saveExpense(); saveBills(); saveInvest(); saveCashDays(); saveCashMoves(); saveLoans(); savePayroll(); saveStaff(); p2Mem('rp_manual_v1', {}); renderAll();`);
+  const MS = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-08-01','2026-08-31'))`));
+  assert(MS.PL.net === -1600 && MS.PL.leftTotal === 20000, 'loss 10,000 − 5,000 − 6,600 = 1,600; tables 20,000 left out');
+  assert(MS.exps.find(g => g.k==='2bank').items.some(i => /Electricity/.test(i.what)) && !MS.exps.some(g => g.k==='1cash'), 'electricity entered as "Cafe cash" but paid by UPI shows under the cafe account (as the bank counts it)');
+  assert(MS.bank.close === 7000 && MS.cash.close === 0 && !MS.cash.counted, 'account 10,000 − 2,000 − 1,000 = 7,000; cash worked out from entries = 0');
+  const helper = MS.exps.find(g => g.partner==='Bhanu').items[0];
+  assert(helper.paidOn === '2026-09-03', 'salary for August paid 3 Sep shows its payment date');
+  const A = MS.partners.find(x => x.name==='Asha'), Bh = MS.partners.find(x => x.name==='Bhanu');
+  assert(A.end === 5700 && Bh.end === 0 && Bh.later === 600 && Bh.paid === 20000, 'dues: Asha 5,000 rent + 700 loan = 5,700; Bhanu 0 (his 600 was paid in September)');
+  assert(Bh.start + Bh.paid + Bh.newLoan - Bh.repaid - Bh.cap === Bh.end, 'Bhanu’s rows add up: 0 + 20,000 − 20,000 = 0');
+  assert(MS.bridge.change === 1300 && MS.bridge.other === 0, 'change in cash + account − loans = +1,300, nothing unexplained');
+  const br = Object.fromEntries(MS.bridge.rows.map(r => [r.label, r.amt]));
+  assert(br['+ Costs of this month paid in another month']===600 && br['+ Costs paid by a partner and made their investment']===3000 && br['- Partner loans paid straight to someone (no expense entered)']===-700, 'bridge: −1,600 + 600 paid later + 3,000 made investment − 700 loan with no expense = +1,300: '+JSON.stringify(br));
+  const ck = MS.checks.map(c => c.t).join(' | ');
+  assert(/Asha: two ₹3,000 investment entries on/.test(ck), 'check: duplicate investment entry');
+  assert(/Asha’s loan ₹700 .*Stove repair.*no expense or bill/.test(ck), 'check: loan paid straight to someone with no expense');
+  assert(/dated .* but the note says “paid on 11 September”/.test(ck), 'check: note says paid in another month');
+  // PDF / screen
+  await E(p, `reportState.preset='pick'; reportState.pk={y:2026,m:'2026-08',w:null}; openReportsSheet(true);`);
+  await p.click('#rpStmtView'); await p.waitForTimeout(400);
+  const t = (await p.textContent('#sheet')).replace(/\s+/g, ' ');
+  assert(/Helper - August 2026 salary \(final settlement\) \(paid 3 Sept? 2026\)/.test(t), 'statement shows “(paid 3 Sep 2026)”: '+(t.match(/Helper[^₹]{0,120}/)||[''])[0]);
+  assert(/Why cash \+ account - loans changed by \+(?:Rs\. ?|₹)1,300 and not by the loss/.test(t) && /Partner loans paid straight to someone \(no expense entered\) - CHECK/.test(t) && /= Change in cash \+ account - loans due ?\+(?:Rs\. ?|₹)1,300/.test(t), 'statement explains the change line by line, flags the loan');
+  assert(/Please check these entries/.test(t) && /1\. Asha: two/.test(t), 'statement lists the entries to check');
+  assert(/of this month's costs paid by Bhanu were paid after the month/.test(t), 'partner page notes Bhanu’s September payment');
+  await p.screenshot({ path:(process.env.S||'.')+'/stmtchecks.png', fullPage:false });
+  console.log('ERRORS', JSON.stringify(errs)); await b.close();
+})();
