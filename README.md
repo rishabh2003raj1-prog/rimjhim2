@@ -663,6 +663,8 @@ The month the way it is written in a notebook, each part with its details, then 
    month paid in another month (e.g. a salary paid on 3 Sep shows “(paid 3 Sep)”), salaries not paid, costs a partner
    paid that were made their investment, left-out items, **partner loans paid straight to someone with no expense
    (CHECK)**, capital paid in, withdrawals, udhaar — and “Other” for anything left, so every rupee is explained.
+   Bank tallies (balance checked against the bank app) that differ from the entries get their own line too, with the
+   likely entry of that amount named (e.g. a salary entered as cafe UPI that was sent from someone's own UPI).
    Cash counts that found more or less than the entries said get their own line, and handover cash held by people
    counts as the cafe's cash.
    **Please check these entries** lists likely mistakes: “Paid by” and payment mode disagreeing (e.g. paid by the

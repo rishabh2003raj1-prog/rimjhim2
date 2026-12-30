@@ -105,5 +105,15 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   await E(p, `(function(){ var els = document.querySelectorAll('#sheet *'); for(var i=0;i<els.length;i++){ if(/^6\\) Cash: from sales/.test(els[i].textContent.trim()) && els[i].children.length===0){ els[i].scrollIntoView({block:'start'}); break; } } })()`);
   await p.screenshot({ path:(process.env.S||'.')+'/cashtrail.png' });
   await E(p, `closeForm(); delete settings.openingCash; delete settings.openingCashDate; saveSettings(); cashDays=[]; saveCashDays(); cashMoves=[]; saveCashMoves();`);
+  // Bank tally: the bank app shows 333 more than the entries (a salary entered as cafe UPI but sent from own UPI)
+  await E(p, `sales=[{id:'b1',date:'2026-08-05',amount:5000,mode:'UPI'}]; investments=[]; purchases=[];
+    expenses=[{id:'b2',date:'2026-08-31',category:'Staff Salary',description:'Helper - August 2026 salary (final settlement)',amount:333,mode:'UPI',paidBy:'Cafe UPI/bank',takenBy:'Asha'}];
+    cashMoves=[{id:'bc1',date:'2026-07-31',type:'bankcheck',amount:1000},{id:'bc2',date:'2026-08-31',type:'bankcheck',amount:6000}];
+    saveSales(); saveInvest(); savePurch(); saveExpense(); saveCashMoves(); renderAll();`);
+  const BT = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-08-01','2026-08-31'))`));
+  const btr = BT.bridge.rows.find(r => /Bank tallies/.test(r.label));
+  assert(BT.bank.open === 1000 && BT.bank.close === 6000 && btr && btr.amt === 333 && /31 Aug: bank app ₹6,000, entries ₹5,667/.test(btr.detail) && BT.bridge.other === 0, 'bridge: “+ Bank tallies: bank app had more than the entries said” +333, nothing left as Other: '+JSON.stringify(BT.bridge.rows));
+  assert(BT.checks.some(c => /Bank tally on 31 Aug: the bank app showed ₹6,000 but the entries said ₹5,667 .*Helper - August 2026 salary \(final settlement\) \(31 Aug\)/.test(c.t)), 'check names the ₹333 salary as the likely cause');
+  await E(p, `cashMoves=[]; saveCashMoves();`);
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

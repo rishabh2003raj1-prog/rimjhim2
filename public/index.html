@@ -14566,6 +14566,18 @@ function cashTrail(F, T, cashOpen, cashClose, emptyIn){
   }).filter(function(x){ return x.open || x.rows.length || x.close; });
   return { open:r2(cashOpen), rows:rows, close:r2(cashClose), holders:holders };
 }
+// Bank tallies in a period (balance checked against the bank app) that differ from what the entries said.
+function bankTallyDiffs(F, T){
+  var res = bankCheckResults(), out = [];
+  bankChecks().forEach(function(c){ if(!inRange(c.date, F, T)) return; var r = res[c.id]; if(!r || r.expected===null || Math.abs(r.diff) < 1) return;
+    // Entries of exactly that amount around then, paid from the cafe account: the likely cause.
+    var amt = Math.abs(r.diff), like = [];
+    expenses.forEach(function(x){ if(x.date && x.date <= c.date && x.date >= addDays(c.date, -45) && Math.abs(expAmt(x) - amt) < 0.5 && !payerIsPersonal(x.paidBy) && !payerHeldBy(x.paidBy) && x.mode!=="Cash" && x.mode!=="Credit") like.push((x.description||x.category||"Expense")+" ("+fmtD(x.date)+")"); });
+    reportBills(purchases.filter(function(p){ return p.date && p.date <= c.date && p.date >= addDays(c.date, -45); })).forEach(function(b){ var p0 = b.lines[0]; if(Math.abs(b.total - amt) < 0.5 && !payerIsPersonal(p0.paidBy) && !payerHeldBy(p0.paidBy) && !paidFromTill(p0) && (p0.mode||"Cash")!=="Credit") like.push((b.vendor||"Purchase")+" ("+fmtD(b.date)+")"); });
+    out.push({ date:c.date, actual:+c.amount||0, expected:r.expected, diff:r.diff, like:like });
+  });
+  return out;
+}
 // Why cash + account − loans due changed by a different amount than the profit / loss, line by line.
 function stmtBridge(F, T, PL, change, emptyIn){
   var rows = [], partnerCap = function(rec){ return rec && rec.settled && rec.settleMode==="capital"; };
@@ -14609,6 +14621,9 @@ function stmtBridge(F, T, PL, change, emptyIn){
   cashDays.forEach(function(c){ if(!inRange(c.date, F, T)) return; var d = cashDiffOn(c.date); if(!d || Math.abs(d.diff) < 1) return;
     cdif += d.diff; cdW.push(fmtD(c.date)+": counted "+rupee(+c.counted)+", the entries said "+rupee(r2(+c.counted - d.diff))); });
   add((cdif >= 0 ? "+" : "-")+" Cash counts: counter had "+(cdif >= 0 ? "more" : "less")+" than the entries said", cdif, cdW.join("; "), true);
+  var bt = bankTallyDiffs(F, T), btd = r2(bt.reduce(function(a,x){ return a+x.diff; },0));
+  add((btd >= 0 ? "+" : "-")+" Bank tallies: bank app had "+(btd >= 0 ? "more" : "less")+" than the entries said", btd,
+    bt.map(function(x){ return fmtD(x.date)+": bank app "+rupee(x.actual)+", entries "+rupee(x.expected); }).join("; "), true);
   var ein = r2((emptyIn||[]).reduce(function(a,e){ return a+e.amt; },0));
   add("+ Paid “from the counter” when it had no cash (not carried)", ein, (emptyIn||[]).map(function(e){ return fmtD(e.date)+(e.what ? ": "+e.what : ""); }).join("; "), true);
   var expected = r2(PL.net + rows.reduce(function(a,r){ return a+r.amt; },0)), other = r2(change - expected);
@@ -14634,6 +14649,10 @@ function stmtChecks(F, T){
     else if(x.paidBy==="Cafe cash" && x.mode!=="Cash" && x.mode!=="Credit") out.push({ t:(x.description||x.category||"Expense")+" "+rupee(expAmt(x))+" ("+fmtD(x.date)+"): Paid by says counter cash but the payment mode is "+x.mode+", so it comes off the cafe account. If it was paid from the counter, change the mode to Cash." }); });
   cashDays.forEach(function(c){ if(!inRange(c.date, F, T)) return; var d = cashDiffOn(c.date); if(!d || Math.abs(d.diff) < 1) return; var exp = r2(+c.counted - d.diff);
     out.push({ t:"Cash count on "+fmtD(c.date)+": counted "+rupee(+c.counted)+" but the entries said "+rupee(exp)+(exp < 0 ? " — below zero, so something entered as paid from the counter (payment mode Cash) was really paid another way." : d.diff > 0 ? " — more cash than entered (a cash sale or cash in not entered?)." : " — less cash than entered (a cash payment not entered, or cash short).") }); });
+  bankTallyDiffs(F, T).forEach(function(x){
+    out.push({ t:"Bank tally on "+fmtD(x.date)+": the bank app showed "+rupee(x.actual)+" but the entries said "+rupee(x.expected)+" ("+(x.diff>0?"+":"−")+rupee(Math.abs(x.diff))+"). "+
+      (x.diff > 0 ? "So "+rupee(x.diff)+" entered as paid from the cafe account did not leave it"+(x.like.length ? " — e.g. "+x.like.join(", ")+": if someone paid it from their own UPI, change Paid by to that person (own money)" : " (paid from someone's own UPI?), or money came in that isn't entered")+", or the tally was taken before that payment went out."
+                  : "So "+rupee(-x.diff)+" left the account that isn't entered (a payment or bank charge missing?), or the tally was taken after a later payment.") }); });
   PARTNERS.forEach(function(n){ var pl = partnerRepayFixPlan(n); if(!pl) return;
     out.push({ t:n+": loan repayments are "+rupee(pl.over)+" more than "+n+"’s loans"+(pl.due < -0.5 ? " and the cafe has paid back "+rupee(-pl.due)+" more than "+n+" paid — a payback is counted twice" : "")+". Fix it in Records → Partners (Paid back more than lent)." }); });
   var miss = owedEntryCheck().missing.filter(function(it){ return inRange(it.date, F, T); });
