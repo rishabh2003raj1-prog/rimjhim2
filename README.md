@@ -651,6 +651,10 @@ The month the way it is written in a notebook, each part with its details, then 
 4. **Partners**: what each paid from their own money, how the cafe settled it (repaid by account / cash / handover
    cash, or counted as their investment) and the **loan due** to them at the end.
 5. **Cafe cash and account**: opening and closing.
+   **Cash: from sales to where it is at the end** — the counter (start, cash sales, cash from the bank, paid from the
+   counter, handed over at each cash count to whom and who was in charge, count differences, end) and each person's
+   **handover cash** (start, from the counter with date, loans repaid / expenses / bank deposits from it, still with
+   them at the end), plus all the cafe's cash (counter + people).
 6. **Final summary**: Sales − Purchases − Expenses = **profit or loss**; where the cafe stands (cash + account −
    loan due to partners); and **two ways to read it** — *as it is* (account balance and the loan due) or *if the
    account repays the loan now* (balance 0 and the loan still due). When the cafe started from nothing, what it is

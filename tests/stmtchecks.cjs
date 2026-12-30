@@ -85,6 +85,25 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
     saveSales(); saveExpense(); saveCashDays(); saveSettings(); renderAll();`);
   const N = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-11-01','2026-11-30'))`));
   assert(N.cash.close === 0 && N.cash.heldClose === 1000 && N.bridge.change === 1000 && N.bridge.rows.length === 0, 'handover: counter 0 + Bhanu holds 1,000 = change +1,000 = the profit, nothing to explain');
-  await E(p, `delete settings.openingCash; delete settings.openingCashDate; saveSettings(); cashDays=[]; saveCashDays();`);
+  // Cash trail: cash sales → counter → handed over to Bhanu at the count → used to repay his loan → nothing left
+  await E(p, `sales=[{id:'t1',date:'2026-07-25',amount:1500,mode:'Cash'},{id:'t2',date:'2026-07-26',amount:900,mode:'UPI'}];
+    expenses=[{id:'t3',date:'2026-07-31',category:'Electricity',description:'Electricity - July 2026',amount:500,mode:'Cash',paidBy:'Cafe cash'}];
+    cashMoves=[{id:'t4',date:'2026-07-31',type:'atm',amount:500,note:'for electricity'}];
+    investments=[{id:'t5',date:'2026-07-20',partner:'Bhanu',invType:'Loan',purpose:'Working capital',amount:1500,mode:'Cash',via:'direct',notes:'groceries'},
+                 {id:'t6',date:'2026-07-31',partner:'Bhanu',invType:'Loan repayment',purpose:'Working capital',amount:1500,mode:'Cash',via:'held:Bhanu'}];
+    cashDays=[{date:'2026-07-25',counted:1500,floatLeft:0,receivedBy:'Bhanu',incharge:'Helper'}]; delete settings.openingCash; delete settings.openingCashDate;
+    saveSales(); saveExpense(); saveCashMoves(); saveInvest(); saveCashDays(); saveSettings(); renderAll();`);
+  const C = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-07-01','2026-07-31'))`));
+  const tr = C.cash.trail, rw = Object.fromEntries(tr.rows.map(r => [r.label, r.amt]));
+  assert(tr.open === 0 && tr.close === 0 && rw['+ Cash sales'] === 1500 && rw['- Expenses paid from the counter'] === -500 && rw['+ Cash put back / withdrawn from the bank into the counter'] === 500 && rw['- 25 Jul: handed over to Bhanu at the cash count (incharge Helper)'] === -1500 && !tr.rows.some(r => /Other/.test(r.label)), 'counter: 0 + 1,500 sales + 500 from bank − 500 electricity − 1,500 handed to Bhanu = 0: '+JSON.stringify(tr.rows));
+  const hb = tr.holders.find(h => h.name==='Bhanu');
+  assert(hb && hb.open === 0 && hb.close === 0 && hb.rows.length === 2 && hb.rows[0].amt === 1500 && /From the counter \(incharge Helper\)/.test(hb.rows[0].text) && hb.rows[1].amt === -1500 && /Loan repaid to Bhanu/.test(hb.rows[1].text), 'Bhanu: +1,500 from the counter (25 Jul), −1,500 loan repaid (31 Jul), still with him 0');
+  await E(p, `reportState.preset='pick'; reportState.pk={y:2026,m:'2026-07',w:null}; openReportsSheet(true);`);
+  await p.click('#rpStmtView'); await p.waitForTimeout(400);
+  const ct = (await p.textContent('#sheet')).replace(/\s+/g, ' ');
+  assert(/6\) Cash: from sales to where it is at the end/.test(ct) && /Handover cash - Bhanu/.test(ct) && /25 Jul 2026 From the counter \(incharge Helper\) ?\+ ?(?:Rs\. ?|₹)1,500/.test(ct) && /= Still with Bhanu at the end ?(?:Rs\. ?|₹)0/.test(ct), 'statement section 6 shows the counter and Bhanu’s handover cash with dates');
+  await E(p, `(function(){ var els = document.querySelectorAll('#sheet *'); for(var i=0;i<els.length;i++){ if(/^6\\) Cash: from sales/.test(els[i].textContent.trim()) && els[i].children.length===0){ els[i].scrollIntoView({block:'start'}); break; } } })()`);
+  await p.screenshot({ path:(process.env.S||'.')+'/cashtrail.png' });
+  await E(p, `closeForm(); delete settings.openingCash; delete settings.openingCashDate; saveSettings(); cashDays=[]; saveCashDays(); cashMoves=[]; saveCashMoves();`);
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

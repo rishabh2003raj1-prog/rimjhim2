@@ -14539,6 +14539,33 @@ function firstCashAnchor(){
   var o = (settings.openingCash!==null && settings.openingCash!==undefined && settings.openingCash!=="") ? (settings.openingCashDate || null) : null;
   return [c, o].filter(Boolean).sort()[0] || null;
 }
+// Where the cash went in a period: the counter (cash sales in, payments out, handed over at counts) and each
+// person's handover cash (from the counter, then loans repaid / expenses / bank deposits), to month end.
+function cashTrail(F, T, cashOpen, cashClose, emptyIn){
+  var tot = { sales:0, inCredit:0, inPark:0, backIn:0, invIn:0, loanIn:0, chgIn:0, outPurch:0, outExp:0, repaid:0, invOut:0, loanOut:0, takenOut:0, chgOut:0 };
+  var d = F, guard = 0;
+  while(d <= T && guard < 400){ var m = cashMovement(d);
+    tot.sales += sales.filter(function(x){ return x.date===d; }).reduce(function(a,x){ return a+modeAmt(x, "Cash"); },0);
+    ["inCredit","inPark","backIn","invIn","loanIn","outPurch","outExp","repaid","invOut","loanOut","takenOut"].forEach(function(k){ tot[k] += +m[k]||0; });
+    tot.chgIn += +m.chgIn||0; tot.chgOut += +m.chgOut||0; d = addDays(d, 1); guard++; }
+  var rows = [];
+  function add(label, amt){ amt = r2(amt); if(Math.abs(amt) >= 0.5) rows.push({ label:label, amt:amt }); }
+  add("+ Cash sales", tot.sales); add("+ Udhaar paid back in cash", tot.inCredit); add("+ Parking cash", tot.inPark);
+  add("+ Cash put back / withdrawn from the bank into the counter", tot.backIn); add("+ Partner money into the counter", tot.invIn); add("+ Other loans into the counter", tot.loanIn); add("+ Change & refunds", tot.chgIn);
+  add("- Purchases paid from the counter", -tot.outPurch); add("- Expenses paid from the counter", -tot.outExp); add("- Partners repaid in cash", -tot.repaid);
+  add("- Partner loans repaid / withdrawn from the counter", -tot.invOut); add("- Other loans paid from the counter", -tot.loanOut); add("- Cash taken out without a count", -tot.takenOut); add("- Change & refunds", -tot.chgOut);
+  cashDays.filter(function(c){ return inRange(c.date, F, T) && c.counted!==null && c.counted!==undefined && c.counted!==""; }).sort(function(a,b){ return a.date.localeCompare(b.date); }).forEach(function(c){
+    var dif = cashDiffOn(c.date); if(dif && Math.abs(dif.diff) >= 0.5) add((dif.diff>0?"+ ":"- ")+fmtD(c.date)+": cash count found "+(dif.diff>0?"more":"less")+" than entered", dif.diff);
+    var h = handoverAmount(c); if(h > 0) add("- "+fmtD(c.date)+": handed over to "+(c.receivedBy||"someone")+" at the cash count"+(c.incharge ? " (incharge "+c.incharge+")" : ""), -h); });
+  var ein = r2((emptyIn||[]).reduce(function(a,e){ return a+e.amt; },0)); add("+ Paid when the counter had no cash (not carried, see checks)", ein);
+  var sum = r2(cashOpen + rows.reduce(function(a,r){ return a+r.amt; },0)); add("Other (before the first cash count)", cashClose - sum);
+  var holders = cashHolders().map(function(h){
+    var all = handoverRows(h), open = r2(all.filter(function(r){ return r.date < F; }).reduce(function(a,r){ return a+r.amt; },0));
+    var inP = all.filter(function(r){ return inRange(r.date, F, T); }).map(function(r){ return { date:r.date, text:r.text, amt:r2(r.amt) }; });
+    return { name:h, open:open, rows:inP, close:r2(open + inP.reduce(function(a,r){ return a+r.amt; },0)) };
+  }).filter(function(x){ return x.open || x.rows.length || x.close; });
+  return { open:r2(cashOpen), rows:rows, close:r2(cashClose), holders:holders };
+}
 // Why cash + account − loans due changed by a different amount than the profit / loss, line by line.
 function stmtBridge(F, T, PL, change, emptyIn){
   var rows = [], partnerCap = function(rec){ return rec && rec.settled && rec.settleMode==="capital"; };
@@ -14664,6 +14691,7 @@ function monthStatement(F, T){
   var PL = reportPL(F, T), dueEnd = r2(parts.reduce(function(a,p){ return a+p.end; },0)), dueStart = r2(parts.reduce(function(a,p){ return a+p.start; },0));
   var have = r2(cash.close + cash.heldClose + bank.close), netEnd = r2(have - dueEnd), netStart = r2(cash.open + cash.heldOpen + bank.open - dueStart);
   var emptyIn = cash.empty.filter(function(e){ return inRange(e.date, F, T); });
+  cash.trail = cashTrail(F, T, cash.open, cash.close, emptyIn);
   var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart), emptyIn), checks = stmtChecks(F, T);
   // Shortfalls in this period — and, in the first month with sales, the ones before it (they explain why its opening
   // cash is not below zero); later months don't repeat them.
@@ -15321,6 +15349,24 @@ function buildReportPdf(rr, chosen, Ctor){
       if(!MS.cash.counted) note("Cash: no cash count or opening cash yet, so it is worked out from the entries (cash sales and money in, minus what was paid from the counter).");
       if(MS.cash.empty.length) note("Cash never goes below zero here: "+pdfMoney(r2(MS.cash.empty.reduce(function(a,e){ return a+e.amt; },0)))+" entered as paid from the counter when it had no cash is listed under Please check these entries.");
       kv([["Cafe opening cash", pdfMoney(MS.cash.open)], ["Cafe closing cash", pdfMoney(MS.cash.close)]].concat(MS.cash.heldOpen || MS.cash.heldClose ? [["Handover cash held by people - opening", pdfMoney(MS.cash.heldOpen)], ["Handover cash held by people - closing", pdfMoney(MS.cash.heldClose)]] : []).concat([ ["Cafe opening account balance", pdfMoney(MS.bank.open)], ["Cafe closing account balance", pdfMoney(MS.bank.close)]]));
+      // 6) Cash: from sales to where it is at month end
+      var CT = MS.cash.trail;
+      if(CT && (CT.rows.length || CT.holders.length || CT.open || CT.close)){
+        y += 4; sub("6) Cash: from sales to where it is at the end");
+        var cr = [["Counter cash at the start", pdfMoney(CT.open)]];
+        CT.rows.forEach(function(r){ cr.push([r.label, (r.amt<0?"- ":"+ ")+pdfMoney(Math.abs(r.amt))]); });
+        cr.push(["= Counter cash at the end", pdfMoney(CT.close)]);
+        sub("   Counter"); hiRows(cr, [cr.length-1], ink, [242,239,227]);
+        CT.holders.forEach(function(hd){
+          var hr = [["With "+hd.name+" at the start", pdfMoney(hd.open)]];
+          hd.rows.forEach(function(r){ hr.push([pdfDate(r.date)+"  "+r.text, (r.amt<0?"- ":"+ ")+pdfMoney(Math.abs(r.amt))]); });
+          hr.push(["= Still with "+hd.name+" at the end", pdfMoney(hd.close)]);
+          y += 2; sub("   Handover cash - "+hd.name); hiRows(hr, [hr.length-1], hd.close < -0.5 ? RDs : ink, hd.close < -0.5 ? RBs : [242,239,227]);
+          if(hd.close < -0.5) note(hd.name+" has spent "+pdfMoney(-hd.close)+" more handover cash than they received - a handover is missing, or it was their own money.");
+        });
+        var cashAll = r2(CT.close + CT.holders.reduce(function(a,h){ return a+h.close; },0));
+        if(CT.holders.length) kv([["All the cafe's cash at the end (counter + people)", pdfMoney(cashAll)]]);
+      }
       // Final summary
       var PLs = MS.PL, loss = PLs.net < 0;
       title("Final summary");
