@@ -14510,12 +14510,32 @@ function partnerDueAt(name, upto){
 function cashTracked(upto){ return (settings.openingCash!==null && settings.openingCash!==undefined && settings.openingCash!=="") || cashDays.some(function(c){ return c.date <= upto && c.counted!==null && c.counted!==undefined && c.counted!==""; }); }
 function cashBalanceAt(dateStr){
   if(cashTracked(addDays(dateStr, -1)) || cashDayFor(dateStr)) return +openingCashFor(dateStr) || 0;
-  var d = earliestRecordDate(), bal = 0, guard = 0;
-  while(d < dateStr && guard < 1500){ var m = cashMovement(d); bal += (m.inflow||0) - (m.outflow||0); d = addDays(d, 1); guard++; }
-  return r2(bal);
+  return cashWalk(dateStr).bal;
+}
+// Counter cash from the entries alone, day by day up to (not including) a date. Cash can't go below zero: a payment
+// "from the counter" when it had no cash was really paid some other way (a partner's own money, the account…), so the
+// shortfall is not carried and is listed to check.
+function cashWalk(dateStr){
+  var d = earliestRecordDate(), bal = 0, guard = 0, empty = [];
+  while(d < dateStr && guard < 1500){
+    var m = cashMovement(d); bal += (m.inflow||0) - (m.outflow||0);
+    if(bal < -0.5){
+      var what = purchases.filter(function(p){ return p.date===d && paidFromTill(p); }).map(function(p){ return (p.vendor||p.item||"Purchase")+" "+rupee(purchTotal(p)); })
+        .concat(expenses.filter(function(x){ return x.date===d && x.mode==="Cash" && !payerIsPersonal(x.paidBy) && !payerHeldBy(x.paidBy); }).map(function(x){ return (x.description||x.category||"Expense")+" "+rupee(expAmt(x)); }));
+      if(m.repaid) what.push("partner repaid in cash "+rupee(m.repaid)); if(m.invOut) what.push("partner money out of the counter "+rupee(m.invOut)); if(m.takenOut) what.push("cash taken out "+rupee(m.takenOut));
+      empty.push({ date:d, amt:r2(-bal), what:what.join(", ") }); bal = 0;
+    }
+    d = addDays(d, 1); guard++;
+  }
+  return { bal:r2(bal), empty:empty };
+}
+function firstCashAnchor(){
+  var c = cashDays.filter(function(x){ return x.counted!==null && x.counted!==undefined && x.counted!==""; }).map(function(x){ return x.date; }).sort()[0] || null;
+  var o = (settings.openingCash!==null && settings.openingCash!==undefined && settings.openingCash!=="") ? (settings.openingCashDate || null) : null;
+  return [c, o].filter(Boolean).sort()[0] || null;
 }
 // Why cash + account − loans due changed by a different amount than the profit / loss, line by line.
-function stmtBridge(F, T, PL, change){
+function stmtBridge(F, T, PL, change, emptyIn){
   var rows = [], partnerCap = function(rec){ return rec && rec.settled && rec.settleMode==="capital"; };
   function add(label, amt, detail, check){ amt = r2(amt); if(Math.abs(amt) >= 1) rows.push({ label:label, amt:amt, detail:detail||"", check:!!check }); }
   // Costs of this period paid in another month, and earlier months' costs paid now (the money moved then, not now).
@@ -14552,6 +14572,8 @@ function stmtBridge(F, T, PL, change){
   add("- Sales on udhaar, not collected yet", -credit);
   var vcred = 0; purchases.forEach(function(p){ if(inRange(p.date, F, T) && (p.mode||"Cash")==="Credit") vcred += purchTotal(p); });
   add("+ Bought on vendor udhaar, not paid yet", vcred);
+  var ein = r2((emptyIn||[]).reduce(function(a,e){ return a+e.amt; },0));
+  add("+ Paid “from the counter” when it had no cash (not carried)", ein, (emptyIn||[]).map(function(e){ return fmtD(e.date)+(e.what ? ": "+e.what : ""); }).join("; "), true);
   var expected = r2(PL.net + rows.reduce(function(a,r){ return a+r.amt; },0)), other = r2(change - expected);
   if(Math.abs(other) >= 1) rows.push({ label:"Other (udhaar collected, vendor udhaar paid, handover cash, adjustments)", amt:other, detail:"", check:false });
   return { rows:rows, change:change, other:other };
@@ -14618,11 +14640,20 @@ function monthStatement(F, T){
     parts.push({ name:n, paid:paid, paidP:r2(paidP), paidE:r2(paidE), later:r2(later), start:start, newLoan:r2(newLoan), cap:r2(cap), rep:{ bank:r2(rep.bank), cash:r2(rep.cash), held:r2(rep.held) }, repaid:r2(rep.bank+rep.cash+rep.held), end:end });
   });
   // 5) Cash and account
-  var cash = { open:r2(cashBalanceAt(F)), close:r2(cashBalanceAt(addDays(T,1))), counted: cashTracked(T) }, bank = { open:r2(bankBalanceAt(F)||0), close:r2(bankBalanceAt(addDays(T,1))||0) };
+  var cash = { open:r2(cashBalanceAt(F)), close:r2(cashBalanceAt(addDays(T,1))), counted: cashTracked(T),
+    // Payments "from the counter" when it had no cash, while the cash is worked out from entries (before the first count).
+    empty: (cashTracked(addDays(F,-1)) || cashDayFor(F)) ? [] : cashWalk(cashTracked(addDays(T,1)) ? (firstCashAnchor() || addDays(T,1)) : addDays(T,1)).empty }, bank = { open:r2(bankBalanceAt(F)||0), close:r2(bankBalanceAt(addDays(T,1))||0) };
   // 6) Final summary
   var PL = reportPL(F, T), dueEnd = r2(parts.reduce(function(a,p){ return a+p.end; },0)), dueStart = r2(parts.reduce(function(a,p){ return a+p.start; },0));
   var have = r2(cash.close + bank.close), netEnd = r2(have - dueEnd), netStart = r2(cash.open + bank.open - dueStart);
-  var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart)), checks = stmtChecks(F, T);
+  var emptyIn = cash.empty.filter(function(e){ return inRange(e.date, F, T); });
+  var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart), emptyIn), checks = stmtChecks(F, T);
+  // Shortfalls in this period — and, in the first month with sales, the ones before it (they explain why its opening
+  // cash is not below zero); later months don't repeat them.
+  var firstMonth = !sales.some(function(x){ return x.date && x.date < F; });
+  cash.empty = cash.empty.filter(function(e){ return e.date <= T && (e.date >= F || firstMonth); });
+  if(cash.empty.length){ var et = r2(cash.empty.reduce(function(a,e){ return a+e.amt; },0));
+    checks.unshift({ t:rupee(et)+" was entered as paid from the counter when it had no cash ("+cash.empty.map(function(e){ return fmtD(e.date)+(e.what ? ": "+e.what : ""); }).join("; ")+"). Cash can’t go below zero, so it was really paid another way — change its “Paid by” (a partner’s own money or the cafe account)." }); }
   return { bridge:bridge, checks:checks, from:F, to:T, sales:sales1, purch:purch, purchTotal:r2(purch.reduce(function(a,g){ return a+g.total; },0)), exps:exps, expTotal:r2(exps.reduce(function(a,g){ return a+g.total; },0)),
     partners:parts, cash:cash, bank:bank, PL:PL, dueEnd:dueEnd, dueStart:dueStart, have:have, netEnd:netEnd, netStart:netStart,
     // If the cafe's cash and account were used to repay partners now: what would be left owing (or left over).
@@ -15271,6 +15302,7 @@ function buildReportPdf(rr, chosen, Ctor){
       // 5) Cash and account
       sub("5) Cafe cash and account");
       if(!MS.cash.counted) note("Cash: no cash count or opening cash yet, so it is worked out from the entries (cash sales and money in, minus what was paid from the counter).");
+      if(MS.cash.empty.length) note("Cash never goes below zero here: "+pdfMoney(r2(MS.cash.empty.reduce(function(a,e){ return a+e.amt; },0)))+" entered as paid from the counter when it had no cash is listed under Please check these entries.");
       kv([["Cafe opening cash", pdfMoney(MS.cash.open)], ["Cafe closing cash", pdfMoney(MS.cash.close)], ["Cafe opening account balance", pdfMoney(MS.bank.open)], ["Cafe closing account balance", pdfMoney(MS.bank.close)]]);
       // Final summary
       var PLs = MS.PL, loss = PLs.net < 0;

@@ -55,5 +55,18 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/Please check these entries/.test(t) && /1\. Asha: two/.test(t), 'statement lists the entries to check');
   assert(/of this month's costs paid by Bhanu were paid after the month/.test(t), 'partner page notes Bhanu’s September payment');
   await p.screenshot({ path:(process.env.S||'.')+'/stmtchecks.png', fullPage:false });
+  // Cash never below zero: payments "from the counter" when it had no cash are listed, not carried
+  await E(p, `closeForm(); delete settings.openingCash; saveSettings(); cashDays=[]; saveCashDays(); sales=[{id:'k1',date:'2026-07-10',amount:1000,mode:'Cash'}]; purchases=[]; bills=[]; investments=[];
+    expenses=[{id:'k0',date:'2026-06-28',category:'Gas',description:'Gas cylinder',amount:688,mode:'Cash',paidBy:'Cafe cash'},
+              {id:'k2',date:'2026-07-05',category:'Cleaning',description:'Mop',amount:300,mode:'Cash',paidBy:'Cafe cash'},
+              {id:'k3',date:'2026-07-20',category:'Gas',description:'Refill',amount:1000,mode:'Cash',paidBy:'Cafe cash'}];
+    saveSales(); savePurch(); saveBills(); saveInvest(); saveExpense(); renderAll();`);
+  const J = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-07-01','2026-07-31'))`));
+  assert(J.cash.open === 0 && J.cash.close === 0, 'opening cash 0, not −688 (a June payment from an empty counter is not carried); closing 0: '+JSON.stringify([J.cash.open, J.cash.close]));
+  assert(J.cash.empty.length === 2 && J.cash.empty[0].date === '2026-06-28' && /Gas cylinder/.test(J.cash.empty[0].what) && J.cash.empty[1].amt === 300, 'both payments from an empty counter found (28 Jun 688, 5 Jul 300)');
+  assert(J.PL.net === -300 && J.bridge.change === 0 && J.bridge.other === 0 && J.bridge.rows.some(r => /no cash/.test(r.label) && r.amt === 300), 'bridge: −300 loss + 300 paid from an empty counter = 0 change, nothing unexplained');
+  assert(/₹988 was entered as paid from the counter when it had no cash/.test(J.checks[0].t), 'check: lists the 988 paid from an empty counter');
+  const AU = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-08-01','2026-08-31'))`));
+  assert(AU.cash.open === 0 && !AU.checks.some(c => /no cash/.test(c.t)), 'next month: opening 0 and the old June / July items are not repeated');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();

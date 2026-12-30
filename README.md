@@ -663,7 +663,8 @@ The month the way it is written in a notebook, each part with its details, then 
    with no expense behind it (a repair or equipment entered only as a loan never counts as a cost), and a note saying
    “paid on 11 September” on an entry dated in August.
    Expenses show under the pot the money really left: “Cafe cash” with UPI is the cafe account, as the bank balance
-   counts it. Cash with no count yet is worked out from the entries. Partner rows use the day the partner paid,
+   counts it. Cash with no count yet is worked out from the entries and **never goes below zero**: a payment entered as
+   “from the counter” when it had no cash is listed to check (change its Paid by) instead of making the opening cash negative. Partner rows use the day the partner paid,
    the same day their dues count it, so each partner's lines add up.
 7. **Partner investment** (its own page, also a report on its own): per partner, **# Capital investment** — each
    amount and what it was for (shop purchase, security deposit…) — and **# Loan** — each bill paid from their own
