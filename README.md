@@ -659,7 +659,11 @@ The month the way it is written in a notebook, each part with its details, then 
    month paid in another month (e.g. a salary paid on 3 Sep shows “(paid 3 Sep)”), salaries not paid, costs a partner
    paid that were made their investment, left-out items, **partner loans paid straight to someone with no expense
    (CHECK)**, capital paid in, withdrawals, udhaar — and “Other” for anything left, so every rupee is explained.
-   **Please check these entries** lists likely mistakes: two identical investment entries (duplicate), a partner loan
+   Cash counts that found more or less than the entries said get their own line, and handover cash held by people
+   counts as the cafe's cash.
+   **Please check these entries** lists likely mistakes: “Paid by” and payment mode disagreeing (e.g. paid by the
+   cafe account but mode Cash — the app takes it from the counter), a cash count where the entries said the counter
+   would be below zero, two identical investment entries (duplicate), a partner loan
    with no expense behind it (a repair or equipment entered only as a loan never counts as a cost), and a note saying
    “paid on 11 September” on an entry dated in August.
    Expenses show under the pot the money really left: “Cafe cash” with UPI is the cafe account, as the bank balance

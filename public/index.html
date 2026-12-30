@@ -14529,6 +14529,11 @@ function cashWalk(dateStr){
   }
   return { bal:r2(bal), empty:empty };
 }
+// Counter cash handed over at counts and still held by people (cafe money, not in the counter), at the start of a day.
+function heldCashAt(dateStr){
+  var t = 0; cashHolders().forEach(function(h){ handoverRows(h).forEach(function(r){ if(r.date < dateStr) t += r.amt; }); });
+  return r2(t);
+}
 function firstCashAnchor(){
   var c = cashDays.filter(function(x){ return x.counted!==null && x.counted!==undefined && x.counted!==""; }).map(function(x){ return x.date; }).sort()[0] || null;
   var o = (settings.openingCash!==null && settings.openingCash!==undefined && settings.openingCash!=="") ? (settings.openingCashDate || null) : null;
@@ -14572,6 +14577,11 @@ function stmtBridge(F, T, PL, change, emptyIn){
   add("- Sales on udhaar, not collected yet", -credit);
   var vcred = 0; purchases.forEach(function(p){ if(inRange(p.date, F, T) && (p.mode||"Cash")==="Credit") vcred += purchTotal(p); });
   add("+ Bought on vendor udhaar, not paid yet", vcred);
+  // Cash counts that found more / less in the counter than the entries said it should have.
+  var cdif = 0, cdW = [];
+  cashDays.forEach(function(c){ if(!inRange(c.date, F, T)) return; var d = cashDiffOn(c.date); if(!d || Math.abs(d.diff) < 1) return;
+    cdif += d.diff; cdW.push(fmtD(c.date)+": counted "+rupee(+c.counted)+", the entries said "+rupee(r2(+c.counted - d.diff))); });
+  add((cdif >= 0 ? "+" : "-")+" Cash counts: counter had "+(cdif >= 0 ? "more" : "less")+" than the entries said", cdif, cdW.join("; "), true);
   var ein = r2((emptyIn||[]).reduce(function(a,e){ return a+e.amt; },0));
   add("+ Paid “from the counter” when it had no cash (not carried)", ein, (emptyIn||[]).map(function(e){ return fmtD(e.date)+(e.what ? ": "+e.what : ""); }).join("; "), true);
   var expected = r2(PL.net + rows.reduce(function(a,r){ return a+r.amt; },0)), other = r2(change - expected);
@@ -14591,6 +14601,12 @@ function stmtChecks(F, T){
     return mi && mi!==+date.slice(5,7) ? m[0] : null; }
   investments.forEach(function(v){ if(!inRange(v.date, F, T)) return; var w = wrongMonth(v.notes, v.date); if(w) out.push({ t:v.partner+" "+rupee(+v.amount||0)+" is dated "+fmtD(v.date)+" but the note says “"+w+"” — check the date (it may belong to another month)." }); });
   expenses.forEach(function(x){ if(!inRange(expBookDate(x), F, T)) return; var w = wrongMonth(x.description, x.date); if(w) out.push({ t:(x.description||x.category)+" "+rupee(expAmt(x))+" — the note says “"+w+"”; check the date." }); });
+  // "Paid by" and the payment mode disagree: the app moves the money by the mode.
+  expenses.forEach(function(x){ if(!inRange(expBookDate(x), F, T) || !x.mode) return;
+    if(x.paidBy==="Cafe UPI/bank" && x.mode==="Cash") out.push({ t:(x.description||x.category||"Expense")+" "+rupee(expAmt(x))+" ("+fmtD(x.date)+"): Paid by says the cafe account but the payment mode is Cash, so it is taken from the counter. If it went by UPI / bank, change the mode to UPI." });
+    else if(x.paidBy==="Cafe cash" && x.mode!=="Cash" && x.mode!=="Credit") out.push({ t:(x.description||x.category||"Expense")+" "+rupee(expAmt(x))+" ("+fmtD(x.date)+"): Paid by says counter cash but the payment mode is "+x.mode+", so it comes off the cafe account. If it was paid from the counter, change the mode to Cash." }); });
+  cashDays.forEach(function(c){ if(!inRange(c.date, F, T)) return; var d = cashDiffOn(c.date); if(!d || Math.abs(d.diff) < 1) return; var exp = r2(+c.counted - d.diff);
+    out.push({ t:"Cash count on "+fmtD(c.date)+": counted "+rupee(+c.counted)+" but the entries said "+rupee(exp)+(exp < 0 ? " — below zero, so something entered as paid from the counter (payment mode Cash) was really paid another way." : d.diff > 0 ? " — more cash than entered (a cash sale or cash in not entered?)." : " — less cash than entered (a cash payment not entered, or cash short).") }); });
   PARTNERS.forEach(function(n){ var pl = partnerRepayFixPlan(n); if(!pl) return;
     out.push({ t:n+": loan repayments are "+rupee(pl.over)+" more than "+n+"’s loans"+(pl.due < -0.5 ? " and the cafe has paid back "+rupee(-pl.due)+" more than "+n+" paid — a payback is counted twice" : "")+". Fix it in Records → Partners (Paid back more than lent)." }); });
   var miss = owedEntryCheck().missing.filter(function(it){ return inRange(it.date, F, T); });
@@ -14640,12 +14656,13 @@ function monthStatement(F, T){
     parts.push({ name:n, paid:paid, paidP:r2(paidP), paidE:r2(paidE), later:r2(later), start:start, newLoan:r2(newLoan), cap:r2(cap), rep:{ bank:r2(rep.bank), cash:r2(rep.cash), held:r2(rep.held) }, repaid:r2(rep.bank+rep.cash+rep.held), end:end });
   });
   // 5) Cash and account
-  var cash = { open:r2(cashBalanceAt(F)), close:r2(cashBalanceAt(addDays(T,1))), counted: cashTracked(T),
+  var held = { open:heldCashAt(F), close:heldCashAt(addDays(T,1)) };
+  var cash = { open:r2(cashBalanceAt(F)), close:r2(cashBalanceAt(addDays(T,1))), counted: cashTracked(T), heldOpen:held.open, heldClose:held.close,
     // Payments "from the counter" when it had no cash, while the cash is worked out from entries (before the first count).
     empty: (cashTracked(addDays(F,-1)) || cashDayFor(F)) ? [] : cashWalk(cashTracked(addDays(T,1)) ? (firstCashAnchor() || addDays(T,1)) : addDays(T,1)).empty }, bank = { open:r2(bankBalanceAt(F)||0), close:r2(bankBalanceAt(addDays(T,1))||0) };
   // 6) Final summary
   var PL = reportPL(F, T), dueEnd = r2(parts.reduce(function(a,p){ return a+p.end; },0)), dueStart = r2(parts.reduce(function(a,p){ return a+p.start; },0));
-  var have = r2(cash.close + bank.close), netEnd = r2(have - dueEnd), netStart = r2(cash.open + bank.open - dueStart);
+  var have = r2(cash.close + cash.heldClose + bank.close), netEnd = r2(have - dueEnd), netStart = r2(cash.open + cash.heldOpen + bank.open - dueStart);
   var emptyIn = cash.empty.filter(function(e){ return inRange(e.date, F, T); });
   var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart), emptyIn), checks = stmtChecks(F, T);
   // Shortfalls in this period — and, in the first month with sales, the ones before it (they explain why its opening
@@ -15303,7 +15320,7 @@ function buildReportPdf(rr, chosen, Ctor){
       sub("5) Cafe cash and account");
       if(!MS.cash.counted) note("Cash: no cash count or opening cash yet, so it is worked out from the entries (cash sales and money in, minus what was paid from the counter).");
       if(MS.cash.empty.length) note("Cash never goes below zero here: "+pdfMoney(r2(MS.cash.empty.reduce(function(a,e){ return a+e.amt; },0)))+" entered as paid from the counter when it had no cash is listed under Please check these entries.");
-      kv([["Cafe opening cash", pdfMoney(MS.cash.open)], ["Cafe closing cash", pdfMoney(MS.cash.close)], ["Cafe opening account balance", pdfMoney(MS.bank.open)], ["Cafe closing account balance", pdfMoney(MS.bank.close)]]);
+      kv([["Cafe opening cash", pdfMoney(MS.cash.open)], ["Cafe closing cash", pdfMoney(MS.cash.close)]].concat(MS.cash.heldOpen || MS.cash.heldClose ? [["Handover cash held by people - opening", pdfMoney(MS.cash.heldOpen)], ["Handover cash held by people - closing", pdfMoney(MS.cash.heldClose)]] : []).concat([ ["Cafe opening account balance", pdfMoney(MS.bank.open)], ["Cafe closing account balance", pdfMoney(MS.bank.close)]]));
       // Final summary
       var PLs = MS.PL, loss = PLs.net < 0;
       title("Final summary");
@@ -15318,7 +15335,7 @@ function buildReportPdf(rr, chosen, Ctor){
       hiRows(fr, [fr.length-1], loss ? RDs : GRs, loss ? RBs : GBs);
       if(PLs.leftTotal) note("Left out of the profit / loss: "+pdfMoney(PLs.leftTotal)+" (one-time setup or unticked in Choose what counts). Partner capital and loans are never profit or cost.");
       y += 4; sub("Where the cafe stands at the end");
-      var wr = [["Cafe cash", pdfMoney(MS.cash.close)], ["Cafe account balance", pdfMoney(MS.bank.close)], ["- Loan due to partners", pdfMoney(MS.dueEnd)]];
+      var wr = [["Cafe cash", pdfMoney(MS.cash.close)]].concat(MS.cash.heldClose ? [["Handover cash held by people", pdfMoney(MS.cash.heldClose)]] : []).concat([["Cafe account balance", pdfMoney(MS.bank.close)], ["- Loan due to partners", pdfMoney(MS.dueEnd)]]);
       wr.push([MS.netEnd < 0 ? "= Short by" : "= Left over", pdfMoney(Math.abs(MS.netEnd))]);
       hiRows(wr, [wr.length-1], MS.netEnd < 0 ? RDs : GRs, MS.netEnd < 0 ? RBs : GBs);
       if(MS.dueEnd > 0){

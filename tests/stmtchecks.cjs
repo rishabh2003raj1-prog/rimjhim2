@@ -68,5 +68,23 @@ const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode
   assert(/₹988 was entered as paid from the counter when it had no cash/.test(J.checks[0].t), 'check: lists the 988 paid from an empty counter');
   const AU = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-08-01','2026-08-31'))`));
   assert(AU.cash.open === 0 && !AU.checks.some(c => /no cash/.test(c.t)), 'next month: opening 0 and the old June / July items are not repeated');
+  // "Paid by: cafe account" but payment mode Cash, counter counted at 0 → shows as a cash-count line, not "Other"
+  await E(p, `sales=[{id:'m1',date:'2026-10-05',amount:5000,mode:'UPI'}]; purchases=[]; investments=[];
+    expenses=[{id:'m2',date:'2026-10-31',category:'Staff Salary',description:'Helper - October 2026 salary (final settlement)',amount:333,mode:'Cash',paidBy:'Cafe UPI/bank'}];
+    cashDays=[{date:'2026-10-31',counted:0,floatLeft:0,incharge:'Owner'}]; settings.openingCash=0; settings.openingCashDate='2026-10-01';
+    saveSales(); savePurch(); saveInvest(); saveExpense(); saveCashDays(); saveSettings(); renderAll();`);
+  const O = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-10-01','2026-10-31'))`));
+  const cr = O.bridge.rows.find(r => /Cash counts/.test(r.label));
+  assert(cr && cr.amt === 333 && cr.check && /31 Oct: counted ₹0, the entries said -?₹-?333/.test(cr.detail) && O.bridge.other === 0, 'bridge: “+ Cash counts: counter had more than the entries said” +333, nothing left as Other: '+JSON.stringify(O.bridge.rows));
+  const ock = O.checks.map(c => c.t).join(' | ');
+  assert(/Paid by says the cafe account but the payment mode is Cash, so it is taken from the counter/.test(ock), 'check: paid by account but mode Cash');
+  assert(/Cash count on 31 Oct: counted ₹0 but the entries said .*below zero/.test(ock), 'check: the count says the counter would be below zero');
+  // Handover cash held by a person is part of the cafe's cash
+  await E(p, `sales=[{id:'h1',date:'2026-11-05',amount:1000,mode:'Cash'}]; expenses=[];
+    cashDays=[{date:'2026-11-05',counted:1000,floatLeft:0,receivedBy:'Bhanu',incharge:'Owner'}]; settings.openingCash=0; settings.openingCashDate='2026-11-01';
+    saveSales(); saveExpense(); saveCashDays(); saveSettings(); renderAll();`);
+  const N = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-11-01','2026-11-30'))`));
+  assert(N.cash.close === 0 && N.cash.heldClose === 1000 && N.bridge.change === 1000 && N.bridge.rows.length === 0, 'handover: counter 0 + Bhanu holds 1,000 = change +1,000 = the profit, nothing to explain');
+  await E(p, `delete settings.openingCash; delete settings.openingCashDate; saveSettings(); cashDays=[]; saveCashDays();`);
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
