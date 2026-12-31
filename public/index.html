@@ -6385,8 +6385,8 @@ document.addEventListener("click", function(e){
 // (so it is counted again), or it was settled another way, or there are two entries for one bill. Each is the same
 // money counted twice in what the cafe owes.
 function billLoanProblems(){
-  var claimed = {}, pend = pendingReimbursements(), setl = settledOwedItems();
-  setl.forEach(function(it){ if(it.mode==="invest" || it.mode==="capital"){ var e = owedEntryAnyDate(it); if(e) claimed[e.id] = it.id; } });
+  var claimed = {}, hasEntry = {}, pend = pendingReimbursements(), setl = settledOwedItems();
+  setl.forEach(function(it){ if(it.mode==="invest" || it.mode==="capital"){ var e = owedEntryAnyDate(it); if(e){ claimed[e.id] = it.id; hasEntry[it.id] = 1; } } });
   var out = [], used = {};
   investments.forEach(function(v){
     if(!v.viaBill || claimed[v.id]) return; var k = invKind(v); if(k!=="loan" && k!=="capital") return;
@@ -6394,7 +6394,10 @@ function billLoanProblems(){
     var item = null, how = "none";
     if(v.fromOwed){ item = pend.find(function(g){ return g.id===v.fromOwed; }); if(item) how = "owed"; else { item = setl.find(function(it){ return it.id===v.fromOwed; }); if(item) how = item.mode || "settled"; } }
     if(!item){ item = pend.find(function(g){ return near(g) && !used[g.id] && (g.date===v.date || (v.notes||"").indexOf(g.vendor||"\u0000")>=0); }) || pend.find(function(g){ return near(g) && !used[g.id]; }); if(item) how = "owed"; }
-    if(!item){ item = setl.find(function(it){ return near(it) && it.date===v.date; }); if(item) how = item.mode || "settled"; }
+    // A settled bill can match more than one entry: after its own, any further one is the double.
+    if(!item){ item = setl.find(function(it){ return near(it) && it.date===v.date; }) || setl.find(function(it){ return near(it); }); if(item) how = item.mode || "settled"; }
+    // A bill settled as loan / investment whose own entry lost its link: this entry is that one (not a double).
+    if(item && (how==="invest" || how==="capital") && !hasEntry[item.id]){ how = "link"; hasEntry[item.id] = 1; }
     if(item) used[item.id] = 1;
     out.push({ id:v.id, partner:v.partner, amount:r2(amt), date:v.date, kind:k, item: item ? { id:item.id, what:item.vendor || item.what || "Bill", date:item.date } : null, how:how });
   });
@@ -6405,24 +6408,49 @@ function fixBillLoanProblems(list){
   list.forEach(function(p){
     if(p.how==="owed" && p.item){ var v = investments.find(function(x){ return x.id===p.id; }); if(v) v.fromOwed = p.item.id;
       markSettled(p.item.id, { mode: p.kind==="capital" ? "capital" : "invest", date: p.date || p.item.date }, true); n++; }
+    else if(p.how==="link" && p.item){ var lv = investments.find(function(x){ return x.id===p.id; }); if(lv) lv.fromOwed = p.item.id; }
     else if(p.item){ investments = investments.filter(function(x){ return x.id!==p.id; }); n++; }
   });
   saveInvest(); saveBills(); saveExpense(); renderAll(); return n;
 }
 function billLoanCard(){
-  var list = billLoanProblems().filter(function(p){ return p.item; }); if(!list.length) return "";
+  var all = billLoanProblems().filter(function(p){ return p.how!=="link"; }), list = all.filter(function(p){ return p.item; }), lone = all.filter(function(p){ return !p.item; });
+  if(!list.length && !lone.length) return "";
+  if(!list.length) return '<div class="card owedcard" id="blfix_card" style="margin-bottom:12px;"><h3>Loan entries from a bill that isn’t there</h3>'+
+    '<div class="backupnote" style="margin-top:0;">Made from a partner’s bill, but no bill of that amount was found — if the bill is still counted (or was deleted), the partner looks owed too much. Open each to check or delete:</div>'+
+    lone.map(function(p){ return '<div class="psrow"><span>'+esc(p.partner)+' · '+(p.kind==="capital"?"investment":"loan")+' '+esc(fmtD(p.date))+'</span><b>'+rupee(p.amount)+'</b></div><button class="btn-additem" data-blopen="'+esc(p.id)+'" style="margin:4px 0 8px;">Open this entry</button>'; }).join("")+'</div>';
   var may = canEditKey(INVEST_KEY) && !isViewOnly(), tot = r2(list.reduce(function(a,p){ return a+p.amount; },0));
   return '<div class="card owedcard" id="blfix_card" style="margin-bottom:12px;"><h3>Counted twice in what the cafe owes</h3>'+
     '<div class="backupnote" style="margin-top:0;">'+list.length+' '+(list.length!==1 ? 'entries' : 'entry')+' ('+rupee(tot)+') made from a partner’s bill, but the bill is also counted on its own, so the partner looks owed twice:</div>'+
     list.map(function(p){ return '<div class="psrow"><span>'+esc(p.partner)+' · '+esc(p.item.what)+'<br><small class="muted">'+esc(fmtD(p.item.date))+' · '+
       (p.how==="owed" ? 'bill still shows as owed — will be marked “their '+(p.kind==="capital"?'investment':'loan')+'”' : p.how==="invest" || p.how==="capital" ? 'a second entry for the same bill — will be removed' : 'bill settled as repaid ('+esc(p.how)+') — the '+(p.kind==="capital"?'investment':'loan')+' entry will be removed')+'</small></span><b>'+rupee(p.amount)+'</b></div>'; }).join("")+
-    (may ? '<button class="btn-additem" id="blfix_go" style="margin-top:8px;">Fix — count each once</button>' : '')+'</div>';
+    (may ? '<button class="btn-additem" id="blfix_go" style="margin-top:8px;">Fix — count each once</button>' : '')+
+    (lone.length ? '<div class="meta" style="margin-top:8px;">Also '+lone.length+' loan entr'+(lone.length!==1?'ies':'y')+' from a bill that isn’t there: '+lone.map(function(p){ return '<button class="linkbtn" data-blopen="'+esc(p.id)+'">'+esc(p.partner)+' '+rupee(p.amount)+' ('+esc(fmtD(p.date))+')</button>'; }).join(" ")+'</div>' : '')+'</div>';
+}
+document.addEventListener("click", function(e){
+  var b = e.target && e.target.closest ? e.target.closest("[data-blopen]") : null; if(!b) return;
+  var v = investments.find(function(x){ return x.id===b.getAttribute("data-blopen"); }); if(v) openForm("investment", v);
+});
+// Everything that makes up what the cafe owes a partner, line by line (bills not settled, loans, repayments).
+function partnerDueBreakdown(n, upto){
+  upto = upto || "9999-12-31"; var rows = [], claimed = {};
+  settledOwedItems().forEach(function(it){ if(it.mode==="invest" || it.mode==="capital"){ var e = owedEntryAnyDate(it); if(e) claimed[e.id] = it; } });
+  function own(paidBy, amt, date, rec, what){ if(payerPartner(paidBy)!==n || !date || date > upto) return; var m = rec && rec.settled ? (rec.settleMode||"") : "";
+    if(!rec || !rec.settled) rows.push({ date:date, what:what+" — paid from own money, not settled", amt:r2(amt) });
+    else if((m==="bank" || m==="cash" || m==="held" || !m) && (rec.settledOn||"") > upto) rows.push({ date:date, what:what+" — repaid later ("+fmtD(rec.settledOn)+")", amt:r2(amt) }); }
+  expenses.forEach(function(x){ if(payerIsPersonal(x.paidBy)) own(x.paidBy, expAmt(x), x.date, x, (x.category||"Expense")+(x.description ? " · "+x.description : "")); });
+  billGroups().forEach(function(g){ if(payerIsPersonal(g.paidBy)) own(g.paidBy, g.lines.reduce(function(a,p){ return a+purchTotal(p); },0), g.date, getBill(g.id), "Purchase"+(g.vendor ? " · "+g.vendor : "")); });
+  investments.forEach(function(v){ if(v.partner!==n || !v.date || v.date > upto) return; var k = invKind(v), a = +v.amount||0;
+    if(k==="loan") rows.push({ date:v.date, what:"Loan"+(v.viaBill ? (claimed[v.id] ? " from bill: "+claimed[v.id].what : " from a bill — no settled bill claims it (counted twice?)") : (v.notes ? " · "+v.notes : "")), amt:r2(a), flag: v.viaBill && !claimed[v.id] });
+    else if(k==="repay") rows.push({ date:v.date, what:"Loan repaid by the cafe"+(v.notes ? " · "+v.notes : ""), amt:-r2(a) }); });
+  rows.sort(function(a,b){ return a.date.localeCompare(b.date); });
+  return { rows:rows, total:r2(rows.reduce(function(a,r){ return a+r.amt; },0)) };
 }
 document.addEventListener("click", function(e){
   if(!(e.target && e.target.closest && e.target.closest("#blfix_go"))) return;
-  var list = billLoanProblems().filter(function(p){ return p.item; }); if(!list.length) return;
+  var full = billLoanProblems(), list = full.filter(function(p){ return p.item && p.how!=="link"; }); if(!list.length) return;
   askConfirm("Count these "+list.length+" bill"+(list.length!==1?"s":"")+" once each? What each partner is owed goes down by "+rupee(r2(list.reduce(function(a,p){ return a+p.amount; },0)))+". Nothing else changes.", function(){
-    fixBillLoanProblems(list); rjToast("Fixed — each bill counted once"); }, { yes:"Fix it" });
+    fixBillLoanProblems(full.filter(function(p){ return p.item; })); rjToast("Fixed — each bill counted once"); }, { yes:"Fix it" });
 });
 function owedCheckCard(){
   var ck = owedEntryCheck(); if(!ck.missing.length && !ck.moved.length) return "";
@@ -6839,6 +6867,9 @@ function renderPartnersView(){
         (m.withdrawn ? '<div class="psrow" style="margin-top:8px;"><span>Withdrawn (profit share / personal)</span><b>'+rupee(m.withdrawn)+'</b></div>' : '')+
         (owedBy[x.name] ? '<div class="psrow" style="margin-top:8px;"><span>Cafe owes for bills (now)</span><b class="bad">'+rupee(owedBy[x.name])+'</b></div>' : '')+
         pbal.filter(function(b){ return b.from===x.name || b.to===x.name; }).map(function(b){ return '<div class="psrow" style="margin-top:4px;"><span>'+(b.from===x.name ? 'Owes '+esc(b.to) : esc(b.from)+' owes '+esc(x.name))+' <span class="muted">· between partners</span></span><b class="'+(b.from===x.name?"bad":"ok")+'">'+rupee(b.amount)+'</b></div>'; }).join("")+
+        (function(){ var bd = partnerDueBreakdown(x.name); if(!bd.rows.length) return "";
+          return '<details style="margin-top:10px;"><summary class="meta" style="cursor:pointer;">What makes up what the cafe owes '+esc(x.name)+' · <b>'+rupee(bd.total)+'</b> ('+bd.rows.length+' entr'+(bd.rows.length!==1?'ies':'y')+')</summary>'+
+            bd.rows.map(function(r){ return '<div class="psrow"'+(r.flag?' style="color:var(--bad,#b3261e)"':'')+'><span><small class="muted">'+esc(fmtD(r.date))+'</small> '+esc(r.what)+'</span><b>'+(r.amt<0?'−':'')+rupee(Math.abs(r.amt))+'</b></div>'; }).join("")+'</details>'; })()+
         '<div class="billbtns" style="margin-top:12px;"><button class="btn-additem" data-pinv="'+esc(x.name)+'">+ Add money</button>'+
         (partnerMoney(x.name).outstanding>0 ? '<button class="btn-additem" data-prepay="'+esc(x.name)+'">Repay loan</button>' : '')+'</div>'+
         '<button class="btn-additem" data-ppdf="'+esc(x.name)+'" style="margin-top:8px;">Statement PDF · '+esc(x.name)+'</button></div>';
@@ -14698,7 +14729,7 @@ function stmtChecks(F, T){
     out.push({ t:"Bank tally on "+fmtD(x.date)+": the bank app showed "+rupee(x.actual)+" but the entries said "+rupee(x.expected)+" ("+(x.diff>0?"+":"−")+rupee(Math.abs(x.diff))+"). "+
       (x.diff > 0 ? "So "+rupee(x.diff)+" entered as paid from the cafe account did not leave it"+(x.like.length ? " — e.g. "+x.like.join(", ")+": if someone paid it from their own UPI, change Paid by to that person (own money)" : " (paid from someone's own UPI?), or money came in that isn't entered")+", or the tally was taken before that payment went out."
                   : "So "+rupee(-x.diff)+" left the account that isn't entered (a payment or bank charge missing?), or the tally was taken after a later payment.") }); });
-  var blp = billLoanProblems();
+  var blp = billLoanProblems().filter(function(p){ return p.how!=="link"; });
   if(blp.length){ var byP = {}; blp.forEach(function(p){ (byP[p.partner] = byP[p.partner] || []).push(p); });
     Object.keys(byP).forEach(function(n){ var l = byP[n], t = r2(l.reduce(function(a,p){ return a+p.amount; },0));
       out.push({ t:n+": "+rupee(t)+" counted twice in what the cafe owes — "+l.map(function(p){ return (p.item ? p.item.what+" "+fmtD(p.item.date) : "a bill no longer there")+" "+rupee(p.amount)+(p.how==="owed" ? " (has a loan entry but still shows as owed)" : p.how==="invest" || p.how==="capital" ? " (two entries for one bill)" : p.item ? " (settled as repaid, but a loan entry remains)" : " (loan entry made from a bill that is deleted)"); }).join(", ")+". Fix it in Records → Partners (Counted twice)." }); }); }

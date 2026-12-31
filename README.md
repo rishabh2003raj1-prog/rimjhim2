@@ -917,7 +917,9 @@ row shows "🧾 1 bill", and editing an expense shows its bills to view, add or 
 A loan (or investment) entry made from a partner's bill must belong to exactly one bill settled as “their loan /
 investment”. If the bill still shows as owed, was settled as repaid, or has two entries, the partner looks owed
 twice. A red card lists each one; **Fix — count each once** marks the owed bill “their loan” (keeping the entry) or
-removes the extra entry. The Month statement shows a partner's rows that don't add up as “Not from this month's
+removes the extra entry (a bill's own entry that lost its link is re-linked, never removed); entries are matched on
+any date. Each partner card also has **What makes up what the cafe owes** — every unsettled bill, loan and repayment
+behind the figure, with loans no bill claims in red. The Month statement shows a partner's rows that don't add up as “Not from this month's
 entries – CHECK”, explains it under Please check these entries, and gives it its own line in “Why … changed”.
 
 ### ↩️ Paid back more than lent (Records → Partners / Loans)

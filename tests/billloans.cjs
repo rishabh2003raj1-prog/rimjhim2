@@ -22,7 +22,7 @@ const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' '
               {id:'e2',date:'2026-09-02',category:'Rent',description:'Rent - September 2026',amount:30000,mode:'UPI',paidBy:'Asha (personal)'}];
     investments=[{id:'l1',date:'2026-09-02',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:12490,mode:'Cash',via:'direct',viaBill:true,fromOwed:'p1',notes:'Paid Disposables shop from own pocket'},
                  {id:'l2',date:'2026-09-02',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:2900,mode:'Cash',via:'direct',viaBill:true,fromOwed:'exp:e1',notes:'Paid Gas Cylinder from own pocket'},
-                 {id:'l3',date:'2026-09-02',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:2900,mode:'Cash',via:'direct',viaBill:true,notes:'Paid Gas Cylinder from own pocket'},
+                 {id:'l3',date:'2026-09-30',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:2900,mode:'Cash',via:'direct',viaBill:true,notes:'Paid Gas Cylinder from own pocket'},
                  {id:'c1',date:'2026-09-01',partner:'Asha',invType:'Investment',purpose:'Equipment / furniture',amount:320,mode:'Cash',via:'direct',viaBill:true,fromOwed:'p2',notes:'Paid Steel shop from own pocket'}];
     cashDays=[]; cashMoves=[]; loans=[]; payroll=[]; staff=[]; monthCloses=[]; transfers=[];
     saveSales(); savePurch(); saveBills(); saveExpense(); saveInvest(); saveCashDays(); saveCashMoves(); saveLoans(); savePayroll(); saveStaff(); renderAll();`);
@@ -30,6 +30,8 @@ const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' '
   assert(await E(p, `partnerDueAt('Asha','9999-12-31')`) === 60780, 'before: Asha shows 60,780 owed (45,390 + 15,390 counted twice)');
   const pr = JSON.parse(await E(p, `JSON.stringify(billLoanProblems())`));
   assert(pr.length === 2 && pr.find(x => x.amount===12490).how === 'owed' && pr.find(x => x.amount===2900).how === 'invest', 'found: 12,490 loan entry while the bill shows as owed; a second 2,900 entry for one bill');
+  const BD = JSON.parse(await E(p, `JSON.stringify(partnerDueBreakdown('Asha'))`));
+  assert(BD.total === 60780 && BD.rows.filter(r => r.flag).length === 2 && BD.rows.some(r => /Disposables shop — paid from own money, not settled/.test(r.what)), 'breakdown: every entry behind 60,780, both extra loan entries (12,490 and 2,900) flagged');
   const MS = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-09-01','2026-09-30'))`));
   const A = MS.partners.find(x => x.name==='Asha');
   assert(A.gap === 15390 && A.end === 60780 && A.paid === 45710 && A.cap === 320, 'statement: Asha’s rows don’t add up by 15,390 (0 + 45,710 − 320 = 45,390, but dues say 60,780)');
@@ -41,6 +43,7 @@ const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' '
   await E(p, `closeForm(); showView('records'); switchRecordsSub('partners'); renderAll();`); await p.waitForTimeout(300);
   const t = await txt(p, '#blfix_card');
   assert(/Counted twice in what the cafe owes/.test(t) && /Asha · Disposables shop/.test(t) && /bill still shows as owed — will be marked “their loan”/.test(t) && /a second entry for the same bill — will be removed/.test(t), 'Partners shows the “Counted twice” card');
+  assert(/What makes up what the cafe owes Asha · ₹60,780/.test(await txt(p, '#partnersView')), 'partner card shows “What makes up what the cafe owes Asha · ₹60,780”');
   await p.screenshot({ path:(process.env.S||'.')+'/billloans.png' });
   await p.click('#blfix_go'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(300);
   assert(await E(p, `partnerDueAt('Asha','9999-12-31')`) === 45390, 'after the fix: Asha owed 45,390 (each bill once)');
@@ -48,5 +51,16 @@ const txt = async (p, s) => ((await p.textContent(s)) || '').replace(/\s+/g, ' '
   assert(await E(p, `getBill('p1').settled && getBill('p1').settleMode==='invest' && investments.filter(function(v){ return v.amount===2900; }).length===1`), '12,490 bill now “her loan”; one 2,900 entry left');
   const M2 = JSON.parse(await E(p, `JSON.stringify(monthStatement('2026-09-01','2026-09-30'))`));
   assert(M2.partners.find(x => x.name==='Asha').gap === 0, 'statement rows add up after the fix');
+  // A settled bill whose own entry lost its link, plus a duplicate on another date: keep (re-link) one, remove one
+  await E(p, `expenses.push({id:'e3',date:'2026-09-21',category:'Maintenance',description:'AC repair',amount:2000,mode:'Cash',paidBy:'Asha (personal)',settled:true,settleMode:'invest',settledOn:'2026-09-30'});
+    investments.push({id:'l4',date:'2026-09-21',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:2000,mode:'Cash',via:'direct',viaBill:true,notes:'AC repair, edited note'});
+    investments.push({id:'l5',date:'2026-09-30',partner:'Asha',invType:'Loan',purpose:'Working capital',amount:2000,mode:'Cash',via:'direct',viaBill:true,notes:'AC repair again'});
+    saveExpense(); saveInvest(); renderAll();`);
+  const before = await E(p, `partnerDueAt('Asha','9999-12-31')`);
+  const pl2 = JSON.parse(await E(p, `JSON.stringify(billLoanProblems())`));
+  assert(before === 49390 && pl2.filter(x => x.how==='link').length === 1 && pl2.filter(x => x.how!=='link' && x.item).length === 1, 'one entry is re-linked to its bill, the other is the double (dues 49,390 = 47,390 + 2,000 extra): '+before+' '+JSON.stringify(pl2));
+  await E(p, 'renderAll()'); await p.waitForTimeout(200);
+  await p.click('#blfix_go'); await p.click('#dlgBtns .dlgyes'); await p.waitForTimeout(300);
+  assert(await E(p, `partnerDueAt('Asha','9999-12-31')`) === 47390 && await E(p, `investments.filter(function(v){ return v.amount===2000; }).length`) === 1 && await E(p, `billLoanProblems().length`) === 0, 'after the fix: one AC repair loan kept and linked, the extra removed (47,390)');
   console.log('ERRORS', JSON.stringify(errs)); await b.close();
 })();
