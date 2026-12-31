@@ -17,6 +17,8 @@ async function tapTab(p, v){
   const b = await chromium.launch(); const errs = [];
   const p = await (await b.newContext({ viewport:{width:400,height:850} })).newPage();
   p.on('pageerror', e => errs.push(e.message));
+  // SLOW=6: run as on a slow machine (CPU 6× slower) to check nothing depends on fixed pauses.
+  if (process.env.SLOW) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate:+process.env.SLOW });
   await p.route(u => u.pathname === '/', r => r.fulfill({ status:200, contentType:'text/html', body: HTML }));
   async function signIn(){ await p.waitForSelector('#loginBg.on'); await p.fill('#loginPin','1234'); await p.click('#loginGo'); await p.waitForTimeout(1800); }
   await p.goto('http://127.0.0.1:8787/'); await signIn();
@@ -85,7 +87,9 @@ async function tapTab(p, v){
   await E(p, `showView('records'); switchRecordsSub('purchases');`); await p.waitForTimeout(200);
   assert(await p.evaluate(() => location.hash) === '#/records/purchases', 'the address shows Records > Purchases');
   await p.reload(); await p.waitForTimeout(400);
-  if (await p.isVisible('#loginBg.on')) await signIn(); else await p.waitForTimeout(1800);
+  if (await p.isVisible('#loginBg.on')) await signIn();
+  // Wait for the app to finish opening (slow machines take longer) instead of a fixed pause.
+  await p.waitForFunction(() => { try { return window.__ev(`(document.querySelector('.view.active')||{}).id==='view-records' && recSub==='purchases'`); } catch(e){ return false; } }, null, { timeout:15000 }).catch(()=>{});
   assert((await st()).view === 'view-records' && await E(p, `recSub`) === 'purchases', 'after a reload the same screen opens again');
 
   assert(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
