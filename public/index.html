@@ -6381,6 +6381,49 @@ document.addEventListener("click", function(e){
   askConfirm("Make "+pl.steps.length+" bill"+(pl.steps.length!==1?"s":"")+" ("+rupee(r2(pl.steps.reduce(function(a,x){ return a+x.amount; },0)))+") "+pl.name+"’s loan, paid by the loan repayments already entered? Nothing else changes.", function(){
     applyRepayFix(pl); var after = partnerDueAt(pl.name, "9999-12-31"); rjToast(pl.name+": fixed", { sub: after ? "Due "+rupee(after) : "Nothing due" }); }, { yes:"Fix it" });
 });
+// Loan / investment entries made from a partner's bill that no settled bill claims: the bill still shows as owed
+// (so it is counted again), or it was settled another way, or there are two entries for one bill. Each is the same
+// money counted twice in what the cafe owes.
+function billLoanProblems(){
+  var claimed = {}, pend = pendingReimbursements(), setl = settledOwedItems();
+  setl.forEach(function(it){ if(it.mode==="invest" || it.mode==="capital"){ var e = owedEntryAnyDate(it); if(e) claimed[e.id] = it.id; } });
+  var out = [], used = {};
+  investments.forEach(function(v){
+    if(!v.viaBill || claimed[v.id]) return; var k = invKind(v); if(k!=="loan" && k!=="capital") return;
+    var amt = +v.amount||0, near = function(it){ return it.partner===v.partner && Math.abs(it.amount - amt) < 0.01; };
+    var item = null, how = "none";
+    if(v.fromOwed){ item = pend.find(function(g){ return g.id===v.fromOwed; }); if(item) how = "owed"; else { item = setl.find(function(it){ return it.id===v.fromOwed; }); if(item) how = item.mode || "settled"; } }
+    if(!item){ item = pend.find(function(g){ return near(g) && !used[g.id] && (g.date===v.date || (v.notes||"").indexOf(g.vendor||"\u0000")>=0); }) || pend.find(function(g){ return near(g) && !used[g.id]; }); if(item) how = "owed"; }
+    if(!item){ item = setl.find(function(it){ return near(it) && it.date===v.date; }); if(item) how = item.mode || "settled"; }
+    if(item) used[item.id] = 1;
+    out.push({ id:v.id, partner:v.partner, amount:r2(amt), date:v.date, kind:k, item: item ? { id:item.id, what:item.vendor || item.what || "Bill", date:item.date } : null, how:how });
+  });
+  return out;
+}
+function fixBillLoanProblems(list){
+  var n = 0;
+  list.forEach(function(p){
+    if(p.how==="owed" && p.item){ var v = investments.find(function(x){ return x.id===p.id; }); if(v) v.fromOwed = p.item.id;
+      markSettled(p.item.id, { mode: p.kind==="capital" ? "capital" : "invest", date: p.date || p.item.date }, true); n++; }
+    else if(p.item){ investments = investments.filter(function(x){ return x.id!==p.id; }); n++; }
+  });
+  saveInvest(); saveBills(); saveExpense(); renderAll(); return n;
+}
+function billLoanCard(){
+  var list = billLoanProblems().filter(function(p){ return p.item; }); if(!list.length) return "";
+  var may = canEditKey(INVEST_KEY) && !isViewOnly(), tot = r2(list.reduce(function(a,p){ return a+p.amount; },0));
+  return '<div class="card owedcard" id="blfix_card" style="margin-bottom:12px;"><h3>Counted twice in what the cafe owes</h3>'+
+    '<div class="backupnote" style="margin-top:0;">'+list.length+' '+(list.length!==1 ? 'entries' : 'entry')+' ('+rupee(tot)+') made from a partner’s bill, but the bill is also counted on its own, so the partner looks owed twice:</div>'+
+    list.map(function(p){ return '<div class="psrow"><span>'+esc(p.partner)+' · '+esc(p.item.what)+'<br><small class="muted">'+esc(fmtD(p.item.date))+' · '+
+      (p.how==="owed" ? 'bill still shows as owed — will be marked “their '+(p.kind==="capital"?'investment':'loan')+'”' : p.how==="invest" || p.how==="capital" ? 'a second entry for the same bill — will be removed' : 'bill settled as repaid ('+esc(p.how)+') — the '+(p.kind==="capital"?'investment':'loan')+' entry will be removed')+'</small></span><b>'+rupee(p.amount)+'</b></div>'; }).join("")+
+    (may ? '<button class="btn-additem" id="blfix_go" style="margin-top:8px;">Fix — count each once</button>' : '')+'</div>';
+}
+document.addEventListener("click", function(e){
+  if(!(e.target && e.target.closest && e.target.closest("#blfix_go"))) return;
+  var list = billLoanProblems().filter(function(p){ return p.item; }); if(!list.length) return;
+  askConfirm("Count these "+list.length+" bill"+(list.length!==1?"s":"")+" once each? What each partner is owed goes down by "+rupee(r2(list.reduce(function(a,p){ return a+p.amount; },0)))+". Nothing else changes.", function(){
+    fixBillLoanProblems(list); rjToast("Fixed — each bill counted once"); }, { yes:"Fix it" });
+});
 function owedCheckCard(){
   var ck = owedEntryCheck(); if(!ck.missing.length && !ck.moved.length) return "";
   var h = '<div class="card owedcard" style="margin-bottom:12px;"><h3>Bills counted as a partner’s loan</h3>';
@@ -6763,7 +6806,7 @@ function renderPartnersView(){
       }
     }
 
-    html += repayFixCard();
+    html += repayFixCard() + billLoanCard();
     html += '<div class="card" style="margin-bottom:12px;"><h3>Partner money <span class="muted">· as at '+esc(asAt)+'</span></h3>'+
       '<div class="psrow"><span>Capital in the business</span><b>'+rupee(capTot)+'</b></div>'+
       '<div class="psrow"><span>Working capital loans outstanding</span><b class="'+(loanOut>0?"warnamt":"")+'">'+rupee(loanOut)+'</b></div>'+
@@ -14579,7 +14622,7 @@ function bankTallyDiffs(F, T){
   return out;
 }
 // Why cash + account − loans due changed by a different amount than the profit / loss, line by line.
-function stmtBridge(F, T, PL, change, emptyIn){
+function stmtBridge(F, T, PL, change, emptyIn, gaps){
   var rows = [], partnerCap = function(rec){ return rec && rec.settled && rec.settleMode==="capital"; };
   function add(label, amt, detail, check){ amt = r2(amt); if(Math.abs(amt) >= 1) rows.push({ label:label, amt:amt, detail:detail||"", check:!!check }); }
   // Costs of this period paid in another month, and earlier months' costs paid now (the money moved then, not now).
@@ -14621,6 +14664,8 @@ function stmtBridge(F, T, PL, change, emptyIn){
   cashDays.forEach(function(c){ if(!inRange(c.date, F, T)) return; var d = cashDiffOn(c.date); if(!d || Math.abs(d.diff) < 1) return;
     cdif += d.diff; cdW.push(fmtD(c.date)+": counted "+rupee(+c.counted)+", the entries said "+rupee(r2(+c.counted - d.diff))); });
   add((cdif >= 0 ? "+" : "-")+" Cash counts: counter had "+(cdif >= 0 ? "more" : "less")+" than the entries said", cdif, cdW.join("; "), true);
+  var gsum = r2((gaps||[]).reduce(function(a,g){ return a+g.gap; },0));
+  add((gsum > 0 ? "- " : "+ ")+"Partner dues not from this month's entries (counted twice?)", -gsum, (gaps||[]).map(function(g){ return g.name+" "+(g.gap>0?"+":"−")+rupee(Math.abs(g.gap)); }).join(", "), true);
   var bt = bankTallyDiffs(F, T), btd = r2(bt.reduce(function(a,x){ return a+x.diff; },0));
   add((btd >= 0 ? "+" : "-")+" Bank tallies: bank app had "+(btd >= 0 ? "more" : "less")+" than the entries said", btd,
     bt.map(function(x){ return fmtD(x.date)+": bank app "+rupee(x.actual)+", entries "+rupee(x.expected); }).join("; "), true);
@@ -14653,6 +14698,10 @@ function stmtChecks(F, T){
     out.push({ t:"Bank tally on "+fmtD(x.date)+": the bank app showed "+rupee(x.actual)+" but the entries said "+rupee(x.expected)+" ("+(x.diff>0?"+":"−")+rupee(Math.abs(x.diff))+"). "+
       (x.diff > 0 ? "So "+rupee(x.diff)+" entered as paid from the cafe account did not leave it"+(x.like.length ? " — e.g. "+x.like.join(", ")+": if someone paid it from their own UPI, change Paid by to that person (own money)" : " (paid from someone's own UPI?), or money came in that isn't entered")+", or the tally was taken before that payment went out."
                   : "So "+rupee(-x.diff)+" left the account that isn't entered (a payment or bank charge missing?), or the tally was taken after a later payment.") }); });
+  var blp = billLoanProblems();
+  if(blp.length){ var byP = {}; blp.forEach(function(p){ (byP[p.partner] = byP[p.partner] || []).push(p); });
+    Object.keys(byP).forEach(function(n){ var l = byP[n], t = r2(l.reduce(function(a,p){ return a+p.amount; },0));
+      out.push({ t:n+": "+rupee(t)+" counted twice in what the cafe owes — "+l.map(function(p){ return (p.item ? p.item.what+" "+fmtD(p.item.date) : "a bill no longer there")+" "+rupee(p.amount)+(p.how==="owed" ? " (has a loan entry but still shows as owed)" : p.how==="invest" || p.how==="capital" ? " (two entries for one bill)" : p.item ? " (settled as repaid, but a loan entry remains)" : " (loan entry made from a bill that is deleted)"); }).join(", ")+". Fix it in Records → Partners (Counted twice)." }); }); }
   PARTNERS.forEach(function(n){ var pl = partnerRepayFixPlan(n); if(!pl) return;
     out.push({ t:n+": loan repayments are "+rupee(pl.over)+" more than "+n+"’s loans"+(pl.due < -0.5 ? " and the cafe has paid back "+rupee(-pl.due)+" more than "+n+" paid — a payback is counted twice" : "")+". Fix it in Records → Partners (Paid back more than lent)." }); });
   var miss = owedEntryCheck().missing.filter(function(it){ return inRange(it.date, F, T); });
@@ -14699,7 +14748,8 @@ function monthStatement(F, T){
       else if(k==="loan" && !v.viaBill) newLoan += +v.amount||0; });
     var start = partnerDueAt(n, prev), end = partnerDueAt(n, T);
     if(!(paid || start || end || rep.bank || rep.cash || rep.held || newLoan || cap || later)) return;
-    parts.push({ name:n, paid:paid, paidP:r2(paidP), paidE:r2(paidE), later:r2(later), start:start, newLoan:r2(newLoan), cap:r2(cap), rep:{ bank:r2(rep.bank), cash:r2(rep.cash), held:r2(rep.held) }, repaid:r2(rep.bank+rep.cash+rep.held), end:end });
+    var gap = r2(end - (start + paid + newLoan - rep.bank - rep.cash - rep.held - cap));
+    parts.push({ gap:gap, name:n, paid:paid, paidP:r2(paidP), paidE:r2(paidE), later:r2(later), start:start, newLoan:r2(newLoan), cap:r2(cap), rep:{ bank:r2(rep.bank), cash:r2(rep.cash), held:r2(rep.held) }, repaid:r2(rep.bank+rep.cash+rep.held), end:end });
   });
   // 5) Cash and account
   var held = { open:heldCashAt(F), close:heldCashAt(addDays(T,1)) };
@@ -14711,7 +14761,8 @@ function monthStatement(F, T){
   var have = r2(cash.close + cash.heldClose + bank.close), netEnd = r2(have - dueEnd), netStart = r2(cash.open + cash.heldOpen + bank.open - dueStart);
   var emptyIn = cash.empty.filter(function(e){ return inRange(e.date, F, T); });
   cash.trail = cashTrail(F, T, cash.open, cash.close, emptyIn);
-  var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart), emptyIn), checks = stmtChecks(F, T);
+  var gaps = parts.filter(function(x){ return Math.abs(x.gap||0) >= 1; });
+  var bridge = stmtBridge(F, T, PL, r2(netEnd - netStart), emptyIn, gaps), checks = stmtChecks(F, T);
   // Shortfalls in this period — and, in the first month with sales, the ones before it (they explain why its opening
   // cash is not below zero); later months don't repeat them.
   var firstMonth = !sales.some(function(x){ return x.date && x.date < F; });
@@ -15359,6 +15410,7 @@ function buildReportPdf(rr, chosen, Ctor){
         if(pp.rep.cash) rows.push(["- Repaid by cafe cash", pdfMoney(pp.rep.cash)]);
         if(pp.rep.held) rows.push(["- Repaid from handover cash", pdfMoney(pp.rep.held)]);
         if(pp.cap) rows.push(["- Counted as "+pp.name+"'s investment (not repaid)", pdfMoney(pp.cap)]);
+        if(Math.abs(pp.gap||0) >= 1) rows.push([(pp.gap>0 ? "+ " : "- ")+"Not from this month's entries - CHECK (see Please check these entries)", pdfMoney(Math.abs(pp.gap))]);
         if(pp.later){ var lr = ["   ("+pdfMoney(pp.later)+" of this month's costs "+pp.name+" paid later, on their payment date - in next month's dues)", ""]; lr.sub = true; rows.push(lr); }
         rows.push([pp.end ? "= Due to "+pp.name+" (loan)" : "= Nothing due to "+pp.name, pdfMoney(pp.end)]);
         y += 4; sub("   "+pp.name); hiRows(rows, [rows.length-1], pp.end ? brick : GRs, pp.end ? RBs : GBs);
@@ -19722,7 +19774,7 @@ function renderLoansView(){
     '<div class="kpi"><div class="lbl">This month</div><div class="val" style="font-size:14px;">+'+rupee(mIn)+'<br>−'+rupee(mOut)+'</div><div class="sub2">in / out</div></div></div>';
   html += '<div class="billbtns" style="margin-bottom:8px;"><button class="btn-additem" data-lnadd="take">+ Loan taken</button><button class="btn-additem" data-lnadd="repay">+ Repay a loan</button></div>';
   html += '<div class="billbtns" style="margin-bottom:12px;"><button class="btn-additem" data-lnadd="give">+ Loan given</button><button class="btn-additem" data-lnadd="collect">+ Repayment received</button></div>';
-  html += owedCheckCard() + repayFixCard();
+  html += owedCheckCard() + repayFixCard() + billLoanCard();
   // Who the cafe owes / who owes the cafe
   var owe = parties.filter(function(p){ return p.dir==="owe" && (p.balance || p.last.slice(0,7)===lnMonth); });
   var lent = parties.filter(function(p){ return p.dir==="lent" && (p.balance || p.last.slice(0,7)===lnMonth); });

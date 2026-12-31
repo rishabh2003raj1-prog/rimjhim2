@@ -913,6 +913,13 @@ Investments shows "🧾 2 bills", and the partner statement PDF notes "2 bill ph
 **Expenses** have the same **Bills / receipts** section (rent receipt, electricity bill, plumber's bill…); the expense
 row shows "🧾 1 bill", and editing an expense shows its bills to view, add or remove.
 
+### 🔁 Counted twice in what the cafe owes (Records → Partners / Loans)
+A loan (or investment) entry made from a partner's bill must belong to exactly one bill settled as “their loan /
+investment”. If the bill still shows as owed, was settled as repaid, or has two entries, the partner looks owed
+twice. A red card lists each one; **Fix — count each once** marks the owed bill “their loan” (keeping the entry) or
+removes the extra entry. The Month statement shows a partner's rows that don't add up as “Not from this month's
+entries – CHECK”, explains it under Please check these entries, and gives it its own line in “Why … changed”.
+
 ### ↩️ Paid back more than lent (Records → Partners / Loans)
 If a partner's **loan repayments are more than their loans** (e.g. bills they paid left “owed” or settled as
 “repaid by bank”, while the payback was also entered as a loan repayment), a red card shows it — and when the
